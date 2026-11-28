@@ -60,13 +60,14 @@ class WeekViewStory : Story("Set hours, caps and limits on one week") {
                 }
             }
             step("Press and hold Monday at 10:00, then drag to 18:00 on Friday.") { draw(1, 5, 10f, 18f) }
-            step("Tap Monday's hours: handles at each end, and what can be done to them.") {
-                column(1).performTouchInput { click(Offset(center.x, height * 14f / 24f)) }
+            // The new hours are picked once drawn; a tap on another day's hours picks those.
+            step("Tap Tuesday's hours: handles at each end, and what can be done to them.") {
+                column(2).performScrollTo().performTouchInput { click(Offset(center.x, height * 14f / 24f)) }
             }
             step("Redraw: the old hours fade, and the bar says what to do.") {
                 compose.onNodeWithText(text(R.string.week_redraw)).performScrollTo().performClick()
             }
-            step("A drag from 09:00 to 17:00 puts the new hours in their place.") { draw(1, 1, 9f, 17f) }
+            step("A drag from 09:00 to 17:00 puts Tuesday's new hours in their place.") { draw(2, 2, 9f, 17f) }
             step("Tap Saturday's name for the whole day.") {
                 compose.onNode(hasText(short(6))).performTouchInput { click() }
             }

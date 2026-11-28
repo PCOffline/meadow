@@ -116,3 +116,6 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - The Functions emulator can't register its triggers here, so each `EmulatorTest` skips. CI runs
   them: say so in the pull request.
 - Run a failing test on `origin/main` in a `git worktree` before you call the failure old.
+- A story that fails partway still lets the Pictures job pass: its table just ends early. Read
+  the job's log for `failed test(s)` when a story has fewer steps than its code.
+- On the week card, a stretch is picked as soon as it is drawn. A tap on it lets it go again.
