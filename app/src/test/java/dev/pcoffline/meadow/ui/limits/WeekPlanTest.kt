@@ -136,10 +136,10 @@ class WeekPlanTest {
 
     @Test
     fun `the hour labels are as far apart as fits, from each hour to each 6 hours`() {
-        // The card's grid is 384dp high: the whole day has a label each 3 hours, 12 hours each 2.
-        assertEquals(3, labelEvery(384.dp / 24))
-        assertEquals(2, labelEvery(384.dp / 12))
-        assertEquals(1, labelEvery(384.dp / 6))
+        // The card's grid is 288dp high: the whole day has a label each 3 hours, 12 hours each 2.
+        assertEquals(3, labelEvery(288.dp / 24))
+        assertEquals(2, labelEvery(288.dp / 12))
+        assertEquals(1, labelEvery(288.dp / 6))
         // The guide's lower grid: each 6 hours.
         assertEquals(6, labelEvery(216.dp / 24))
     }

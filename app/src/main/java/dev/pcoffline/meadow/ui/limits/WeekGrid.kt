@@ -68,10 +68,10 @@ internal val AXIS_WIDTH = 36.dp
 private val DAY_GAP = 3.dp
 
 /** How tall the whole day is, when the grid shows all of it. */
-internal val GRID_HEIGHT = 384.dp
+internal val GRID_HEIGHT = 288.dp
 
 /** The least space between two hour labels on the axis. */
-private val LABEL_SPACE = 40.dp
+private val LABEL_SPACE = 36.dp
 
 /** The hour height from which the grid draws a line at each quarter hour. */
 private val QUARTER_LINES = 64.dp
