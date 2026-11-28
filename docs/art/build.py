@@ -1,7 +1,9 @@
 """Draws the README's animated SVG art in the Meadow theme, with its own fonts embedded.
 
-Run from the repository root: python3 docs/art/build.py  (needs: pip install fonttools brotli)
+Run from the repository root: python3 docs/art/build.py
+Needs: pip install fonttools brotli pillow, and Node.js with Playwright and its Chromium.
 Writes docs/images/banner-light.svg, banner-dark.svg and the step-*.svg illustrations.
+Also writes docs/images/banner-wide.webp: a still, 16:9 banner (1920 x 1080) for other sites.
 The plants, sun, moon, clouds, stars and fireflies are drawn as the app draws them. The plants
 come from flora.py, a port of the app's flora.
 Animations are CSS, so they stop for people who ask for reduced motion.
@@ -11,9 +13,12 @@ import colorsys
 import io
 import math
 import random
+import re
+import subprocess
 from pathlib import Path
 
 import flora
+from PIL import Image
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
@@ -315,6 +320,78 @@ def banner(dark: bool) -> str:
     return svg(w, h, "".join(body), f"{TITLE}: {TAGLINE}", fonts=True)
 
 
+def wide_banner() -> str:
+    """A still, 16:9 banner by day, for link previews and other sites. It has no motion and no round corners."""
+    rnd = random.Random(11)
+    w, h = 1280, 720
+    back, middle, front = hills(False)
+    plants = "".join(
+        f'<g id="wide-plant-{i}">{flora.sketch(p, flora.open_(1)).svg(("stem", "head"))}</g>' for i, p in enumerate(flora.MEADOW)
+    )
+    body = [
+        (f'<defs><linearGradient id="wide-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{DAY_SKY[0]}"/>'
+         f'<stop offset="1" stop-color="{DAY_SKY[1]}"/></linearGradient>{plants}</defs>'),
+        f'<rect width="{w}" height="{h}" fill="url(#wide-sky)"/>',
+        sun(1080, 150, 58),
+        cloud(250, 104, 24, .85),
+        cloud(700, 70, 16, .85),
+        cloud(1210, 330, 19, .7),
+    ]
+    fx, fy = flora.BASE
+
+    def row(spots: list[tuple[float, float]], low: float, high: float, start: int) -> None:
+        """The theme's plants along a hill, each a little bigger or smaller, some turned the other way."""
+        for i, (x, y) in enumerate(spots):
+            s = rnd.uniform(low, high)
+            sx = -s if (i + start) % 3 == 1 else s
+            body.append(f'<g transform="translate({x - fx * sx:.1f} {y - fy * s:.1f}) scale({sx:.3f} {s:.3f})">'
+                        f'<use href="#wide-plant-{(i + start) % 5}"/></g>')
+
+    body.append(f'<path d="M0,500 C240,430 470,445 700,485 C930,525 1100,440 1280,460 V720 H0Z" fill="{back}"/>')
+    # The far plants stay on the right, clear of the title.
+    row([(700, 490), (780, 500), (860, 504), (950, 496), (1040, 480), (1130, 466), (1210, 462)], 0.82, 0.95, 0)
+    body.append(f'<path d="M0,575 C280,525 560,555 820,568 C1060,580 1170,530 1280,545 V720 H0Z" fill="{middle}"/>')
+    row([(60, 568), (180, 552), (310, 546), (440, 552), (570, 560), (700, 566), (840, 570), (980, 572), (1110, 552), (1230, 545)],
+        1.12, 1.3, 2)
+    body.append(f'<path d="M0,645 C320,615 680,640 940,636 C1120,633 1210,615 1280,620 V720 H0Z" fill="{front}"/>')
+    row([(120, 660), (400, 664), (900, 668), (1180, 650)], 1.5, 1.7, 4)
+    # A few petals in the air, held still.
+    colours = petals(False)
+    for i in range(10):
+        x, y, size = rnd.uniform(880, 1250), rnd.uniform(240, 440), rnd.uniform(6, 10)
+        body.append(f'<ellipse transform="translate({x:.0f} {y:.0f}) rotate({rnd.uniform(-60, 80):.0f})" rx="{size:.1f}" '
+                    f'ry="{size * 0.6:.1f}" fill="{colours[i % 5]}" fill-opacity=".75"/>')
+    # The Bumblebee comes in over the hills, towards the title.
+    body.append(f'<g transform="translate(940 300) rotate(-8)">{bee(2.1, "wide-bee")}</g>')
+    body.append(f'<text x="96" y="300" font-family="MeadowTitle,Georgia,serif" font-size="164" fill="{INK}">{TITLE}</text>')
+    body.append(f'<text x="102" y="372" font-family="MeadowBody,Helvetica,sans-serif" font-size="46" fill="{SOFT_INK}">{TAGLINE}</text>')
+    label = f"{TITLE}: {TAGLINE}"
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
+            f'aria-label="{label}"><title>{label}</title><style>{FONT_CSS}</style>{"".join(body)}</svg>\n')
+
+
+def write_webp(svg_text: str, path: Path, scale: float) -> None:
+    """Draws [svg_text] in Chromium at [scale] times its size, and saves it as a lossless WebP."""
+    html = f'<!doctype html><html><body style="margin:0">{svg_text}</body></html>'
+    script = """
+const { chromium } = require('playwright');
+(async () => {
+  const [w, h, scale] = process.argv.slice(1).map(Number);
+  const html = require('fs').readFileSync(0, 'utf8');
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
+  await page.setContent(html);
+  await page.evaluate(() => document.fonts.ready);
+  process.stdout.write(await page.screenshot({ clip: { x: 0, y: 0, width: w, height: h } }));
+  await browser.close();
+})();
+"""
+    size = re.search(r'width="(\d+)" height="(\d+)"', svg_text)
+    png = subprocess.run(["node", "-e", script, size[1], size[2], str(scale)], input=html.encode(),
+                         capture_output=True, check=True).stdout
+    Image.open(io.BytesIO(png)).convert("RGB").save(path, "WEBP", lossless=True, method=6)
+
+
 def backdrop(content: str, label: str) -> str:
     """A round, cream tile that reads well on light and dark pages."""
     return svg(
@@ -383,7 +460,8 @@ def main() -> None:
     (OUT / "step-plant.svg").write_text(step_plant())
     (OUT / "step-rest.svg").write_text(step_rest())
     (OUT / "step-ask.svg").write_text(step_ask())
-    for p in sorted(OUT.glob("*.svg")):
+    write_webp(wide_banner(), OUT / "banner-wide.webp", 1.5)
+    for p in sorted([*OUT.glob("*.svg"), OUT / "banner-wide.webp"]):
         print(p.name, p.stat().st_size)
 
 
