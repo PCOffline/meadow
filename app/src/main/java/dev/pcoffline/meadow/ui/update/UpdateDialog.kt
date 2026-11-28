@@ -112,8 +112,9 @@ fun UpdatePromptHost(
     }
     LaunchedEffect(requested) {
         if (!requested) return@LaunchedEffect
-        onRequestHandled()
+        // Handled after the offer: clearing the request first would cancel this effect, and the offer.
         offer(fromNotification = true)
+        onRequestHandled()
     }
 
     val update = showing ?: return

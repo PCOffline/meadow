@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -19,6 +18,7 @@ import dev.pcoffline.meadow.ui.update.UpdatePhase
 import dev.pcoffline.meadow.ui.update.UpdatePromptHost
 import dev.pcoffline.meadow.update.AvailableUpdate
 import dev.pcoffline.meadow.update.FakeWeb
+import dev.pcoffline.meadow.update.Highlight
 import dev.pcoffline.meadow.update.ReleaseNotes
 import dev.pcoffline.meadow.update.UpdatePrompt
 import dev.pcoffline.meadow.update.Updater
@@ -69,16 +69,17 @@ class UpdateDialogTest : ScreenTest() {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
     }
 
-    private fun dialog(phase: UpdatePhase, of: AvailableUpdate = update) = show {
+    private fun dialog(phase: UpdatePhase, of: AvailableUpdate = update, picture: (Highlight) -> Any? = { it.pictureUrl }) = show {
         UpdateDialog(
             of, phase,
             onUpdate = { taps += "update" }, onRemindLater = { taps += "later" }, onDismiss = { taps += "dismiss" },
             onAllow = { taps += "allow" }, onClose = { taps += "close" },
-            // No network here: the highlight's picture can't load, as when offline.
+            picture = picture,
         )
     }
 
-    private fun tap(id: Int) = node(id).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+    // The buttons stay under the notes, outside the part that scrolls.
+    private fun tap(id: Int) = node(id).performSemanticsAction(SemanticsActions.OnClick)
 
     @Test
     fun `the notes show the highlight's title, then each list without the highlight's line`() {
@@ -89,9 +90,15 @@ class UpdateDialogTest : ScreenTest() {
         compose.onNodeWithText("•  Update notes say in plain words what is new and what is fixed.").assertExists()
         compose.onNodeWithText("•  You can now give an app a break after some use in a row.").assertDoesNotExist()
         compose.onNodeWithText("Fixes").assertExists()
-        // The picture couldn't load, so only the title stands for the highlight.
-        compose.onNodeWithContentDescription("Turn it on: a break after 30m, for 1h.").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Turn it on: a break after 30m, for 1h.").assertExists()
         assertAccessible(requireHeading = false)
+    }
+
+    @Test
+    fun `a highlight with no picture shows its title alone`() {
+        dialog(UpdatePhase.Ready, picture = { null })
+        compose.onNodeWithText("You can now give an app a break after some use in a row").assertExists()
+        compose.onNodeWithContentDescription("Turn it on: a break after 30m, for 1h.").assertDoesNotExist()
     }
 
     @Test
