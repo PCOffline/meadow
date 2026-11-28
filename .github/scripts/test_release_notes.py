@@ -85,7 +85,7 @@ class NoteTest(unittest.TestCase):
         says(Note("none", "yes", ""), "Leave Note, Picture and Replaces empty")
         says(Note("none", "no", "", replaces="#2"), "Leave Note, Picture and Replaces empty")
         self.assertEqual([], problems(Note("none", "no", "")))
-        self.assertEqual([], problems(Note("fixed", "no", "x" * NOTE_MAX, replaces="219 #220")))
+        self.assertEqual([], problems(Note("fix", "no", "x" * NOTE_MAX, replaces="219 #220")))
         self.assertEqual([], problems(Note("new", "yes", "A", "video")))
 
 
@@ -137,10 +137,13 @@ class RenderTest(unittest.TestCase):
         return [
             Change("feat(app): water the garden (#7)", 7, "feat(app): water the garden", parse_note(TEMPLATE), pictures_in(PICTURES)),
             Change("fix: a plant that didn't grow (#8)", 8),
-            Change("perf: open faster (#9)", 9, note=Note("improved", "no", "Meadow opens faster.")),
+            Change("perf: open faster (#9)", 9, note=Note("performance", "no", "Meadow opens faster.")),
             Change("feat: cover the garden with tests (#10)", 10, note=Note("none", "no", "")),
             Change("chore: tidy", None),
             Change("build(deps): bump kotlin (#11)", 11),
+            Change("docs(legal): say what a change request shows (#12)", 12),
+            Change("fix: keep limits on (#13)", 13, note=Note("stability", "no", "Your limits stay on after Android stops Meadow.")),
+            Change("fix: check links (#14)", 14, note=Note("security", "no", "Sign-in links work once only.")),
         ]
 
     def test_the_note_wins_over_the_type_and_the_type_counts_without_a_note(self):
@@ -148,11 +151,14 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(
             [
                 ("new", "You can now water your garden from the rest screen."),
-                ("fixed", "A plant that didn't grow"),
-                ("improved", "Meadow opens faster."),
+                ("fix", "A plant that didn't grow"),
+                ("performance", "Meadow opens faster."),
                 ("none", ""),
                 ("none", "Tidy"),
                 ("none", "Bump kotlin"),
+                ("legal", "Say what a change request shows"),
+                ("stability", "Your limits stay on after Android stops Meadow."),
+                ("security", "Sign-in links work once only."),
             ],
             kinds,
         )
@@ -163,8 +169,11 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(
             f"{FOR_PEOPLE_START}\n"
             "### New\n- You can now water your garden from the rest screen. (#7)\n\n"
-            "### Improved\n- Meadow opens faster. (#9)\n\n"
-            "### Fixed\n- A plant that didn't grow (#8)\n\n",
+            "### Fixes\n- A plant that didn't grow (#8)\n\n"
+            "### Performance\n- Meadow opens faster. (#9)\n\n"
+            "### Stability\n- Your limits stay on after Android stops Meadow. (#13)\n\n"
+            "### Security\n- Sign-in links work once only. (#14)\n\n"
+            "### Legal\n- Say what a change request shows (#12)\n\n",
             people,
         )
         self.assertIn(
@@ -223,13 +232,13 @@ class RenderTest(unittest.TestCase):
 
 
 class OverviewTest(unittest.TestCase):
-    NOTES = f"{FOR_PEOPLE_START}\r\nAn older overview.\r\n\r\n### Fixed\r\n- A (#1)\r\n\r\n{FOR_PEOPLE_END}\r\n\r\n## All changes\r\n\r\n- fix: a (#1)\r\n"
+    NOTES = f"{FOR_PEOPLE_START}\r\nAn older overview.\r\n\r\n### Fixes\r\n- A (#1)\r\n\r\n{FOR_PEOPLE_END}\r\n\r\n## All changes\r\n\r\n- fix: a (#1)\r\n"
 
     def test_the_new_overview_takes_the_old_ones_place_and_the_rest_stays(self):
         plain = self.NOTES.replace("An older overview.\r\n\r\n", "")
         self.assertEqual(with_overview(plain, "Your plants grow again after a long night."), with_overview(self.NOTES, "Your plants grow again after a long night."))
         self.assertEqual(
-            f"{FOR_PEOPLE_START}\nYour plants grow again after a long night.\n\n### Fixed\n- A (#1)\n\n{FOR_PEOPLE_END}\n\n## All changes\n\n- fix: a (#1)\n",
+            f"{FOR_PEOPLE_START}\nYour plants grow again after a long night.\n\n### Fixes\n- A (#1)\n\n{FOR_PEOPLE_END}\n\n## All changes\n\n- fix: a (#1)\n",
             with_overview(self.NOTES, "Your plants grow again after a long night."),
         )
 

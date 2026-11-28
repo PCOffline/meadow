@@ -21,7 +21,8 @@ Remove this section for a change that people don't see.
 
 <!--
 Deliver puts this in the release notes ("Release notes" in AGENTS.md). Write it in app text.
-- Kind: new, improved, fixed, or none for a change that people don't see (tests, CI, docs).
+- Kind: new, fix, performance, stability, security or legal. Or none for a change that people
+  don't see (tests, CI, docs).
 - Highlight: yes for a change that people notice at once. It shows with its note as the title.
 - Note: one line, 100 characters or fewer, of what people see or can do now. Empty for none.
 - Picture: for a highlight only. The story step to show (1, 2...) or video. Empty for step 1.

@@ -17,7 +17,7 @@ part for people, or replaces the one that it added before.
 3. Stop when the part between `<!-- for people: start -->` and `<!-- for people: end -->` says
    only "Improved stability and performance." That release has no notable change. Tell the
    person, and change nothing.
-4. Read each pull request in the "New", "Improved" and "Fixed" lists and in the highlights:
+4. Read each pull request in the lists of the part for people and in the highlights:
    `gh pr view <number> --json title,body`. Read their release notes and Summaries.
 5. Write the overview. Follow the rules below.
 6. Show the overview to the person. Change it until they accept it.

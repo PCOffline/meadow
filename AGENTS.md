@@ -102,8 +102,12 @@ section is good. The template (`.github/pull_request_template.md`) has the field
   exactly what changed in requests to update limits."
 - When a change builds on one that isn't released yet, name that pull request in `Replaces`.
   Write one note that covers both. Only your note shows.
-- Give the title the type that matches the kind: `feat` for new, `perf` for improved, `fix` for
-  fixed. A pull request with no section, such as one from a bot, counts by this type.
+- Choose the kind that people feel: `new`, `fix`, `performance`, `stability`, `security` or
+  `legal`. The notes list each kind under its own heading, and leave out the kinds that a release
+  doesn't have.
+- Give the title the type that matches the kind: `feat` for new, `fix` for fix, `perf` for
+  performance, and the scope `legal` for legal. A pull request with no section, such as one from
+  a bot, counts by its type and scope.
 
 The **release-overview** skill (`.claude/skills/release-overview/SKILL.md`) writes a new
 overview for a published release.

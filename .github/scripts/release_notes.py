@@ -8,7 +8,7 @@ Each pull request that changes the app has a "Release note" section in its descr
 (.github/pull_request_template.md, and "Release notes" in AGENTS.md):
 
     ## Release note
-    Kind: new | improved | fixed | none
+    Kind: new | fix | performance | stability | security | legal | none
     Highlight: yes | no
     Note: one line that people read, up to NOTE_MAX characters. A highlight's title.
     Picture: for a highlight only, and optional: a story step's number, or video.
@@ -18,12 +18,13 @@ Each pull request that changes the app has a "Release note" section in its descr
 plan_version.py). Each is a squashed pull request, so it reads the pull request with `gh`: its
 release note and the pictures that the Pictures workflow put in its description. A pull request
 with no release note, such as one from a bot or from before this rule, counts by its
-Conventional Commits type: feat is new, perf is improved, fix is fixed, and the rest is none.
+Conventional Commits type: feat is new, fix is fix, perf is performance, the scope legal is
+legal, and the rest is none.
 Environment: GITHUB_REPOSITORY, SHA (the released commit; HEAD when empty), GH_TOKEN.
 
 The notes have three parts:
-- the part for people, between FOR_PEOPLE_START and FOR_PEOPLE_END: what is new, improved and
-  fixed. The app shows it (Releases.notesForPeople). A release with nothing for people says
+- the part for people, between FOR_PEOPLE_START and FOR_PEOPLE_END: a list for each kind that the
+  release has, in the order of SECTIONS. The app shows it (Releases.notesForPeople). A release with nothing for people says
   STABILITY there instead;
 - the highlights, at most MAX_HIGHLIGHTS, each with its note as the title and one picture;
 - every change, with its pull request, and a link to the full comparison.
@@ -56,15 +57,23 @@ OVERVIEW_MAX_WORDS = 40
 MAX_HIGHLIGHTS = 3
 PICTURE_WIDTH = 300
 
-KINDS = ("new", "improved", "fixed", "none")
-SECTIONS = (("new", "New"), ("improved", "Improved"), ("fixed", "Fixed"))
+# Each kind of note that people read, and its heading in the notes, in the order that they show.
+SECTIONS = (
+    ("new", "New"),
+    ("fix", "Fixes"),
+    ("performance", "Performance"),
+    ("stability", "Stability"),
+    ("security", "Security"),
+    ("legal", "Legal"),
+)
+KINDS = (*(kind for kind, _ in SECTIONS), "none")
 # How the overview counts each kind: one, many.
 # The part for people of a release with no change that people see or feel.
 STABILITY = "Improved stability and performance."
-BY_TYPE = {"feat": "new", "perf": "improved", "fix": "fixed"}
+BY_TYPE = {"feat": "new", "fix": "fix", "perf": "performance"}
 
 # "feat(chat)!: open at what's new (#12)": the type, and the summary without the pull request.
-SUBJECT = re.compile(r"^(?P<type>[a-z]+)(\([^)\n]*\))?!?:\s+(?P<summary>.+?)(\s+\(#\d+\))*$", re.IGNORECASE)
+SUBJECT = re.compile(r"^(?P<type>[a-z]+)(?P<scope>\([^)\n]*\))?!?:\s+(?P<summary>.+?)(\s+\(#\d+\))*$", re.IGNORECASE)
 PULL_REQUEST = re.compile(r"\(#(\d+)\)\s*$")
 # The Pictures workflow writes each picture as <img src="..." width="300" alt="...">.
 IMAGE = re.compile(r'<img\s+src="(?P<url>[^"]+)"[^>]*?alt="(?P<alt>[^"]*)"')
@@ -107,7 +116,11 @@ class Change:
         if self.note:
             return self.note.kind
         match = SUBJECT.match(self.title or self.subject)
-        return BY_TYPE.get(match["type"].lower(), "none") if match else "none"
+        if match is None:
+            return "none"
+        if (match["scope"] or "").lower() == "(legal)":
+            return "legal"
+        return BY_TYPE.get(match["type"].lower(), "none")
 
     @property
     def text(self) -> str:

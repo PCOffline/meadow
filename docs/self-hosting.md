@@ -422,8 +422,9 @@ passed Build. It also runs the tests before it puts the signing key on the runne
 
 Each release has notes in three parts:
 
-- the part for people: what is new, improved and fixed. The app shows this part in Settings when
-  it offers the update;
+- the part for people: a list for each kind of change that the release has. The kinds are New,
+  Fixes, Performance, Stability, Security and Legal. The app shows this part in Settings when it
+  offers the update;
 - the highlights, each with its note as the title and one picture from the Pictures workflow of
   its pull request;
 - every change, with its pull request.
@@ -431,7 +432,7 @@ Each release has notes in three parts:
 The notes come from the **Release note** section of each pull request that changed the app since
 the latest release (`.github/scripts/release_notes.py`). AGENTS.md says how to write it, and the
 **Release note** workflow checks it. A pull request without the section, such as one from
-Dependabot, counts by its Conventional Commits type. A note can replace the notes of other pull
+Dependabot, counts by its Conventional Commits type and scope. A note can replace the notes of other pull
 requests in the same release. The notes of a release with nothing for people say "Improved
 stability and performance." The run's summary shows the notes.
 
