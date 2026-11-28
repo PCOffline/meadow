@@ -15,9 +15,11 @@ Each pull request that changes the app has a "Release note" section in its descr
     Replaces: optional: the pull requests whose note this note replaces, such as #219.
 
 `<tag>` reads each commit since the latest app tag that changed the app (the paths in
-plan_version.py). Each is a squashed pull request, so it reads the pull request with `gh`: its
-release note and the pictures that the Pictures workflow put in its description. A pull request
-with no release note, such as one from a bot or from before this rule, counts by its
+plan_version.py, less the tests). Each is a squashed pull request, so it reads the pull request
+with `gh`: its release note and the pictures that the Pictures workflow put in its description.
+The final release note is a comment that its author posts after the merge, in the same form. The
+latest good one from a person with write access (TRUSTED) wins over the description's section,
+which is the draft. A pull request with no release note, such as one from a bot or from before this rule, counts by its
 Conventional Commits type: feat is new, fix is fix, perf is performance, the scope legal is
 legal, and the rest is none.
 Environment: GITHUB_REPOSITORY, SHA (the released commit; HEAD when empty), GH_TOKEN.
@@ -200,14 +202,19 @@ def problems(note: Note | None) -> list[str]:
 
 
 def changes_app(files: list[str]) -> bool:
-    paths = COMPONENTS["app"].paths
-    return any(f == p or (p.endswith("/") and f.startswith(p)) for f in files for p in paths)
+    """Whether [files] change what the app releases: its paths, less its tests (Component.exclude)."""
+    app = COMPONENTS["app"]
+
+    def under(f: str, paths: tuple[str, ...]) -> bool:
+        return any(f == p or (p.endswith("/") and f.startswith(p)) for p in paths)
+
+    return any(under(f, app.paths) and not under(f, app.exclude) for f in files)
 
 
 def changes_since(previous: str | None, sha: str) -> list[Change]:
     """The commits after [previous] up to [sha] that changed the app, oldest first."""
     since = f"{previous}..{sha}" if previous else sha
-    subjects = git("log", "--reverse", "--format=%s", since, "--", *COMPONENTS["app"].paths)
+    subjects = git("log", "--reverse", "--format=%s", since, "--", *COMPONENTS["app"].pathspecs)
     changes = []
     for subject in filter(None, subjects.splitlines()):
         number = PULL_REQUEST.search(subject)
@@ -231,6 +238,34 @@ def pictures_in(description: str) -> list[Picture]:
     return pictures
 
 
+# Who may write a final release note in a comment: people with write access to the repository.
+TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
+
+
+def read_comments(repo: str, number: int) -> list[dict]:
+    """The comments on pull request [number], oldest first, each with its body and author's role."""
+    found = subprocess.run(
+        ["gh", "api", "--paginate", f"repos/{repo}/issues/{number}/comments", "--jq", ".[] | {body, author_association}"],
+        capture_output=True, text=True, check=False,
+    )
+    if found.returncode != 0:
+        print(f"::warning::Couldn't read the comments of #{number}: {found.stderr.strip()}", file=sys.stderr)
+        return []
+    return [json.loads(line) for line in found.stdout.splitlines() if line.strip()]
+
+
+def final_note(comments: list[dict]) -> Note | None:
+    """The latest good release note in [comments] by a person with write access, or None.
+    Anyone can comment on a public pull request, so other comments never reach the notes."""
+    for comment in reversed(comments):
+        if comment.get("author_association") not in TRUSTED:
+            continue
+        note = parse_note(comment.get("body") or "")
+        if note is not None and not problems(note):
+            return note
+    return None
+
+
 def read_pull_request(repo: str, change: Change) -> None:
     """Adds the title, release note and pictures of [change]'s pull request, when it has one."""
     if change.number is None:
@@ -245,7 +280,7 @@ def read_pull_request(repo: str, change: Change) -> None:
     pull = json.loads(found.stdout)
     body = pull.get("body") or ""
     change.title = pull.get("title") or ""
-    note = parse_note(body)
+    note = final_note(read_comments(repo, change.number)) or parse_note(body)
     # A note with problems got past the check (or came before it): the type decides instead.
     change.note = note if note is not None and not problems(note) else None
     change.pictures = pictures_in(body)

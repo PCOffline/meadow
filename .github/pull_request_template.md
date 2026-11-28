@@ -20,7 +20,8 @@ Remove this section for a change that people don't see.
 ## Release note
 
 <!--
-Deliver puts this in the release notes ("Release notes" in AGENTS.md). Write it in app text.
+A draft of the release note ("Release notes" in AGENTS.md). After the merge, post the final note
+as a comment, in the same form. Deliver uses that comment. Write it in app text.
 - Kind: new, fix, performance, stability, security or legal. Or none for a change that people
   don't see (tests, CI, docs).
 - Highlight: yes for a change that people notice at once. It shows with its note as the title.

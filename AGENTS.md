@@ -89,9 +89,16 @@ the story needs to the description.
 
 ### Release notes
 
-Deliver makes the notes of each release from the **Release note** section of each pull request
-that it contains (`.github/scripts/release_notes.py`). The **Release note** check fails until the
-section is good. The template (`.github/pull_request_template.md`) has the fields and limits.
+Deliver makes the notes of each release from the release note of each pull request that it
+contains (`.github/scripts/release_notes.py`). The template (`.github/pull_request_template.md`)
+has the fields and limits.
+
+- Write a draft in the description's **Release note** section. The **Release note** check fails
+  until the section is good.
+- After the merge, post the final release note as a comment on the pull request, in the same
+  form. Check it against what merged since. For example, set `Replaces` when your change builds
+  on one that isn't released yet. Deliver uses the latest good comment from a person with write
+  access, else the draft.
 
 - Write the note in app text, as what a person sees or can do now: "Water your garden from the
   rest screen."

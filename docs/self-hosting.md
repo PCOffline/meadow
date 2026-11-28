@@ -431,8 +431,10 @@ Each release has notes in three parts:
   its pull request;
 - every change, with its pull request.
 
-The notes come from the **Release note** section of each pull request that changed the app since
-the latest release (`.github/scripts/release_notes.py`). AGENTS.md says how to write it, and the
+The notes come from the release note of each pull request that changed the app since the latest
+release (`.github/scripts/release_notes.py`). The final note is a comment on the merged pull
+request, from a person with write access. Without one, the draft in the description's
+**Release note** section counts. AGENTS.md says how to write it, and the
 **Release note** workflow checks it. A pull request without the section, such as one from
 Dependabot, counts by its Conventional Commits type and scope. A note can replace the notes of other pull
 requests in the same release. The notes of a release with nothing for people say "Improved
