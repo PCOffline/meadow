@@ -8,6 +8,16 @@ for commits, branches, pull requests and tests. This file adds what those rules 
 Add a lesson as soon as you find a mistake that you made or a bug. Add it on the branch of your
 task, in a `docs(agents)` commit of its own, so that the lesson ships with the pull request.
 
+Look back again when each pull request of your session merges:
+
+1. Read the review comments, the red CI runs, the commits after the first push and what the
+   person corrected.
+2. Find each mistake that no rule here prevents yet.
+3. Add a lesson for each one, on a new branch from the latest `main`, in a `docs(agents)` pull
+   request.
+
+When you find no new mistake, open no pull request.
+
 Write the rule that prevents the mistake in each task, not the story of this one:
 
 - Pass the test: the rule changes what an agent does in a task about another feature. A rule
