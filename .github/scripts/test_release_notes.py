@@ -80,7 +80,8 @@ class NoteTest(unittest.TestCase):
         says(Note("new", "no", ""), "Write the Note")
         says(Note("new", "no", "x" * (NOTE_MAX + 1)), f"{NOTE_MAX} characters or fewer")
         says(Note("new", "no", "A", "2"), "Leave Picture empty")
-        says(Note("new", "yes", "A", "last"), "number of a story step, or to video")
+        says(Note("new", "yes", "A", "last"), "WeekViewStory 2")
+        says(Note("new", "yes", "A", "Week View 2"), "WeekViewStory 2")
         says(Note("new", "no", "A", replaces="the limit one"), "pull request numbers")
         says(Note("none", "no", "A"), "Leave Note, Picture and Replaces empty")
         says(Note("none", "yes", ""), "Leave Note, Picture and Replaces empty")
@@ -239,6 +240,26 @@ class RenderTest(unittest.TestCase):
         self.assertEqual("one", chosen("9"))
         self.assertEqual("screen", chosen("", story[3:]))
         self.assertIsNone(Change("feat: a (#1)", 1, note=Note("new", "yes", "A")).picture)
+
+    def test_a_picture_can_name_its_story_and_a_bare_one_is_of_the_first_story(self):
+        pictures = [
+            Picture("https://x/after/stories/PlantStory/01.png", "plant one"),
+            Picture("https://x/after/stories/WeekViewStory/story.webp", "week video"),
+            Picture("https://x/after/stories/WeekViewStory/01.png", "week one"),
+            Picture("https://x/after/stories/WeekViewStory/02.png", "week two"),
+        ]
+
+        def chosen(picture):
+            return Change("feat: a (#1)", 1, note=Note("new", "yes", "A", picture), pictures=pictures).picture.caption
+
+        self.assertEqual("week two", chosen("WeekViewStory 2"))
+        self.assertEqual("week two", chosen("weekviewstory 2"))
+        self.assertEqual("week video", chosen("WeekViewStory video"))
+        self.assertEqual("week one", chosen("WeekViewStory 7"))
+        self.assertEqual("plant one", chosen("2"))
+        self.assertEqual("plant one", chosen(""))
+        self.assertEqual("plant one", chosen("NoSuchStory 2"))
+        self.assertEqual([], problems(Note("new", "yes", "A", "WeekViewStory 2")))
 
     def test_a_note_that_replaces_another_in_the_release_hides_it(self):
         first = Change("feat: rows (#219)", 219, note=Note("new", "yes", "See what a change changes."))

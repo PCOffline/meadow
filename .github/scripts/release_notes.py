@@ -11,7 +11,8 @@ Each pull request that changes the app has a "Release note" section in its descr
     Kind: new | fix | performance | stability | security | legal | none
     Highlight: yes | no
     Note: one line that people read, up to NOTE_MAX characters. A highlight's title.
-    Picture: for a highlight only, and optional: a story step's number, or video.
+    Picture: for a highlight only, and optional: a story step's number or video, after the
+    story's name when it isn't the first story (WeekViewStory 2).
     Replaces: optional: the pull requests whose note this note replaces, such as #219.
 
 `<tag>` reads each commit since the latest app tag that changed the app (the paths in
@@ -83,7 +84,10 @@ COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 HEADING = re.compile(r"^##\s+release note\s*$", re.IGNORECASE | re.MULTILINE)
 FIELD = re.compile(r"^(?P<name>kind|highlight|note|picture|replaces):[ \t]*(?P<value>.*)$", re.IGNORECASE)
 NUMBERS = re.compile(r"^(#?\d+)([\s,]+#?\d+)*$")
-STEP = re.compile(r"/stories/[^/]+/(\d+)\.png$")
+# A story's step picture or video, under after/stories/<Story>/ (pr_pictures.py).
+STORY_PICTURE = re.compile(r"/stories/(?P<story>[^/]+)/(?:(?P<step>\d+)\.png|story\.webp)$")
+# A Picture field: an optional story name, then a step's number or video ("WeekViewStory 2").
+PICTURE = re.compile(r"^(?:(?P<story>[A-Za-z]\w*)\s+)?(?P<choice>video|\d+)$", re.IGNORECASE)
 
 
 @dataclass
@@ -140,16 +144,18 @@ class Change:
 
     @property
     def picture(self) -> Picture | None:
-        """The highlight's picture: the one its note names, else the story's first step, else the
-        first picture."""
-        chosen = self.note.picture if self.note else ""
-        steps = {int(m[1]): p for p in self.pictures if (m := STEP.search(p.url))}
-        if chosen == "video" and (video := next((p for p in self.pictures if p.url.endswith("/story.webp")), None)):
-            return video
-        if chosen.isdigit() and int(chosen) in steps:
-            return steps[int(chosen)]
-        if steps:
-            return steps[min(steps)]
+        """The highlight's picture: the step or video that its note names, of the story that it
+        names or else the first story; else that story's first step; else the first picture."""
+        stories: dict[str, dict[str, Picture]] = {}
+        for p in self.pictures:
+            if (m := STORY_PICTURE.search(p.url)) is not None:
+                stories.setdefault(m["story"].lower(), {})[m["step"] and str(int(m["step"])) or "video"] = p
+        chosen = PICTURE.match(self.note.picture) if self.note and self.note.picture else None
+        story = stories.get(chosen["story"].lower(), {}) if chosen and chosen["story"] else next(iter(stories.values()), {})
+        if chosen and (picture := story.get(str(int(chosen["choice"])) if chosen["choice"].isdigit() else "video")):
+            return picture
+        if steps := sorted((int(k), p) for k, p in story.items() if k != "video"):
+            return steps[0][1]
         return self.pictures[0] if self.pictures else None
 
 
@@ -170,7 +176,7 @@ def parse_note(description: str) -> Note | None:
         fields.get("kind", "").lower(),
         fields.get("highlight", "").lower(),
         fields.get("note", ""),
-        fields.get("picture", "").lower(),
+        fields.get("picture", ""),
         fields.get("replaces", ""),
     )
 
@@ -194,8 +200,8 @@ def problems(note: Note | None) -> list[str]:
         found.append(f"Shorten the Note to {NOTE_MAX} characters or fewer. It has {len(note.text)}.")
     if note.picture and note.highlight != "yes":
         found.append("Leave Picture empty, or set Highlight to yes.")
-    elif note.picture and note.picture != "video" and not note.picture.isdigit():
-        found.append("Set Picture to the number of a story step, or to video.")
+    elif note.picture and not PICTURE.match(note.picture):
+        found.append("Set Picture to a story step's number or video, after the story's name if needed: WeekViewStory 2.")
     if note.replaces and not NUMBERS.match(note.replaces):
         found.append("Write Replaces as pull request numbers, such as #219, #220.")
     return found
