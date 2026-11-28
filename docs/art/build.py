@@ -18,10 +18,10 @@ import subprocess
 from pathlib import Path
 
 import flora
-from PIL import Image
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 FONTS = ROOT / "app/src/main/res/font"
