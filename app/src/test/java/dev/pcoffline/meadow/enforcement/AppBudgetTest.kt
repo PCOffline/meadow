@@ -1,6 +1,7 @@
 package dev.pcoffline.meadow.enforcement
 
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -187,5 +188,35 @@ class AppBudgetTest {
         assertEquals(null, b.allowedTodayMs)
         val negative = b.copy(outsideHoursAllowanceMs = -5 * minute)
         assertEquals(20 * minute, negative.remainingMs)
+    }
+
+    private fun withBreaks(usedToday: Long, left: Long, until: Long = 0L, started: Long = 0L, daily: Int = 60, emergencyUntil: Long = 0L) =
+        AppBudget(
+            AppLimit("app", "App", daily, 0, breaks = Breaks(30, 60)), usedToday, usedToday, 0, 0, emergencyUntil,
+            breakLeftMs = left, breakUntilMillis = until, useStartedAt = started,
+        )
+
+    @Test
+    fun `a break is the nearer end in a use, and rests the app until it ends (#215)`() {
+        val now = System.currentTimeMillis()
+        val using = withBreaks(usedToday = 10 * minute, left = 12 * minute, started = now - 18 * minute)
+        assertEquals(12 * minute, using.remainingMs)
+        assertTrue(using.breakComesFirst)
+        // Between uses, the day's time left is the news.
+        assertFalse(withBreaks(usedToday = 10 * minute, left = 30 * minute).breakComesFirst)
+        // When the day ends first, it's that.
+        assertFalse(withBreaks(usedToday = 55 * minute, left = 12 * minute, started = now).breakComesFirst)
+
+        val resting = withBreaks(usedToday = 30 * minute, left = 0, until = now + 40 * minute)
+        assertTrue(resting.restingByBreak)
+        assertTrue(resting.sleeping)
+        assertTrue(resting.exhausted)
+        assertTrue(resting.wakesInMs!! in 39 * minute..40 * minute)
+        // The day's time used up is the reason, not the break.
+        assertFalse(withBreaks(usedToday = 60 * minute, left = 0, until = now + 40 * minute).restingByBreak)
+        // An emergency unlock opens it.
+        assertFalse(withBreaks(usedToday = 30 * minute, left = 0, until = now + 40 * minute, emergencyUntil = now + minute).restingByBreak)
+        // Extra time during a break opens it.
+        assertFalse(withBreaks(usedToday = 30 * minute, left = 5 * minute, until = now + 40 * minute).exhausted)
     }
 }

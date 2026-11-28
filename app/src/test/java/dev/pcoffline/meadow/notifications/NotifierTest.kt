@@ -7,6 +7,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.LocalStore
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.MainActivity
@@ -256,5 +257,22 @@ class NotifierTest {
         shadowOf(manager).setNotificationsEnabled(false)
         notifier.fromPush(chatPush(to = "sam"), signedInUid = "sam")
         assertEquals(0, posted())
+    }
+
+    @Test
+    fun `a break coming first is named, and each use earns its own reminders (#215)`() {
+        val limit = AppLimit("demo.app", "Demo", 60, 0, breaks = Breaks(30, 60))
+        fun using(started: Long) = AppBudget(limit, 10 * 60_000L, 0L, 0, 0, breakLeftMs = 5 * 60_000L, useStartedAt = started)
+        notifier.maybeWarn(using(1_000L))
+        val shown = only()
+        assertEquals("A break in 5m on Demo\u00A0🌷", shown.extras.getCharSequence("android.title").toString())
+        assertEquals(app.getString(R.string.notify_warning_body_break, "1h"), shown.extras.getCharSequence("android.text").toString())
+        manager.cancelAll()
+        // The same use: said once.
+        notifier.maybeWarn(using(1_000L))
+        assertEquals(0, posted())
+        // The next use, after a break: said again.
+        notifier.maybeWarn(using(9_000_000L))
+        assertEquals(1, posted())
     }
 }

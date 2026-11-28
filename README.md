@@ -50,6 +50,11 @@ the hours an app can open, add caps within those hours, and give some days a lim
 Hours and caps can go past midnight. Limit websites the same way. Share a limit with a friend,
 from its card in the garden or from the editor.
 
+**Breaks** ask for a rest after some use in a row: for example, a 1-hour break after 30 minutes.
+A use goes on through times away of 5 minutes or less. The break starts when you leave the app.
+Extra time from a Bumblebee during a break opens the app at once; when you use it up or leave,
+a new break starts.
+
 <p align="center">
   <img src="docs/images/screen-limit.png" alt="The limit for YouTube: one hour each day, with the time used today" width="250">
 </p>

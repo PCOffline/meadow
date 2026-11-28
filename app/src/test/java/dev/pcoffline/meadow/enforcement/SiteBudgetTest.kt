@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.LocalStore
 import dev.pcoffline.meadow.data.SiteClock
 import dev.pcoffline.meadow.data.TimeCap
@@ -111,5 +112,24 @@ class SiteBudgetTest {
         store.setLimits(listOf(AppLimit("com.android.chrome", "Chrome", dailyMinutes = 1, weeklyMinutes = 0)))
         watched(2)
         assertEquals(0L, engine.budget("com.android.chrome", forceRefresh = true)!!.usedTodayMs)
+    }
+
+    @Test
+    fun `a site rests for a break once a use reaches its time, and counts down to it before (#215)`() {
+        store.setLimits(listOf(AppLimit(site, "youtube.com", 0, 0, breaks = Breaks(30, 60))))
+        watched(10)
+        val using = engine.budget(site, forceRefresh = true)!!
+        assertTrue("about 20m before a break: ${using.breakLeftMs}", using.breakLeftMs!! in 19 * 60_000L..20 * 60_000L)
+        assertTrue(using.useStartedAt > 0L)
+        assertTrue(using.breakComesFirst)
+        assertFalse(using.exhausted)
+
+        store.setLimits(listOf(AppLimit(site, "youtube.com", 0, 0, breaks = Breaks(10, 60))))
+        val resting = engine.budget(site, forceRefresh = true)!!
+        assertTrue(resting.restingByBreak)
+        assertTrue(resting.sleeping)
+        assertTrue(resting.exhausted)
+        // The break counts from leaving the site, a moment ago: about an hour to go.
+        assertTrue("wakes in about 1h: ${resting.wakesInMs}", resting.wakesInMs!! in 59 * 60_000L..60 * 60_000L)
     }
 }

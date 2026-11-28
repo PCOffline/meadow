@@ -360,6 +360,7 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
             when {
                 state.unlocked && budget?.emergency == true -> stringResource(R.string.rest_title_emergency)
                 state.unlocked -> stringResource(R.string.rest_title_yes)
+                budget?.restingByBreak == true -> stringResource(R.string.rest_title_break)
                 else -> stringResource(R.string.rest_title, state.appName)
             },
             style = MaterialTheme.typography.headlineMedium,
@@ -372,6 +373,10 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                 state.unlocked && budget.emergency ->
                     stringResource(R.string.rest_body_emergency, state.appName, durationText(budget.emergencyUntilMillis - System.currentTimeMillis()))
                 state.unlocked -> stringResource(R.string.rest_body_yes, durationText(budget.remainingMs))
+                budget.restingByBreak -> stringResource(
+                    R.string.rest_body_break, state.appName, minutesText(budget.limit.breaks?.afterMinutes ?: 0),
+                    opensAtText(budget.wakesInMs ?: 0L),
+                )
                 budget.sleeping -> budget.wakesInMs
                     ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
                     ?: stringResource(R.string.rest_body_hours_closed, state.appName)

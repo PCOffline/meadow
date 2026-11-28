@@ -110,4 +110,11 @@ class FormatTest {
         val json = ProfileRepository.toJson(mapOf("name" to "Robin", "n" to 3L, "ok" to true, "none" to null, "list" to listOf(1, "a")))
         assertEquals("""{"name":"Robin","n":3,"ok":true,"none":null,"list":[1,"a"]}""", json.toString())
     }
+
+    @Test
+    fun `a limit's breaks come last in its words, and in a change request's (#215)`() {
+        val limit = AppLimit("pkg", "App", 30, 0, breaks = dev.pcoffline.meadow.data.Breaks(30, 60))
+        assertEquals("30m a day, a break after 30m, for 1h", res.limitText(limit))
+        assertEquals("a break after 45m, for 1h 30m", res.limitText(0, 0, breaks = dev.pcoffline.meadow.data.Breaks(45, 90)))
+    }
 }

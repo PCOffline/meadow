@@ -44,6 +44,8 @@ data class AppBudget(
     val breakLeftMs: Long? = null,
     /** When the break going on ends (epoch millis); 0 when none is. */
     val breakUntilMillis: Long = 0L,
+    /** When the use in a row going on started (epoch millis); 0 between uses. */
+    val useStartedAt: Long = 0L,
 ) {
     val emergency: Boolean get() = emergencyUntilMillis > System.currentTimeMillis()
 
@@ -96,10 +98,10 @@ data class AppBudget(
             else -> untilScheduleChangeMs
         }?.takeIf { it < Long.MAX_VALUE / 4 }
 
-    /** In use, the next break comes before the day's or week's time runs out (#215). */
+    /** In a use, the next break comes before the day's or week's time runs out (#215). */
     val breakComesFirst: Boolean
-        get() = breakLeftMs != null && breakUntilMillis == 0L && breakLeftMs > 0 && breakLeftMs <= remainingMs &&
-            breakLeftMs < limitRemainingMs
+        get() = useStartedAt > 0L && breakLeftMs != null && breakLeftMs > 0 && breakLeftMs <= remainingMs &&
+            breakLeftMs < limitRemainingMs && !emergency
 
     val exhausted: Boolean get() = remainingMs <= 0 && !emergency
 
@@ -256,7 +258,7 @@ class LimitEngine(
         }
         val granted = grants.filter { it.packageName == pkg && it.atMillis > 0L }.map { it.atMillis to it.minutes * AppBudget.MINUTE }
         val state = BreakClock.state(breaks, visits, granted, nowMillis)
-        return copy(breakLeftMs = state.leftMs, breakUntilMillis = state.breakUntil)
+        return copy(breakLeftMs = state.leftMs, breakUntilMillis = state.breakUntil, useStartedAt = state.useStartedAt)
     }
 
     private var visits: Map<String, List<Visit>> = emptyMap()

@@ -11,6 +11,8 @@ data class BreakState(
     val breakUntil: Long,
     /** The use in a row so far; 0 between uses and during a break. */
     val usedInRowMs: Long,
+    /** When that use started; 0 between uses and during a break. */
+    val useStartedAt: Long = 0L,
 )
 
 /**
@@ -39,6 +41,7 @@ object BreakClock {
         val rest = breaks.restMinutes * MINUTE
         var mode = Mode.USING
         var used = 0L
+        var useStart = 0L
         var lastEnd = Long.MIN_VALUE
         var breakFrom = 0L
         var until = 0L
@@ -94,6 +97,7 @@ object BreakClock {
                     if (extra <= 0L) startBreak(end)
                 }
                 else -> {
+                    if (used == 0L) useStart = v.start
                     if (length >= after - used) startBreak(end) else used += length
                     lastEnd = end
                 }
@@ -101,7 +105,7 @@ object BreakClock {
         }
         advance(now)
         return when (mode) {
-            Mode.USING -> BreakState(leftMs = after - used, breakUntil = 0L, usedInRowMs = used)
+            Mode.USING -> BreakState(leftMs = after - used, breakUntil = 0L, usedInRowMs = used, useStartedAt = if (used > 0L) useStart else 0L)
             Mode.BREAK -> BreakState(leftMs = extra.coerceAtLeast(0L), breakUntil = until, usedInRowMs = 0L)
             Mode.EXTRA -> BreakState(leftMs = extra.coerceAtLeast(0L), breakUntil = 0L, usedInRowMs = 0L)
         }

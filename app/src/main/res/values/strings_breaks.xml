@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Breaks (#215): a break after some use in a row. -->
+<resources>
+    <string name="breaks_title">Breaks</string>
+    <string name="breaks_after">Take a break after</string>
+    <string name="breaks_rest">Rest for</string>
+    <string name="breaks_after_max">Up to 4h.</string>
+    <string name="breaks_rest_min">At least 6m.</string>
+    <string name="breaks_rest_max">Up to 8h.</string>
+    <!-- A limit in words, and its line in a request: "a break after 30m, for 1h". -->
+    <string name="limit_breaks">a break after %1$s, for %2$s</string>
+    <string name="limit_line_breaks">Breaks</string>
+    <string name="limit_line_breaks_value">After %1$s, for %2$s</string>
+    <string name="garden_tile_until_break">%1$s until a break</string>
+    <string name="garden_tile_on_break">On a break until %1$s ☕</string>
+    <string name="rest_title_break">Time for a break ☕</string>
+    <string name="rest_body_break">You used %1$s for %2$s. It opens again at %3$s.</string>
+    <string name="notify_warning_title_break">A break in %1$s on %2$s 🌷</string>
+    <string name="notify_warning_body_break">It rests for %1$s after that.</string>
+</resources>

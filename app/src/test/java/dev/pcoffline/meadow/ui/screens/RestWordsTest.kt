@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.RestContent
 import dev.pcoffline.meadow.enforcement.RestState
@@ -50,6 +51,17 @@ class RestWordsTest : ScreenTest() {
         // An emergency unlock: open, and for how long.
         state = DemoGarden.rest.copy(budget = AppBudget(limit, 40 * minute, 40 * minute, 0, 0, emergencyUntilMillis = System.currentTimeMillis() + 15 * minute))
         assertTrue(says(text(R.string.rest_title_emergency)))
+        assertAccessible()
+
+        // A break (#215): how long it was used, and when it opens again.
+        state = DemoGarden.rest.copy(
+            budget = AppBudget(
+                limit.copy(dailyMinutes = 60, breaks = Breaks(30, 60)), 30 * minute, 30 * minute, 0, 0,
+                breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 60 * minute,
+            ),
+        )
+        assertTrue(says(text(R.string.rest_title_break)))
+        assertTrue(says(text(R.string.rest_body_break, "TikTok", "30m", "|").substringBefore("|")))
         assertAccessible()
     }
 

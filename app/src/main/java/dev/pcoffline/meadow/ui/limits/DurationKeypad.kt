@@ -70,7 +70,8 @@ data class KeypadChoice(val icon: ImageVector, val label: String, val onClick: (
 
 /**
  * A field that shows an amount of time and opens the keypad: "Daily limit 30m". [minutes] null
- * reads "Off". [was] shows the amount before a change, struck through: "30m → 45m".
+ * reads "Off". [was] shows the amount before a change, struck through: "30m → 45m". Without
+ * [showLabel], the label is said but not shown: a text next to the field shows it.
  */
 @Composable
 fun AmountField(
@@ -80,13 +81,14 @@ fun AmountField(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     was: Int? = null,
+    showLabel: Boolean = true,
     onClick: () -> Unit,
 ) {
     val value = minutes?.let { minutesText(it) } ?: stringResource(R.string.week_off)
     val before = was?.let { minutesText(it) }
     val colors = MaterialTheme.colorScheme
     val change = stringResource(R.string.limit_editor_pick_time)
-    Box(modifier.padding(top = 8.dp)) {
+    Box(if (showLabel) modifier.padding(top = 8.dp) else modifier) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, colors.outline),
@@ -117,7 +119,7 @@ fun AmountField(
                 if (enabled) Icon(Icons.Outlined.Edit, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
-        Text(
+        if (showLabel) Text(
             label,
             style = MaterialTheme.typography.labelMedium,
             color = colors.onSurfaceVariant,
@@ -130,8 +132,8 @@ fun AmountField(
 
 /**
  * An amount of time typed on a keypad, as in the Google Clock timer, with [quickPicks] that fill
- * it in. Any whole minute from 1 to [max] saves. [choices] go under the keys: "No limit",
- * "Reset". [tooLong] says the most it can be.
+ * it in. Any whole minute from [min] to [max] saves. [choices] go under the keys: "No limit",
+ * "Reset". [tooLong] says the most it can be, and [tooShort] the least.
  */
 @Composable
 fun DurationKeypadDialog(
@@ -143,12 +145,14 @@ fun DurationKeypadDialog(
     quickPicks: List<Int>,
     onDismiss: () -> Unit,
     choices: List<KeypadChoice> = emptyList(),
+    min: Int = 1,
+    tooShort: String = stringResource(R.string.keypad_at_least),
     onPick: (Int) -> Unit,
 ) {
     var entry by rememberSaveable(stateSaver = EntrySaver) { mutableStateOf(DurationEntry.of(minutes)) }
     val picked = entry.minutes
     val problem = when {
-        picked < 1 -> stringResource(R.string.keypad_at_least)
+        picked < min -> tooShort
         picked > max -> tooLong
         else -> null
     }
