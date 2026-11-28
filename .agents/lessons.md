@@ -58,6 +58,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   - A `set` with no merge deletes each field that it leaves out.
   - The Cloud Functions write with `merge: true`, so they keep each field that they don't name.
 - Store "no choice" as null, so that an editor that nobody touched has nothing to save.
+- Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
+  restarts when the flag changes, and that cancels the work.
 
 ## Tests
 
