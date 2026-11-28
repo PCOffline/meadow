@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.Breaks
@@ -41,7 +43,8 @@ fun BreaksCard(breaks: Breaks?, enabled: Boolean, onChange: (Breaks?) -> Unit) {
     val title = stringResource(R.string.breaks_title)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+            // A heading, as Your week's title is: a screen reader can jump to the card.
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() }.toggleable(
                 value = breaks != null,
                 enabled = enabled,
                 role = Role.Switch,
