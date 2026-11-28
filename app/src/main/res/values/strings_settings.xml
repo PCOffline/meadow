@@ -43,6 +43,9 @@
     <string name="settings_updates_installing">Waiting for Android to install…</string>
     <string name="settings_updates_allow">Allow Meadow to install updates.</string>
     <string name="settings_updates_allow_button">Allow updates</string>
+    <string name="update_remind_later">Remind me later</string>
+    <string name="update_dismiss">Dismiss</string>
+    <string name="update_close">Close</string>
 
     <string name="settings_legal_title">Your data and legal</string>
     <string name="settings_export">Download my data</string>

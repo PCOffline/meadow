@@ -35,6 +35,9 @@ object DeepLinks {
     fun troubleshoot() = "troubleshoot"
     fun ask(packageName: String) = "ask/$packageName"
 
+    /** The update pop-up, from the update notification. It shows over the screen that's open. */
+    fun update() = "update"
+
     /** The app an "ask for more time" link is for, or null for any other link. */
     fun askFor(link: String): String? = link.takeIf { it.startsWith("ask/") }?.removePrefix("ask/")?.takeIf { it.isNotBlank() }
 
