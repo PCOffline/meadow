@@ -162,4 +162,14 @@ class LimitRulesTest {
         assertNull(Breaks.fromFirestore("30", 60L))
         assertEquals(mapOf("breakAfterMinutes" to 30, "breakMinutes" to 60), Breaks(30, 60).toFirestore())
     }
+
+    @Test
+    fun `breaks out of their ranges can't be made`() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { Breaks(0, 60) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { Breaks(241, 60) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { Breaks(30, 5) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { Breaks(30, 481) }
+        assertTrue(Breaks(30, 60).atLeastAsStrictAs(Breaks(30, 60)))
+        assertFalse(Breaks(30, 30).atLeastAsStrictAs(Breaks(30, 60)))
+    }
 }

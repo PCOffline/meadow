@@ -93,4 +93,21 @@ class BreakClockTest {
         val state = at(10, v(0, 10), v(20, 40), grants = listOf(50 * min to 10 * min))
         assertEquals(10 * min, state.usedInRowMs)
     }
+
+    @Test
+    fun `more extra time asked while using extra time adds to it, and empty visits count for nothing`() {
+        val grants = listOf(40 * min to 5 * min, 46 * min to 5 * min)
+        // 5m granted at 40, used from 45; 5m more at 46: 8m left at 47.
+        assertEquals(8 * min, at(47, v(0, 30), v(45, 47), grants = grants).leftMs)
+        // A visit that starts and ends at once, or after now, is nothing.
+        assertEquals(30 * min, at(10, Visit(5 * min, 5 * min)).leftMs)
+        assertEquals(0L, at(10, Visit(5 * min, 5 * min)).useStartedAt)
+        assertEquals("away 7 minutes, and the visit after now is nothing", 0L, at(12, v(0, 5), v(20, 30)).usedInRowMs)
+    }
+
+    @Test
+    fun `a use's start is where it began after the last time away`() {
+        assertEquals(12 * min, at(25, v(0, 5), v(12, 20)).useStartedAt)
+        assertEquals(0L, at(40, v(0, 30)).useStartedAt)
+    }
 }

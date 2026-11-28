@@ -224,4 +224,24 @@ class AppBudgetTest {
         // Extra time during a break opens it.
         assertFalse(withBreaks(usedToday = 30 * minute, left = 5 * minute, until = now + 40 * minute).exhausted)
     }
+
+    @Test
+    fun `the time until a break says nothing when hours, a cap, an unlock or a break going on say more (#215)`() {
+        val now = System.currentTimeMillis()
+        val alone = AppLimit("app", "App", 0, 0, breaks = Breaks(30, 60))
+        fun b(limit: AppLimit = alone, untilHours: Long? = null, cap: Long? = null, emergency: Long = 0L, until: Long = 0L) =
+            AppBudget(limit, 0, 0, 0, 0, emergency, untilScheduleChangeMs = untilHours, capRemainingMs = cap, breakLeftMs = 30 * minute, breakUntilMillis = until)
+        assertTrue(b().showsBreak)
+        assertFalse(b(untilHours = 60 * minute).showsBreak)
+        assertFalse(b(cap = 20 * minute).showsBreak)
+        assertFalse(b(emergency = now + minute).showsBreak)
+        assertFalse(b(until = now + minute).showsBreak)
+        assertFalse(AppBudget(alone.copy(breaks = null), 0, 0, 0, 0).showsBreak)
+        // No break time: not resting for a break, and nothing to wake for.
+        assertFalse(AppBudget(alone, 0, 0, 0, 0).restingByBreak)
+        // A cap used up rests it for the cap, not the break.
+        val capped = AppBudget(alone, 0, 0, 0, 0, capRemainingMs = 0, untilCapEndsMs = 10 * minute, breakLeftMs = 0, breakUntilMillis = now + minute)
+        assertFalse(capped.restingByBreak)
+        assertTrue(capped.restingByCap)
+    }
 }
