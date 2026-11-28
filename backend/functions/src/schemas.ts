@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { errors } from "./copy";
 import { INVITE_TOKEN_LENGTH } from "./format";
-import { CapsSchema, DayMinutesSchema, ScheduleSchema } from "./schedule";
+import { BREAK_AFTER_MAX, BREAK_AFTER_MIN, BREAK_MAX, BREAK_MIN, CapsSchema, DayMinutesSchema, ScheduleSchema } from "./schedule";
 
 /** Must match FlowerAvatars in the app's Models.kt. */
 export const FLOWERS = [
@@ -62,27 +62,35 @@ const limitShape = {
   schedule,
   dayMinutes: DayMinutesSchema.nullish(),
   caps: CapsSchema.nullish(),
+  // Breaks (#215): a break after this much use in a row, for this long. Both, or neither.
+  breakAfterMinutes: z.number().int().min(BREAK_AFTER_MIN).max(BREAK_AFTER_MAX).nullish(),
+  breakMinutes: z.number().int().min(BREAK_MIN).max(BREAK_MAX).nullish(),
 };
-type Holds = { dailyMinutes: number; weeklyMinutes: number; schedule?: unknown; dayMinutes?: Record<string, number | undefined> | null; caps?: unknown[] | null };
+type Holds = {
+  dailyMinutes: number; weeklyMinutes: number; schedule?: unknown; dayMinutes?: Record<string, number | undefined> | null; caps?: unknown[] | null;
+  breakAfterMinutes?: number | null;
+};
 const hasALimit = (r: Holds) =>
   r.dailyMinutes > 0 || r.weeklyMinutes > 0 || r.schedule != null
-  || Object.values(r.dayMinutes ?? {}).some((m) => (m ?? 0) > 0) || (r.caps?.length ?? 0) > 0;
+  || Object.values(r.dayMinutes ?? {}).some((m) => (m ?? 0) > 0) || (r.caps?.length ?? 0) > 0 || r.breakAfterMinutes != null;
+type Breaks = { breakAfterMinutes?: number | null; breakMinutes?: number | null };
+const breaksPaired = (r: Breaks) => (r.breakAfterMinutes == null) === (r.breakMinutes == null);
 
 export const CreateRequestInput = z.discriminatedUnion("type", [
   z.object({ type: z.literal("extra_time"), packageName, appName, minutes: z.number().int().min(1).max(240), message: note, dayKey, approverIds: askWho, ...usage }),
   z.object({ type: z.literal("change_limit"), ...limitShape, message: note, dayKey, approverIds: askWho, ...usage })
-    .refine(hasALimit, errors.setALimit),
+    .refine(hasALimit, errors.setALimit).refine(breaksPaired, errors.breakBoth),
   z.object({ type: z.literal("remove_limit"), packageName, appName, message: note, dayKey, approverIds: askWho, ...usage }),
 ], { error: errors.unknownRequest });
 
 /** A limit saved through the backend: hours, days or caps changed while someone has Bumblebees. */
-export const SaveLimitInput = z.object(limitShape).refine(hasALimit, errors.setALimit);
+export const SaveLimitInput = z.object(limitShape).refine(hasALimit, errors.setALimit).refine(breaksPaired, errors.breakBoth);
 
 /** A suggested limit in a chat, to apply as it was sent. */
 export const ApplySuggestionInput = z.object({ chatId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,260}$/), messageId: id });
 
 /** The limit a chat's limit card holds, read back as the phone sent it. */
-export const LimitCardSchema = z.object(limitShape).refine(hasALimit, errors.setALimit);
+export const LimitCardSchema = z.object(limitShape).refine(hasALimit, errors.setALimit).refine(breaksPaired, errors.breakBoth);
 
 export const DecideRequestInput = z.object({
   requestId: id,

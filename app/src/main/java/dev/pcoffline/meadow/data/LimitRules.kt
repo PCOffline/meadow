@@ -65,7 +65,42 @@ fun AppLimit.dailyMinutesOn(dayOfWeek: Int): Int = dayMinutes[dayOfWeek] ?: dail
 
 /** Whether anything at all is held back. A day with "no limit" of its own holds nothing back. */
 val AppLimit.holdsBack: Boolean
-    get() = dailyMinutes > 0 || weeklyMinutes > 0 || schedule != null || dayMinutes.values.any { it > 0 } || caps.isNotEmpty()
+    get() = dailyMinutes > 0 || weeklyMinutes > 0 || schedule != null || dayMinutes.values.any { it > 0 } || caps.isNotEmpty() ||
+        breaks != null
+
+/**
+ * Breaks (#215): after [afterMinutes] of use in a row, the app rests for [restMinutes]. Times away
+ * of [GAP_MINUTES] or less don't end a use, so a break lasts longer than that. The same ranges as
+ * the backend's and the security rules'.
+ */
+@Serializable
+data class Breaks(val afterMinutes: Int, val restMinutes: Int) {
+    init {
+        require(afterMinutes in AFTER_RANGE) { "A break comes after 1m to 4h" }
+        require(restMinutes in REST_RANGE) { "A break lasts 6m to 8h" }
+    }
+
+    /** Whether these breaks hold back no less than [old]: as early and as long, or more so. */
+    fun atLeastAsStrictAs(old: Breaks): Boolean = afterMinutes <= old.afterMinutes && restMinutes >= old.restMinutes
+
+    fun toFirestore(): Map<String, Int> = mapOf("breakAfterMinutes" to afterMinutes, "breakMinutes" to restMinutes)
+
+    companion object {
+        /** Times away of up to this long go on with the same use. */
+        const val GAP_MINUTES = 5
+        val AFTER_RANGE = 1..240
+        val REST_RANGE = (GAP_MINUTES + 1)..480
+        const val DEFAULT_AFTER = 30
+        const val DEFAULT_REST = 60
+
+        /** Both stored fields, as Firestore holds them, or null: anything malformed is no breaks. */
+        fun fromFirestore(after: Any?, rest: Any?): Breaks? {
+            val a = (after as? Number)?.toInt() ?: return null
+            val r = (rest as? Number)?.toInt() ?: return null
+            return if (a in AFTER_RANGE && r in REST_RANGE) Breaks(a, r) else null
+        }
+    }
+}
 
 /** What only the backend can compare, so with Bumblebees a change to any of it goes through it. */
 fun AppLimit.sameUncomparable(other: AppLimit): Boolean =
@@ -87,5 +122,6 @@ object LimitRules {
         (1..7).any { !stricter(old.dailyMinutesOn(it), new.dailyMinutesOn(it)) } ||
             !stricter(old.weeklyMinutes, new.weeklyMinutes) ||
             !Schedule.isStricter(old.schedule, new.schedule) ||
-            old.caps.any { cap -> cap.days.any { !capKept(cap, it, new) } }
+            old.caps.any { cap -> cap.days.any { !capKept(cap, it, new) } } ||
+            old.breaks != null && new.breaks?.atLeastAsStrictAs(old.breaks) != true
 }

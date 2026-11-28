@@ -6,8 +6,9 @@ import kotlinx.serialization.Serializable
  * A committed limit for one app. A value of 0 means "no limit" for that period; a null
  * [schedule] means the app may be used at any hour. A day in [dayMinutes] has its own daily limit
  * instead of [dailyMinutes], and every one of [caps] applies on top: the app rests once any of
- * them is used up. [plant] is the plant that the person chose: its place in each theme's five
- * plants. A null [plant] is the plant nearest in colour to the app's icon.
+ * them is used up. [breaks] asks for a break after some use in a row (#215). [plant] is the plant
+ * that the person chose: its place in each theme's five plants. A null [plant] is the plant
+ * nearest in colour to the app's icon.
  */
 @Serializable
 data class AppLimit(
@@ -19,6 +20,7 @@ data class AppLimit(
     val dayMinutes: Map<Int, Int> = emptyMap(),
     val caps: List<TimeCap> = emptyList(),
     val plant: Int? = null,
+    val breaks: Breaks? = null,
 )
 
 /** How many plants each theme grows. A limit's [AppLimit.plant] is a place in them. */
@@ -202,10 +204,12 @@ data class LimitRequest(
     val allowedMinutes: Int? = null,
     /** For a change: the limit as it was when asked. Null for other requests and older changes. */
     val previous: AppLimit? = null,
+    /** For a change: the breaks asked for. */
+    val breaks: Breaks? = null,
 ) {
     /** For a change: the limit asked for. */
     val proposed: AppLimit
-        get() = AppLimit(packageName.orEmpty(), appName.orEmpty(), dailyMinutes, weeklyMinutes, schedule, dayMinutes, caps)
+        get() = AppLimit(packageName.orEmpty(), appName.orEmpty(), dailyMinutes, weeklyMinutes, schedule, dayMinutes, caps, breaks = breaks)
 }
 
 enum class InviteStatus { PENDING, ACCEPTED, DECLINED, CANCELLED }

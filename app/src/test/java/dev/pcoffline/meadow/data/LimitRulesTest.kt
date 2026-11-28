@@ -138,4 +138,28 @@ class LimitRulesTest {
         assertFalse(LimitRules.isLooser(limit(60, caps = listOf(cap)), limit(60, caps = listOf(cap.copy(days = listOf(1, 2, 3, 4, 5, 6))))))
         assertTrue(LimitRules.isLooser(limit(60, caps = listOf(cap)), limit(60, caps = listOf(cap.copy(to = 900)))))
     }
+
+    @Test
+    fun `breaks earlier or longer are stricter, later, shorter or none are looser`() {
+        val base = limit(30)
+        fun breaks(after: Int, rest: Int) = base.copy(breaks = Breaks(after, rest))
+        assertFalse("adding breaks is stricter", LimitRules.isLooser(base, breaks(30, 60)))
+        assertFalse(LimitRules.isLooser(breaks(30, 60), breaks(20, 60)))
+        assertFalse(LimitRules.isLooser(breaks(30, 60), breaks(30, 90)))
+        assertTrue(LimitRules.isLooser(breaks(30, 60), breaks(45, 60)))
+        assertTrue(LimitRules.isLooser(breaks(30, 60), breaks(30, 30)))
+        assertTrue("no breaks is looser", LimitRules.isLooser(breaks(30, 60), base))
+        assertTrue("breaks alone hold back", AppLimit("app", "App", 0, 0, breaks = Breaks(30, 60)).holdsBack)
+    }
+
+    @Test
+    fun `breaks read from Firestore only as a pair in their ranges`() {
+        assertEquals(Breaks(30, 60), Breaks.fromFirestore(30L, 60L))
+        assertNull(Breaks.fromFirestore(30L, null))
+        assertNull(Breaks.fromFirestore(null, 60L))
+        assertNull("5 minutes away doesn't end a use", Breaks.fromFirestore(30L, 5L))
+        assertNull(Breaks.fromFirestore(241L, 60L))
+        assertNull(Breaks.fromFirestore("30", 60L))
+        assertEquals(mapOf("breakAfterMinutes" to 30, "breakMinutes" to 60), Breaks(30, 60).toFirestore())
+    }
 }

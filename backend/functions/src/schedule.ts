@@ -121,6 +121,16 @@ export function normalizeCaps(caps: Cap[] | null | undefined): Cap[] | null {
   return caps.map((c) => ({ days: [...new Set(c.days)].toSorted((a, b) => a - b), from: c.from, to: c.to, minutes: c.minutes }));
 }
 
+/**
+ * Breaks (#215): after [BREAK_AFTER_MIN] to [BREAK_AFTER_MAX] minutes of use in a row, a break of
+ * [BREAK_MIN] to [BREAK_MAX] minutes. Five minutes away doesn't end a use, so a break is longer.
+ * The same as the app's Breaks and the security rules.
+ */
+export const BREAK_AFTER_MIN = 1;
+export const BREAK_AFTER_MAX = 240;
+export const BREAK_MIN = 6;
+export const BREAK_MAX = 480;
+
 /** Everything a limit holds back, as stored. */
 export interface LimitRules {
   dailyMinutes: number;
@@ -128,6 +138,22 @@ export interface LimitRules {
   schedule?: Schedule | null;
   dayMinutes?: DayMinutes | null;
   caps?: Cap[] | null;
+  /** A break after this much use in a row, for [breakMinutes]; null for none. */
+  breakAfterMinutes?: number | null;
+  breakMinutes?: number | null;
+}
+
+/** Breaks are no looser: none before, or a break as early and as long as before, or more so. */
+function breaksStricter(old: LimitRules, next: LimitRules): boolean {
+  if (old.breakAfterMinutes == null) return true;
+  return next.breakAfterMinutes != null && next.breakAfterMinutes <= old.breakAfterMinutes
+    && (next.breakMinutes ?? 0) >= (old.breakMinutes ?? 0);
+}
+
+/** "a break after 30m, for 1h", or null for no breaks. */
+export function describeBreaks(after: number | null | undefined, rest: number | null | undefined, minutes: (m: number) => string): string | null {
+  if (after == null || rest == null) return null;
+  return `a break after ${minutes(after)}, for ${minutes(rest)}`;
 }
 
 /** The daily limit on [day]: its own, or the everyday one. 0 is none. */
@@ -150,7 +176,8 @@ export function isLimitStricter(old: LimitRules, next: LimitRules): boolean {
   return DAYS.every((day) => minutesStricter(dailyOn(old, day), dailyOn(next, day)))
     && minutesStricter(old.weeklyMinutes, next.weeklyMinutes)
     && isScheduleStricter(old.schedule ?? null, next.schedule ?? null)
-    && (old.caps ?? []).every((cap) => cap.days.every((day) => capKept(cap, day, next)));
+    && (old.caps ?? []).every((cap) => cap.days.every((day) => capKept(cap, day, next)))
+    && breaksStricter(old, next);
 }
 
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

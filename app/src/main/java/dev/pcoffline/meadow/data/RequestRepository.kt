@@ -63,6 +63,7 @@ class RequestRepository(
         schedule: Schedule? = null,
         dayMinutes: Map<Int, Int> = emptyMap(),
         caps: List<TimeCap> = emptyList(),
+        breaks: Breaks? = null,
         /** Which Bumblebees to ask; null asks all of them. */
         approverIds: List<String>? = null,
     ): String {
@@ -81,6 +82,8 @@ class RequestRepository(
                 "schedule" to schedule?.toFirestore(),
                 "dayMinutes" to dayMinutes.takeIf { it.isNotEmpty() }?.let(DayMinutes::toFirestore),
                 "caps" to caps.map(TimeCap::toFirestore),
+                "breakAfterMinutes" to breaks?.afterMinutes,
+                "breakMinutes" to breaks?.restMinutes,
                 "approverIds" to approverIds,
                 "usedMinutes" to day?.usedMinutes,
                 "allowedMinutes" to day?.allowedMinutes,

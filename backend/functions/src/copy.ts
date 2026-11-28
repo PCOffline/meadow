@@ -42,6 +42,7 @@ export const errors = {
   notBumblebees: "You two aren't Bumblebees.",
   whichApp: "Which app is this for?",
   setALimit: "Set a daily or weekly limit.",
+  breakBoth: "Set both when a break comes and how long it lasts.",
   noLimit: "This app has no limit.",
   badDate: "Check the date.",
   unknownRequest: "Meadow can't send this type of request.",

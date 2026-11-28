@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CapsSchema, DayMinutesSchema, describeCaps, describeDayMinutes, describeDays, isLimitStricter, isScheduleStricter, normalize, normalizeCaps, normalizeDayMinutes, ScheduleSchema } from "./schedule";
+import { CapsSchema, DayMinutesSchema, describeBreaks, describeCaps, describeDayMinutes, describeDays, isLimitStricter, isScheduleStricter, normalize, normalizeCaps, normalizeDayMinutes, ScheduleSchema } from "./schedule";
 
 const every = (from: number, to: number) => Object.fromEntries(["1", "2", "3", "4", "5", "6", "7"].map((d) => [d, [{ from, to }]]));
 
@@ -99,4 +99,16 @@ test("days, a day's own limits and caps read as words", () => {
   assert.deepEqual(describeCaps([{ days: weekdays, from: 600, to: 960, minutes: 30 }], m), ["up to 30m 10:00–16:00 on weekdays"]);
   assert.deepEqual(describeCaps([{ days: [5], from: 1320, to: 1560, minutes: 30 }], m), ["up to 30m 22:00–02:00 on Fri"]);
   assert.deepEqual(describeCaps(undefined, m), []);
+});
+
+test("breaks: earlier or longer is stricter; later, shorter or none is looser (#215)", () => {
+  const breaks = (after: number, rest: number) => limit(30, { breakAfterMinutes: after, breakMinutes: rest });
+  assert.equal(isLimitStricter(limit(30), breaks(30, 60)), true, "adding breaks is stricter");
+  assert.equal(isLimitStricter(breaks(30, 60), breaks(20, 60)), true, "an earlier break is stricter");
+  assert.equal(isLimitStricter(breaks(30, 60), breaks(30, 90)), true, "a longer break is stricter");
+  assert.equal(isLimitStricter(breaks(30, 60), breaks(45, 60)), false, "a later break is looser");
+  assert.equal(isLimitStricter(breaks(30, 60), breaks(30, 30)), false, "a shorter break is looser");
+  assert.equal(isLimitStricter(breaks(30, 60), limit(30)), false, "no breaks is looser");
+  assert.equal(describeBreaks(30, 60, m), "a break after 30m, for 60m");
+  assert.equal(describeBreaks(null, 60, m), null);
 });

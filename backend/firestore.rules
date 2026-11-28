@@ -42,7 +42,7 @@ service cloud.firestore {
     }
 
     function validLimit(d, pkg) {
-      return validLimitId(pkg) && d.keys().hasOnly(['packageName', 'appName', 'dailyMinutes', 'weeklyMinutes', 'schedule', 'dayMinutes', 'caps', 'plant', 'createdAt', 'updatedAt'])
+      return validLimitId(pkg) && d.keys().hasOnly(['packageName', 'appName', 'dailyMinutes', 'weeklyMinutes', 'schedule', 'dayMinutes', 'caps', 'breakAfterMinutes', 'breakMinutes', 'plant', 'createdAt', 'updatedAt'])
         && d.packageName == pkg
         && isString(d.appName, 100)
         && d.dailyMinutes is int && d.dailyMinutes >= 0 && d.dailyMinutes <= 1440
@@ -50,10 +50,27 @@ service cloud.firestore {
         && (!('schedule' in d) || d.schedule == null || validSchedule(d.schedule))
         && (!('dayMinutes' in d) || d.dayMinutes == null || validDayMinutes(d.dayMinutes))
         && (!('caps' in d) || d.caps == null || validCaps(d.caps))
+        && validBreaks(d)
         // The plant the person chose: its place in each theme's five (the app's PLANTS_PER_THEME).
         && (!('plant' in d) || (d.plant is int && d.plant >= 0 && d.plant <= 4))
         && (d.dailyMinutes > 0 || d.weeklyMinutes > 0 || d.get('schedule', null) != null
-            || d.get('dayMinutes', null) != null || d.get('caps', null) != null);
+            || d.get('dayMinutes', null) != null || d.get('caps', null) != null
+            || d.get('breakAfterMinutes', null) != null);
+    }
+
+    // Breaks (#215): a break after 1 to 240 minutes of use in a row, for 6 to 480 minutes (five
+    // minutes away doesn't end a use). Both, or neither. The same as the app's Breaks.
+    function validBreaks(d) {
+      return (d.get('breakAfterMinutes', null) == null && d.get('breakMinutes', null) == null)
+        || (d.breakAfterMinutes is int && d.breakAfterMinutes >= 1 && d.breakAfterMinutes <= 240
+            && d.breakMinutes is int && d.breakMinutes >= 6 && d.breakMinutes <= 480);
+    }
+
+    // No breaks before, or a break as early and as long as before, or more so.
+    function breaksStricter(old, next) {
+      return old.get('breakAfterMinutes', null) == null
+        || (next.get('breakAfterMinutes', null) != null
+            && next.breakAfterMinutes <= old.breakAfterMinutes && next.breakMinutes >= old.breakMinutes);
     }
 
     // A day's own daily limit ("6": 120 is two hours on Saturdays); 0 is none that day.
@@ -100,7 +117,8 @@ service cloud.firestore {
     // 0 means "no limit" for that period, so going from 0 to anything is stricter.
     function isStricter(old, next) {
       return (old.dailyMinutes == 0 || (next.dailyMinutes > 0 && next.dailyMinutes <= old.dailyMinutes))
-        && (old.weeklyMinutes == 0 || (next.weeklyMinutes > 0 && next.weeklyMinutes <= old.weeklyMinutes));
+        && (old.weeklyMinutes == 0 || (next.weeklyMinutes > 0 && next.weeklyMinutes <= old.weeklyMinutes))
+        && breaksStricter(old, next);
     }
 
     // A photo is only ever your own upload in Meadow's Storage (or the emulators'). A link to
@@ -343,7 +361,8 @@ service cloud.firestore {
         // A card's limit holds something back, as the backend's check does.
         function cardHoldsALimit(l) {
           return l.dailyMinutes > 0 || l.weeklyMinutes > 0 || l.get('schedule', null) != null
-            || someDayLimit(l.get('dayMinutes', null)) || l.get('caps', []).size() > 0;
+            || someDayLimit(l.get('dayMinutes', null)) || l.get('caps', []).size() > 0
+            || l.get('breakAfterMinutes', null) != null;
         }
         // A limit card: a limit shared as it is, or one suggested to the other person. Its words
         // ("Shared a limit for Instagram") are for app versions that can't show a card.

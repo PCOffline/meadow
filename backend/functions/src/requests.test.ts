@@ -47,6 +47,8 @@ test("previousLimit keeps a stored limit as a request shows it, and drops what's
       schedule: { "6": [{ from: 720, to: 960 }, { from: 600, to: 720 }], "7": [] },
       dayMinutes: { "7": 60 },
       caps: [{ days: [5, 1], from: 600, to: 960, minutes: 20 }],
+      breakAfterMinutes: 30,
+      breakMinutes: 60,
       plant: 2,
     }),
     {
@@ -55,10 +57,12 @@ test("previousLimit keeps a stored limit as a request shows it, and drops what's
       schedule: { "6": [{ from: 600, to: 960 }], "7": [] },
       dayMinutes: { "7": 60 },
       caps: [{ days: [1, 5], from: 600, to: 960, minutes: 20 }],
+      breakAfterMinutes: 30,
+      breakMinutes: 60,
     },
   );
   assert.deepEqual(
-    previousLimit({ dailyMinutes: "lots", schedule: { "9": [] }, dayMinutes: { "1": -5 }, caps: "none" }),
-    { dailyMinutes: 0, weeklyMinutes: 0, schedule: null, dayMinutes: null, caps: null },
+    previousLimit({ dailyMinutes: "lots", schedule: { "9": [] }, dayMinutes: { "1": -5 }, caps: "none", breakAfterMinutes: 30, breakMinutes: 2 }),
+    { dailyMinutes: 0, weeklyMinutes: 0, schedule: null, dayMinutes: null, caps: null, breakAfterMinutes: null, breakMinutes: null },
   );
 });

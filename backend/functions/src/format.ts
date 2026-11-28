@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { chatMedia } from "./copy";
-import { type Cap, type DayMinutes, describeCaps, describeDayMinutes, describeSchedule, type Schedule } from "./schedule";
+import { type Cap, type DayMinutes, describeBreaks, describeCaps, describeDayMinutes, describeSchedule, type Schedule } from "./schedule";
 
 /** "disable_strict_mode" only appears on old requests: strict mode now turns off without asking. */
 export type RequestType = "extra_time" | "change_limit" | "remove_limit" | "disable_strict_mode";
@@ -15,6 +15,8 @@ export interface RequestSummary {
   schedule?: Schedule | null;
   dayMinutes?: DayMinutes | null;
   caps?: Cap[] | null;
+  breakAfterMinutes?: number | null;
+  breakMinutes?: number | null;
 }
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -54,7 +56,10 @@ export function formatMinutes(minutes: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-export function limitText(daily: number, weekly: number, schedule?: Schedule | null, dayMinutes?: DayMinutes | null, caps?: Cap[] | null): string {
+export function limitText(
+  daily: number, weekly: number, schedule?: Schedule | null, dayMinutes?: DayMinutes | null, caps?: Cap[] | null,
+  breakAfter?: number | null, breakMinutes?: number | null,
+): string {
   const parts: string[] = [];
   if (daily > 0) parts.push(`${formatMinutes(daily)} a day`);
   parts.push(...describeDayMinutes(dayMinutes, formatMinutes));
@@ -62,7 +67,12 @@ export function limitText(daily: number, weekly: number, schedule?: Schedule | n
   const hours = describeSchedule(schedule);
   if (hours) parts.push(hours);
   parts.push(...describeCaps(caps, formatMinutes));
-  return parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " and $1") : "no limit";
+  const breaks = describeBreaks(breakAfter, breakMinutes, formatMinutes);
+  if (breaks) parts.push(breaks);
+  // Joined by hand: a part can hold a comma ("a break after 30m, for 1h").
+  if (parts.length === 0) return "no limit";
+  const last = parts.pop() ?? "";
+  return parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
 }
 
 /**
@@ -81,7 +91,7 @@ export function summarize(r: RequestSummary): string {
     case "extra_time":
       return `${r.minutes} more minutes on ${app}`;
     case "change_limit":
-      return `a new limit for ${app}: ${limitText(r.dailyMinutes, r.weeklyMinutes, r.schedule, r.dayMinutes, r.caps)}`;
+      return `a new limit for ${app}: ${limitText(r.dailyMinutes, r.weeklyMinutes, r.schedule, r.dayMinutes, r.caps, r.breakAfterMinutes, r.breakMinutes)}`;
     case "remove_limit":
       return `removing the limit on ${app}`;
     case "disable_strict_mode":

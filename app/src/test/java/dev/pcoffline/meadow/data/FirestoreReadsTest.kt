@@ -228,4 +228,17 @@ class FirestoreReadsTest {
             DayMinutes.fromFirestore(mapOf("6" to 120L, "7" to 0L, "8" to 30L, "x" to 30L, "1" to 5000L, "2" to "lots")),
         )
     }
+
+    @Test
+    fun `a limit and a change request read their breaks, and a limit writes them back`() {
+        val fields = mapOf("dailyMinutes" to 30L, "breakAfterMinutes" to 30L, "breakMinutes" to 60L)
+        val limit = doc(fields, id = "com.pebbles").toLimit()
+        assertEquals(Breaks(30, 60), limit.breaks)
+        assertEquals(Breaks(30, 60), doc(fields + ("type" to "change_limit"), id = "r1").toRequest().breaks)
+        assertEquals(Breaks(30, 60), limitShapeOrNull(fields, "com.pebbles", "Pebbles")?.breaks)
+        val written = LimitsRepository.limitFields(limit)
+        assertEquals(30, written["breakAfterMinutes"])
+        assertEquals(60, written["breakMinutes"])
+        assertNull(LimitsRepository.limitFields(limit.copy(breaks = null))["breakAfterMinutes"])
+    }
 }
