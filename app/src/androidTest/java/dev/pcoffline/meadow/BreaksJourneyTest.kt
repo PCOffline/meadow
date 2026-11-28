@@ -122,6 +122,8 @@ class BreaksJourneyTest : EndToEndTest() {
             tapWhenEnabled(R.string.action_save)
             waitForBackend(limit) { it.int("breakAfterMinutes") == 20 && it.int("breakMinutes") == 60 }
             assertEquals(emptyList<String>(), samsInbox(sam))
+            // The note that it's saved sits at the bottom, over the Breaks card: wait until it goes.
+            waitForSnackbarToGo(R.string.limit_editor_updated)
 
             // A shorter break asks Sam. The request names the breaks as they are and as asked.
             openTheLimit()
