@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.Breaks
@@ -76,7 +77,8 @@ fun BreaksCard(breaks: Breaks?, enabled: Boolean, onChange: (Breaks?) -> Unit) {
 @Composable
 private fun BreakRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, minutes: Int, enabled: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        // The field says its label, so a screen reader hears it once.
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp).clearAndSetSemantics { })
         AmountField(label, icon, minutes, enabled, Modifier.width(FIELD_WIDTH), showLabel = false, onClick = onClick)
     }
 }

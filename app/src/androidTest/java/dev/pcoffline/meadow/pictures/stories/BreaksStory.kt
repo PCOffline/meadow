@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -43,7 +45,7 @@ class BreaksStory : Story("Take a break after some use in a row") {
 
     private fun text(id: Int, vararg args: Any) = compose.activity.getString(id, *args)
     private fun field(label: Int, value: String) = compose.onNodeWithContentDescription("${text(label)} $value")
-    private fun key(k: String) = compose.onNode(hasText(k)).performClick()
+    private fun key(k: String) = compose.onNode(hasText(k) and hasAnyAncestor(isDialog())).performClick()
 
     @Test
     fun story() {

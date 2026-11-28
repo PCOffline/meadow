@@ -216,6 +216,11 @@ class AppBudgetTest {
         assertFalse(withBreaks(usedToday = 60 * minute, left = 0, until = now + 40 * minute).restingByBreak)
         // An emergency unlock opens it.
         assertFalse(withBreaks(usedToday = 30 * minute, left = 0, until = now + 40 * minute, emergencyUntil = now + minute).restingByBreak)
+        // With breaks alone, the time until a break is the news even between uses.
+        val alone = AppBudget(AppLimit("app", "App", 0, 0, breaks = Breaks(30, 60)), 0, 0, 0, 0, breakLeftMs = 30 * minute)
+        assertTrue(alone.showsBreak)
+        assertFalse(alone.breakComesFirst)
+        assertFalse("between uses, the day's time is the news", withBreaks(usedToday = 10 * minute, left = 30 * minute).showsBreak)
         // Extra time during a break opens it.
         assertFalse(withBreaks(usedToday = 30 * minute, left = 5 * minute, until = now + 40 * minute).exhausted)
     }

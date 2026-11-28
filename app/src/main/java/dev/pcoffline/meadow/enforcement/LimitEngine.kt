@@ -98,6 +98,16 @@ data class AppBudget(
             else -> untilScheduleChangeMs
         }?.takeIf { it < Long.MAX_VALUE / 4 }
 
+    /**
+     * The garden says the time until a break: in a use, when the break comes before the day's or
+     * week's time runs out, and at any time when nothing else bounds the day (#215).
+     */
+    val showsBreak: Boolean
+        get() = breakComesFirst || (
+            breakLeftMs != null && breakUntilMillis == 0L && allowedTodayMs == null &&
+                untilScheduleChangeMs == null && capRemainingMs == null && !emergency
+            )
+
     /** In a use, the next break comes before the day's or week's time runs out (#215). */
     val breakComesFirst: Boolean
         get() = useStartedAt > 0L && breakLeftMs != null && breakLeftMs > 0 && breakLeftMs <= remainingMs &&

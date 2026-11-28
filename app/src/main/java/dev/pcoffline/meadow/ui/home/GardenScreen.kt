@@ -415,8 +415,8 @@ private fun FlowerTile(budget: AppBudget, modifier: Modifier, onAsk: (() -> Unit
                         ?: stringResource(R.string.garden_tile_resting_hours)
                     budget.exhausted && budget.weeklyIsTighter -> stringResource(R.string.garden_tile_resting_week)
                     budget.exhausted -> stringResource(R.string.garden_tile_resting_today)
-                    // In a use, a break that comes before the day's time is the nearer end.
-                    budget.breakComesFirst -> stringResource(R.string.garden_tile_until_break, durationText(budget.breakLeftMs ?: 0L))
+                    // A break that comes before the day's time, or with nothing else to say, is the news.
+                    budget.showsBreak -> stringResource(R.string.garden_tile_until_break, durationText(budget.breakLeftMs ?: 0L))
                     // Only hours limit it: when it closes says more than a countdown of hours.
                     budget.allowedTodayMs == null && budget.untilScheduleChangeMs != null ->
                         stringResource(R.string.garden_tile_open_until, opensAtText(budget.untilScheduleChangeMs))
