@@ -177,6 +177,7 @@ fun DocumentSnapshot.toGrant() = Grant(
     packageName = getString("packageName") ?: "",
     minutes = int("minutes"),
     dayKey = getString("dayKey") ?: "",
+    atMillis = millis("createdAt"),
 )
 
 /** A request doc (as its asker) or an inbox copy (as one Bumblebee), keyed by the request's id. */

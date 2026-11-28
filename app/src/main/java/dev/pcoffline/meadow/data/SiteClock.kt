@@ -2,6 +2,7 @@ package dev.pcoffline.meadow.data
 
 import android.content.Context
 import androidx.core.content.edit
+import dev.pcoffline.meadow.usage.Visit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -77,6 +78,16 @@ class SiteClock(context: Context, private val now: () -> Long = System::currentT
             if (overlap > 0) totals[s.site] = (totals[s.site] ?: 0L) + overlap
         }
         return totals
+    }
+
+    /** [site]'s visits since [from], in order of time, the one going on now included. */
+    @Synchronized
+    fun visitsSince(site: String, from: Long): List<Visit> {
+        val live = open?.let { if (now() - it.end in 0..GAP_MS) it.copy(end = now()) else it }
+        return (sessions + listOfNotNull(live))
+            .filter { it.site == site && it.end > from }
+            .map { Visit(maxOf(it.start, from), it.end) }
+            .sortedBy { it.start }
     }
 
     /** Forgets everything, as when the account is deleted. */

@@ -20,6 +20,11 @@ data class ScreenEvent(val time: Long, val kind: Kind, val packageName: String, 
     }
 }
 
+/** One stretch of an app on screen, from [start] to [end] (epoch millis). */
+data class Visit(val start: Long, val end: Long) {
+    val length: Long get() = end - start
+}
+
 /**
  * Pure screen-time arithmetic over usage events. Only one app is treated as being on screen at a
  * time, which matches what the person actually sees.
@@ -29,6 +34,19 @@ object ForegroundTime {
     /** Milliseconds each app spent on screen within [start, end). Events may begin before [start]. */
     fun totals(events: Iterable<ScreenEvent>, start: Long, end: Long): Map<String, Long> {
         val totals = HashMap<String, Long>()
+        replay(events, start, end) { pkg, from, to -> totals[pkg] = (totals[pkg] ?: 0L) + (to - from) }
+        return totals
+    }
+
+    /** Each app's visits within [start, end), in order of time. Events may begin before [start]. */
+    fun visits(events: Iterable<ScreenEvent>, start: Long, end: Long): Map<String, List<Visit>> {
+        val visits = HashMap<String, MutableList<Visit>>()
+        replay(events, start, end) { pkg, from, to -> visits.getOrPut(pkg) { ArrayList() } += Visit(from, to) }
+        return visits
+    }
+
+    /** Replays [events], and hands each visit within [start, end) to [onVisit]. */
+    private fun replay(events: Iterable<ScreenEvent>, start: Long, end: Long, onVisit: (String, Long, Long) -> Unit) {
         var current: String? = null
         var currentClass: String? = null
         var since = 0L
@@ -38,7 +56,7 @@ object ForegroundTime {
             val pkg = current ?: return
             val from = maxOf(since, start)
             val to = minOf(at, end)
-            if (to > from) totals[pkg] = (totals[pkg] ?: 0L) + (to - from)
+            if (to > from) onVisit(pkg, from, to)
             current = null
             currentClass = null
         }
@@ -58,7 +76,6 @@ object ForegroundTime {
             lastTime = event.time
         }
         close(end)
-        return totals
     }
 
     /** What is on screen after replaying [events] on top of [current]. */

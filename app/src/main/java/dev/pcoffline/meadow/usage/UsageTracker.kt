@@ -28,10 +28,8 @@ class UsageTracker(private val context: Context) {
         val now = System.currentTimeMillis()
         val clippedEnd = minOf(end, now)
         // Look back a little so an app that was already open at `start` is counted from `start`.
-        // A stretch that ends now, as today so far does, is kept between reads ([RecentEvents]).
         val from = start - LOOKBACK_MS
-        // An app on screen since before `from` has no event after it ([OpenAt]).
-        val events = openAt.withOpenApp(from, clippedEnd, now, recent.between(from, clippedEnd, now) ?: readEvents(from, clippedEnd))
+        val events = events(from, clippedEnd, now)
         // The log covers the whole stretch when it's recent, or when it reaches back past its start:
         // then a quiet log means nothing was used.
         if (start >= now - LOG_KEPT_MS || events.firstOrNull()?.let { it.time < start } == true) {
@@ -39,6 +37,25 @@ class UsageTracker(private val context: Context) {
         }
         return dailyTotals(start, clippedEnd) ?: events.takeIf { it.isNotEmpty() }?.let { ForegroundTime.totals(it, start, clippedEnd) }
     }
+
+    /**
+     * Each app's visits from [LOOKBACK_MS] before [dayStart] to [end]. Read with the same events as
+     * the day's usage, which are kept between reads, so it reads nothing more from the log.
+     */
+    fun visitsAround(dayStart: Long, end: Long): Map<String, List<Visit>> {
+        if (!hasPermission() || end <= dayStart) return emptyMap()
+        val now = System.currentTimeMillis()
+        val clippedEnd = minOf(end, now)
+        val from = dayStart - LOOKBACK_MS
+        return ForegroundTime.visits(events(from, clippedEnd, now), from, clippedEnd)
+    }
+
+    /**
+     * The events in [from, to). A stretch that ends now, as today so far does, is kept between
+     * reads ([RecentEvents]). An app on screen since before [from] has no event after it ([OpenAt]).
+     */
+    private fun events(from: Long, to: Long, now: Long): List<ScreenEvent> =
+        openAt.withOpenApp(from, to, now, recent.between(from, to, now) ?: readEvents(from, to))
 
     /**
      * Replays events in [from, to) on top of [current] (what was on screen at [from]) and returns

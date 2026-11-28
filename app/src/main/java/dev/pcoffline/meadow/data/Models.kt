@@ -26,13 +26,14 @@ data class AppLimit(
 /** How many plants each theme grows. A limit's [AppLimit.plant] is a place in them. */
 const val PLANTS_PER_THEME = 5
 
-/** Extra minutes a Bumblebee granted for a single day. */
+/** Extra minutes a Bumblebee granted for a single day, at [atMillis] (0 when not known yet). */
 @Serializable
 data class Grant(
     val id: String,
     val packageName: String,
     val minutes: Int,
     val dayKey: String,
+    val atMillis: Long = 0L,
 )
 
 /** How someone looks: an emoji on a soft coloured circle, or their photo. */
