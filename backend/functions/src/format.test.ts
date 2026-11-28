@@ -81,3 +81,12 @@ test("a chat push says the words, a picture, or which app a limit card is for", 
   assert.equal(pushText({ kind: "limit", mode: "shared" }), "Shared a limit");
   assert.equal(pushText({ kind: "limit", mode: "suggested" }), "Suggested a limit");
 });
+
+test("a limit's breaks read as words, last in the list (#215)", () => {
+  assert.equal(limitText(30, 0, null, null, null, 30, 60), "30m a day and a break after 30m, for 1h");
+  assert.equal(limitText(0, 0, null, null, null, 45, 90), "a break after 45m, for 1h 30m");
+  assert.equal(
+    summarize({ type: "change_limit", appName: "Instagram", minutes: 0, dailyMinutes: 0, weeklyMinutes: 0, breakAfterMinutes: 30, breakMinutes: 60 }),
+    "a new limit for Instagram: a break after 30m, for 1h",
+  );
+});

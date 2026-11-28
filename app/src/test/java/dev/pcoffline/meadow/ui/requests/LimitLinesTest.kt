@@ -5,6 +5,7 @@ import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
@@ -129,5 +130,17 @@ class LimitLinesTest {
         // A part that stays has no bars, and each part has its own icon.
         assertNull(lines.single { it.label == "Daily" }.bars)
         assertEquals(listOf(LinePart.DAILY, LinePart.WEEKLY), lines.take(2).map { it.part })
+    }
+
+    @Test
+    fun `breaks have a row of their own, on, off or changed (#215)`() {
+        val breaks = base.copy(breaks = Breaks(30, 60))
+        assertEquals("Breaks | SAME | After 30m, for 1h", rows(breaks, null).last())
+        assertEquals("Breaks | CHANGED | After 30m, for 1h → After 45m, for 1h", rows(breaks.copy(breaks = Breaks(45, 60)), breaks).last())
+        assertEquals("Breaks | CHANGED | After 30m, for 1h → Off", rows(base, breaks).last())
+        assertEquals("Breaks | CHANGED | Off → After 30m, for 1h", rows(breaks, base).last())
+        assertEquals(LinePart.BREAKS, res.limitLines(breaks, null).last().part)
+        // No breaks on either side: no row.
+        assertEquals(false, rows(base, base).any { it.startsWith("Breaks") })
     }
 }

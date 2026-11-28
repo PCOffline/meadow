@@ -134,3 +134,16 @@ test("a limit card holds a whole limit that holds something back", () => {
   assert.ok(!LimitCardSchema.safeParse({ ...card, dailyMinutes: 0 }).success);
   assert.ok(!LimitCardSchema.safeParse({ ...card, packageName: "../x" }).success);
 });
+
+test("breaks come as a pair, within their ranges, and alone are a limit (#215)", () => {
+  const base = { packageName: "a.b", dailyMinutes: 0, weeklyMinutes: 0 };
+  assert.ok(SaveLimitInput.safeParse({ ...base, breakAfterMinutes: 30, breakMinutes: 60 }).success);
+  assert.equal(firstError(SaveLimitInput.safeParse({ ...base, dailyMinutes: 30, breakAfterMinutes: 30 })), "Set both when a break comes and how long it lasts.");
+  assert.equal(firstError(SaveLimitInput.safeParse({ ...base, dailyMinutes: 30, breakMinutes: 60 })), "Set both when a break comes and how long it lasts.");
+  // Five minutes away doesn't end a use, so a break lasts 6 minutes or more.
+  assert.ok(!SaveLimitInput.safeParse({ ...base, breakAfterMinutes: 30, breakMinutes: 5 }).success);
+  assert.ok(!SaveLimitInput.safeParse({ ...base, breakAfterMinutes: 241, breakMinutes: 60 }).success);
+  assert.ok(!SaveLimitInput.safeParse({ ...base, breakAfterMinutes: 0, breakMinutes: 60 }).success);
+  assert.ok(!SaveLimitInput.safeParse({ ...base, breakAfterMinutes: 30, breakMinutes: 481 }).success);
+  assert.ok(LimitCardSchema.safeParse({ ...base, breakAfterMinutes: 30, breakMinutes: 60 }).success);
+});

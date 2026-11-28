@@ -84,4 +84,19 @@ class ForegroundTimeTest {
         assertNull(ForegroundTime.foregroundAfter("a", listOf(e(1, SCREEN_OFF, "x"))))
         assertEquals("a", ForegroundTime.foregroundAfter("a", emptyList()))
     }
+
+    @Test
+    fun `visits are each app's stretches on screen, clipped to the window, in order`() {
+        val events = listOf(
+            e(100, RESUMED), e(400, PAUSED),
+            e(500, RESUMED, "b"), e(600, SCREEN_OFF, "android"),
+            e(700, RESUMED), e(800, RESUMED, "b"),
+            e(1_200, RESUMED),
+        )
+        assertEquals(
+            mapOf("a" to listOf(Visit(200, 400), Visit(700, 800), Visit(1_200, 1_500)), "b" to listOf(Visit(500, 600), Visit(800, 1_200))),
+            ForegroundTime.visits(events, start = 200, end = 1_500),
+        )
+        assertEquals(300L, Visit(1_200, 1_500).length)
+    }
 }

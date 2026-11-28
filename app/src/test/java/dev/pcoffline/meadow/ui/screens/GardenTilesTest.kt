@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.home.GardenContent
@@ -84,5 +85,21 @@ class GardenTilesTest : ScreenTest() {
         } finally {
             ShareCommitment.close()
         }
+    }
+
+    @Test
+    fun `in a use a card says the time until a break, and on a break when it opens (#215)`() {
+        val now = System.currentTimeMillis()
+        val breaks = AppLimit("demo.reader", "Reader", 60, 0, breaks = Breaks(30, 60))
+        val using = AppBudget(breaks, 10 * 60_000L, 10 * 60_000L, 0, 0, breakLeftMs = 12 * 60_000L, useStartedAt = now - 18 * 60_000L)
+        val resting = AppBudget(
+            breaks.copy(packageName = "demo.tiktok", appName = "TikTok"), 30 * 60_000L, 30 * 60_000L, 0, 0,
+            breakLeftMs = 0, breakUntilMillis = now + 40 * 60_000L,
+        )
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = listOf(using, resting), loaded = true)) }
+        compose.onNode(hasText(text(R.string.garden_tile_until_break, "12m"))).performScrollTo().assertExists()
+        // "On a break until 15:40 ☕": the time is 40 minutes from now.
+        compose.onNode(hasText(text(R.string.garden_tile_on_break, "|").substringBefore("|"), substring = true)).assertExists()
+        assertAccessible()
     }
 }

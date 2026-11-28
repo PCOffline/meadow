@@ -316,6 +316,25 @@ describe("limits", () => {
     await assertSucceeds(setDoc(tok, { ...limit(20), packageName: "com.tok", dayMinutes: { 6: 0 }, caps }));
   });
 
+  test("breaks come as a pair in their ranges, and with Bumblebees a phone saves only stricter ones (#215)", async () => {
+    await seed();
+    const breaks = (after, rest) => ({ breakAfterMinutes: after, breakMinutes: rest });
+    // Breaks alone are a limit.
+    await assertSucceeds(setDoc(doc(as("sam"), "users/sam/limits/com.tok"), { ...limit(0), packageName: "com.tok", ...breaks(30, 60) }));
+    for (const bad of [{ breakAfterMinutes: 30 }, { breakMinutes: 60 }, breaks(0, 60), breaks(241, 60), breaks(30, 5), breaks(30, 481), breaks(30, "1h"), breaks(1.5, 60)]) {
+      await assertFails(setDoc(doc(as("sam"), "users/sam/limits/com.x"), { ...limit(30), packageName: "com.x", ...bad }));
+    }
+    // Rules compare breaks, so a phone saves stricter ones itself, even with Bumblebees.
+    const insta = doc(as("sam"), "users/sam/limits/com.insta");
+    await assertSucceeds(setDoc(insta, { ...limit(30, 300), ...breaks(30, 60) }));
+    await assertSucceeds(setDoc(insta, { ...limit(30, 300), ...breaks(20, 90) }));
+    await assertFails(setDoc(insta, { ...limit(30, 300), ...breaks(45, 90) }), "a later break needs a yes");
+    await assertFails(setDoc(insta, { ...limit(30, 300), ...breaks(20, 60) }), "a shorter break needs a yes");
+    await assertFails(setDoc(insta, limit(30, 300)), "no breaks needs a yes");
+    await seed({ samHasBee: false });
+    await assertSucceeds(setDoc(insta, limit(30, 300)));
+  });
+
   test("Bumblebees can see what's shared; strangers can't, and extra time stays private", async () => {
     await seed();
     await assertSucceeds(getDoc(doc(as("bee"), "users/sam/appUsage/today")));

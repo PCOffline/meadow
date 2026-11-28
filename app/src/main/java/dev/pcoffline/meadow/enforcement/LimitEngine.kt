@@ -13,6 +13,7 @@ import dev.pcoffline.meadow.data.dailyMinutesOn
 import dev.pcoffline.meadow.usage.AppCatalog
 import dev.pcoffline.meadow.usage.UsageHistory
 import dev.pcoffline.meadow.usage.UsageTracker
+import dev.pcoffline.meadow.usage.Visit
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -39,6 +40,12 @@ data class AppBudget(
     val untilCapEndsMs: Long? = null,
     /** That cap. */
     val cap: TimeCap? = null,
+    /** With breaks (#215): time left before a break, or of extra time during one; null without. */
+    val breakLeftMs: Long? = null,
+    /** When the break going on ends (epoch millis); 0 when none is. */
+    val breakUntilMillis: Long = 0L,
+    /** When the use in a row going on started (epoch millis); 0 between uses. */
+    val useStartedAt: Long = 0L,
 ) {
     val emergency: Boolean get() = emergencyUntilMillis > System.currentTimeMillis()
 
@@ -66,6 +73,7 @@ data class AppBudget(
         untilScheduleChangeMs != null -> minOf(limitRemainingMs, untilScheduleChangeMs + outsideHoursAllowanceMs.coerceAtLeast(0))
         else -> limitRemainingMs
     }.let { if (capRemainingMs != null) minOf(it, capRemainingMs.coerceAtLeast(0)) else it }
+        .let { if (breakLeftMs != null) minOf(it, breakLeftMs.coerceAtLeast(0)) else it }
 
     /** Resting because of the hours, not because the time ran out. */
     val restingByHours: Boolean get() = outsideHours && limitRemainingMs > 0 && remainingMs <= 0
@@ -74,12 +82,36 @@ data class AppBudget(
     val restingByCap: Boolean
         get() = !restingByHours && capRemainingMs != null && capRemainingMs <= 0 && limitRemainingMs > 0 && !emergency
 
+    /** On a break (#215), with time left in the day and the hours open. */
+    val restingByBreak: Boolean
+        get() = !restingByHours && !restingByCap && breakUntilMillis > 0L && (breakLeftMs ?: 0L) <= 0L &&
+            limitRemainingMs > 0 && (capRemainingMs ?: 1L) > 0 && !emergency
+
     /** Resting for now, to wake later today or another day: not because the time ran out. */
-    val sleeping: Boolean get() = (restingByHours && !emergency) || restingByCap
+    val sleeping: Boolean get() = (restingByHours && !emergency) || restingByCap || restingByBreak
 
     /** When a sleeping app wakes, from now; null when nothing changes within a week. */
     val wakesInMs: Long?
-        get() = (if (restingByCap) untilCapEndsMs else untilScheduleChangeMs)?.takeIf { it < Long.MAX_VALUE / 4 }
+        get() = when {
+            restingByBreak -> (breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+            restingByCap -> untilCapEndsMs
+            else -> untilScheduleChangeMs
+        }?.takeIf { it < Long.MAX_VALUE / 4 }
+
+    /**
+     * The garden says the time until a break: in a use, when the break comes before the day's or
+     * week's time runs out, and at any time when nothing else bounds the day (#215).
+     */
+    val showsBreak: Boolean
+        get() = breakComesFirst || (
+            breakLeftMs != null && breakUntilMillis == 0L && allowedTodayMs == null &&
+                untilScheduleChangeMs == null && capRemainingMs == null && !emergency
+            )
+
+    /** In a use, the next break comes before the day's or week's time runs out (#215). */
+    val breakComesFirst: Boolean
+        get() = useStartedAt > 0L && breakLeftMs != null && breakLeftMs > 0 && breakLeftMs <= remainingMs &&
+            breakLeftMs < limitRemainingMs && !emergency
 
     val exhausted: Boolean get() = remainingMs <= 0 && !emergency
 
@@ -214,7 +246,41 @@ class LimitEngine(
                 },
                 dailyMinutesToday = limit.dailyMinutesOn(dayOfWeek),
             ).withCaps(limit, dayOfWeek, minuteNow, now, bonusToday, if (pkg == foregroundPackage && !site) extra else 0L)
+                .withBreaks(limit, grants, nowMillis, todayStart, if (pkg == foregroundPackage && !site) extra else 0L)
         }
+    }
+
+    /**
+     * Breaks (#215): where the use in a row stands, from the app's visits since 3 hours before
+     * today (read with today's usage), and the extra time granted. A website's visits are its own.
+     */
+    private fun AppBudget.withBreaks(limit: AppLimit, grants: List<Grant>, nowMillis: Long, todayStart: Long, extra: Long): AppBudget {
+        val breaks = limit.breaks ?: return this
+        val pkg = limit.packageName
+        val visits = if (Sites.isSite(pkg)) {
+            sites.visitsSince(pkg, todayStart - BREAK_LOOKBACK_MS)
+        } else {
+            val measured = visitsIn(todayStart)[pkg].orEmpty()
+            // The time on screen since usage was last measured goes on the last visit, or makes one.
+            if (extra <= 0L) measured
+            else if (measured.lastOrNull()?.end == measuredAt) measured.dropLast(1) + measured.last().copy(end = nowMillis)
+            else measured + Visit(nowMillis - extra, nowMillis)
+        }
+        val granted = grants.filter { it.packageName == pkg && it.atMillis > 0L }.map { it.atMillis to it.minutes * AppBudget.MINUTE }
+        val state = BreakClock.state(breaks, visits, granted, nowMillis)
+        return copy(breakLeftMs = state.leftMs, breakUntilMillis = state.breakUntil, useStartedAt = state.useStartedAt)
+    }
+
+    private var visits: Map<String, List<Visit>> = emptyMap()
+    private var visitsMeasuredAt = 0L
+
+    /** Each app's visits since 3 hours before [todayStart], measured with usage and cached alongside it. */
+    private fun visitsIn(todayStart: Long): Map<String, List<Visit>> {
+        if (visitsMeasuredAt != measuredAt) {
+            visits = tracker.visitsAround(todayStart, measuredAt)
+            visitsMeasuredAt = measuredAt
+        }
+        return visits
     }
 
     /**
@@ -297,6 +363,9 @@ class LimitEngine(
 
     companion object {
         const val REFRESH_MS = 20_000L
+
+        /** How far before today a website's visits count for its breaks, as an app's do. */
+        private const val BREAK_LOOKBACK_MS = 3 * 60 * 60_000L
         const val FORCED_REFRESH_MS = 1_000L
 
         /**

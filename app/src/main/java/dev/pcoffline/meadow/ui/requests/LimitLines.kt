@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.data.dailyMinutesOn
@@ -68,7 +70,7 @@ import dev.pcoffline.meadow.ui.windowsText
 enum class LineChange { SAME, CHANGED, ADDED, REMOVED }
 
 /** Which part of a limit a row is about; it sets the row's icon. */
-enum class LinePart { DAILY, DAILY_ON, WEEKLY, HOURS, CAP }
+enum class LinePart { DAILY, DAILY_ON, WEEKLY, HOURS, CAP, BREAKS }
 
 /**
  * One day from 00:00 to 24:00 as a bar: the [allowed] stretches and the [caps] in it, in minutes.
@@ -168,6 +170,11 @@ fun Resources.limitLines(new: AppLimit, old: AppLimit?): List<LimitLine> {
             lines += LimitLine(cap, text, null, LineChange.REMOVED, getString(R.string.limit_line_removed_description, text), LinePart.CAP, Bars(bar(was, day, c), bar(new, day, null)))
         }
     }
+    if (new.breaks != null || was.breaks != null) {
+        fun breaksText(b: Breaks?) = b?.let { getString(R.string.limit_line_breaks_value, minutesText(it.afterMinutes), minutesText(it.restMinutes)) }
+            ?: getString(R.string.week_off)
+        line(getString(R.string.limit_line_breaks), breaksText(was.breaks), breaksText(new.breaks), LinePart.BREAKS)
+    }
     return lines
 }
 
@@ -247,6 +254,7 @@ private fun LimitLineRow(line: LimitLine, tinted: Boolean) {
                     LinePart.WEEKLY -> Icons.Outlined.DateRange
                     LinePart.HOURS -> Icons.Outlined.Schedule
                     LinePart.CAP -> Icons.Outlined.Timer
+                    LinePart.BREAKS -> Icons.Outlined.LocalCafe
                 },
                 contentDescription = null,
                 tint = iconTint,

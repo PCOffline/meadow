@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.Emergency
 import dev.pcoffline.meadow.data.Grant
@@ -162,5 +163,20 @@ class EngineBudgetsTest {
 
     private companion object {
         const val APP = "com.example.pebbles"
+    }
+
+    @Test
+    fun `an app in front with breaks counts its use in a row, and extra time granted during a break opens it (#215)`() {
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, breaks = Breaks(30, 60))))
+        engine().todayUsage(forceRefresh = true)
+        engine.setForeground(APP)
+        Thread.sleep(50)
+        val using = engine.budget(APP)!!
+        assertTrue("a use under way: ${using.breakLeftMs}", using.breakLeftMs!! in 1 until 30 * 60_000L)
+        assertTrue(using.useStartedAt > 0L)
+        // A grant without its time isn't counted for breaks.
+        store.setGrants(listOf(Grant("g1", APP, 10, Days.todayKey())))
+        assertTrue(engine.budget(APP)!!.breakLeftMs!! < 30 * 60_000L)
+        engine.setForeground(null)
     }
 }

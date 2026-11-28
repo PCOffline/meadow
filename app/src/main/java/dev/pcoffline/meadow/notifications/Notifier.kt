@@ -82,23 +82,27 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val threshold = warningPoint(remaining) ?: return
         val today = Days.todayKey()
         // Extra time from a Bumblebee changes the allowance, and earns its own reminders.
-        // Each cap's hours earn their own reminders, too.
-        val key = "${budget.limit.packageName}|$today|$threshold|${budget.dailyAllowedMs}/${budget.weeklyAllowedMs}|${budget.cap?.from}"
+        // Each cap's hours earn their own reminders, and so does each use before a break.
+        val breakFirst = budget.breakComesFirst && (budget.breakLeftMs ?: Long.MAX_VALUE) <= remaining
+        val key = "${budget.limit.packageName}|$today|$threshold|${budget.dailyAllowedMs}/${budget.weeklyAllowedMs}|${budget.cap?.from}" +
+            if (breakFirst) "|break${budget.useStartedAt}" else ""
         val warned = store.warnedKeys
         if (key in warned) return
         store.warnedKeys = warned.filter { it.contains("|$today|") }.toSet() + key
         val app = budget.limit.appName
+        val title = if (breakFirst) R.string.notify_warning_title_break else R.string.notify_warning_title
         val body = when {
-            budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> R.string.notify_warning_body_hours
-            budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> R.string.notify_warning_body_cap
-            budget.weeklyIsTighter -> R.string.notify_warning_body_week
-            else -> R.string.notify_warning_body_today
+            breakFirst -> context.getString(R.string.notify_warning_body_break, res.minutesText(budget.limit.breaks?.restMinutes ?: 0))
+            budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)
+            budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> context.getString(R.string.notify_warning_body_cap, app)
+            budget.weeklyIsTighter -> context.getString(R.string.notify_warning_body_week, app)
+            else -> context.getString(R.string.notify_warning_body_today, app)
         }
         val pkg = budget.limit.packageName
         val builder = NotificationCompat.Builder(context, CH_WARNINGS)
             .setSmallIcon(R.drawable.ic_flower)
-            .setContentTitle(context.getString(R.string.notify_warning_title, timeLeftText(remaining), app))
-            .setContentText(context.getString(body, app))
+            .setContentTitle(context.getString(title, timeLeftText(remaining), app))
+            .setContentText(body)
             .setAutoCancel(true)
             .setTimeoutAfter(remaining + 60_000L)
         // Asking early, before the time runs out.

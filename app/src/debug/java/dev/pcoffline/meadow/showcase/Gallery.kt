@@ -45,6 +45,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
+import androidx.compose.material.icons.outlined.Bedtime
+import dev.pcoffline.meadow.ui.limits.BreaksCard
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.UserProfile
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.RequestType
@@ -307,6 +310,37 @@ private object Demo {
         message = "Weekends are for long calls with family.", usedMinutes = 25, allowedMinutes = 30, previous = anaLimit,
     )
 
+    /** Ana asks for a later break on Instagram (#215). */
+    val breaksFromAna = DemoGarden.askFromAna.copy(
+        id = "r6", type = RequestType.CHANGE_LIMIT, minutes = 0, dailyMinutes = 30, weeklyMinutes = 0,
+        breaks = Breaks(45, 60), message = "Long calls with family.", previous = AppLimit("demo.instagram", "Instagram", 30, 0, breaks = Breaks(30, 60)),
+    )
+
+    /** In a use with 12m until a break, and on a break for 40m more (#215). */
+    val breaksGarden
+        get() = DemoGarden.garden.let { g ->
+            g.copy(
+                budgets = g.budgets.map { b ->
+                    val breaks = b.limit.copy(breaks = Breaks(30, 60))
+                    when (b.limit.packageName) {
+                        "demo.instagram" -> b.copy(limit = breaks, breakLeftMs = 12 * MIN, useStartedAt = now - 18 * MIN)
+                        "demo.news" -> b.copy(limit = breaks, breakLeftMs = 0, breakUntilMillis = now + 40 * MIN)
+                        else -> b
+                    }
+                },
+            )
+        }
+
+    /** TikTok rests for a break after 30m in a row (#215). */
+    val restBreak
+        get() = rest.copy(
+            budget = AppBudget(
+                AppLimit("demo.tiktok", "TikTok", 60, 0, breaks = Breaks(30, 60)),
+                usedTodayMs = 30 * MIN, usedWeekMs = 30 * MIN, bonusTodayMinutes = 0, bonusWeekMinutes = 0,
+                breakLeftMs = 0, breakUntilMillis = now + 60 * MIN,
+            ),
+        )
+
     /** The same question, as one asked before Meadow kept the limit as it was. */
     val olderChangeFromAna = changeFromAna.copy(previous = null)
 
@@ -349,6 +383,7 @@ internal object Scenarios {
         Scenario("Garden", "Nothing planted yet") { WithTabs(Tab.GARDEN) { GardenContent(nobody, GardenState(loaded = true)) } },
         Scenario("Garden", "Setup unfinished") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, d.garden.copy(essentialsReady = false)) } },
         Scenario("Garden", "Battery saver may stop Meadow") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, d.garden.copy(batteryRestricted = true)) } },
+        Scenario("Garden", "Breaks: one app in a use, one on a break") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, Demo.breaksGarden) } },
         Scenario("Garden", "Emergency unlock on") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, Demo.emergencyGarden) } },
         Scenario("Garden", "Loading") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, GardenState()) } },
     ) + Weather.entries.filter { it != Weather.CLEAR }.map { weather ->
@@ -398,6 +433,7 @@ internal object Scenarios {
         Scenario("Chats", "A change to a limit, with what changes") { Page { ChatDemo(request = Demo.changeFromAna, from = d.ana) } },
         Scenario("People", "A change to a limit, with what changes") { ChangeDemo(Demo.changeFromAna) },
         Scenario("People", "A change asked before Meadow kept the old limit") { ChangeDemo(Demo.olderChangeFromAna) },
+        Scenario("People", "A change to Breaks") { ChangeDemo(Demo.breaksFromAna) },
         Scenario("Chats", "A closed chat") { Page { ChatContent(d.robin, null, emptyList()) } },
         Scenario("Chats", "Loading") { Page { ChatContent(d.robin, null, emptyList(), loading = true) } },
 
@@ -424,6 +460,15 @@ internal object Scenarios {
         },
         Scenario("Limit", "Fine-tune hours") { Page { FineTuneSheet(FineTune(listOf(5), 1320, 1560), DayOfWeek.MONDAY, onDismiss = {}) {} } },
         Scenario("Limit", "Fine-tune a cap") { Page { FineTuneSheet(FineTune(listOf(6, 7), 840, 1320, 30), DayOfWeek.MONDAY, onDismiss = {}) {} } },
+        Scenario("Limit", "Breaks, off and on") { BreaksDemo() },
+        Scenario("Limit", "The keypad for a break, under 6m") {
+            Page {
+                DurationKeypadDialog(
+                    "Rest for", Icons.Outlined.Bedtime, 5, Breaks.REST_RANGE.last, "Up to 8h.", listOf(15, 30, 60, 120, 180), {},
+                    min = Breaks.REST_RANGE.first, tooShort = "At least 6m.",
+                ) {}
+            }
+        },
         Scenario("Limit", "The guide to the week") { Page { WeekGuide("YouTube", DayOfWeek.MONDAY) {} } },
         Scenario("Limit", "Waiting on a question") { EditorDemo(Demo.editor(bumblebees = 2, pending = true)) },
         Scenario("Limit", "Waiting on a change, with what changes") {
@@ -432,6 +477,7 @@ internal object Scenarios {
 
         Scenario("Resting app", "Time's up today") { RestContent("demo.tiktok", d.rest) },
         Scenario("Resting app", "This week's time is used") { RestContent("demo.tiktok", Demo.restWeek) },
+        Scenario("Resting app", "Time for a break") { RestContent("demo.tiktok", Demo.restBreak) },
         Scenario("Resting app", "Outside its hours") { RestContent("demo.tiktok", Demo.restHours) },
         Scenario("Resting app", "Asked, waiting") { RestContent("demo.tiktok", Demo.restAsked) },
         Scenario("Resting app", "No Bumblebees") { RestContent("demo.tiktok", d.rest.copy(hasBumblebees = false)) },
@@ -474,6 +520,18 @@ private fun ChatDemo(error: String? = null, request: LimitRequest = DemoGarden.r
 private fun ChangeDemo(request: LimitRequest) {
     WithTabs(Tab.PEOPLE) {
         PeopleContent(DemoGarden.robin, DemoGarden.people.copy(incomingRequests = listOf(request), incomingInvites = emptyList(), outgoingRequests = emptyList()))
+    }
+}
+
+/** The Breaks card off, and on with its two amounts (#215). */
+@Composable
+private fun BreaksDemo() {
+    var on by remember { mutableStateOf<Breaks?>(Breaks(30, 60)) }
+    Page {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            MeadowCard(Modifier.fillMaxWidth()) { BreaksCard(null, enabled = true) {} }
+            MeadowCard(Modifier.fillMaxWidth()) { BreaksCard(on, enabled = true) { on = it } }
+        }
     }
 }
 

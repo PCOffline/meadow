@@ -1,6 +1,7 @@
 package dev.pcoffline.meadow.enforcement
 
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -187,5 +188,60 @@ class AppBudgetTest {
         assertEquals(null, b.allowedTodayMs)
         val negative = b.copy(outsideHoursAllowanceMs = -5 * minute)
         assertEquals(20 * minute, negative.remainingMs)
+    }
+
+    private fun withBreaks(usedToday: Long, left: Long, until: Long = 0L, started: Long = 0L, daily: Int = 60, emergencyUntil: Long = 0L) =
+        AppBudget(
+            AppLimit("app", "App", daily, 0, breaks = Breaks(30, 60)), usedToday, usedToday, 0, 0, emergencyUntil,
+            breakLeftMs = left, breakUntilMillis = until, useStartedAt = started,
+        )
+
+    @Test
+    fun `a break is the nearer end in a use, and rests the app until it ends (#215)`() {
+        val now = System.currentTimeMillis()
+        val using = withBreaks(usedToday = 10 * minute, left = 12 * minute, started = now - 18 * minute)
+        assertEquals(12 * minute, using.remainingMs)
+        assertTrue(using.breakComesFirst)
+        // Between uses, the day's time left is the news.
+        assertFalse(withBreaks(usedToday = 10 * minute, left = 30 * minute).breakComesFirst)
+        // When the day ends first, it's that.
+        assertFalse(withBreaks(usedToday = 55 * minute, left = 12 * minute, started = now).breakComesFirst)
+
+        val resting = withBreaks(usedToday = 30 * minute, left = 0, until = now + 40 * minute)
+        assertTrue(resting.restingByBreak)
+        assertTrue(resting.sleeping)
+        assertTrue(resting.exhausted)
+        assertTrue(resting.wakesInMs!! in 39 * minute..40 * minute)
+        // The day's time used up is the reason, not the break.
+        assertFalse(withBreaks(usedToday = 60 * minute, left = 0, until = now + 40 * minute).restingByBreak)
+        // An emergency unlock opens it.
+        assertFalse(withBreaks(usedToday = 30 * minute, left = 0, until = now + 40 * minute, emergencyUntil = now + minute).restingByBreak)
+        // With breaks alone, the time until a break is the news even between uses.
+        val alone = AppBudget(AppLimit("app", "App", 0, 0, breaks = Breaks(30, 60)), 0, 0, 0, 0, breakLeftMs = 30 * minute)
+        assertTrue(alone.showsBreak)
+        assertFalse(alone.breakComesFirst)
+        assertFalse("between uses, the day's time is the news", withBreaks(usedToday = 10 * minute, left = 30 * minute).showsBreak)
+        // Extra time during a break opens it.
+        assertFalse(withBreaks(usedToday = 30 * minute, left = 5 * minute, until = now + 40 * minute).exhausted)
+    }
+
+    @Test
+    fun `the time until a break says nothing when hours, a cap, an unlock or a break going on say more (#215)`() {
+        val now = System.currentTimeMillis()
+        val alone = AppLimit("app", "App", 0, 0, breaks = Breaks(30, 60))
+        fun b(limit: AppLimit = alone, untilHours: Long? = null, cap: Long? = null, emergency: Long = 0L, until: Long = 0L) =
+            AppBudget(limit, 0, 0, 0, 0, emergency, untilScheduleChangeMs = untilHours, capRemainingMs = cap, breakLeftMs = 30 * minute, breakUntilMillis = until)
+        assertTrue(b().showsBreak)
+        assertFalse(b(untilHours = 60 * minute).showsBreak)
+        assertFalse(b(cap = 20 * minute).showsBreak)
+        assertFalse(b(emergency = now + minute).showsBreak)
+        assertFalse(b(until = now + minute).showsBreak)
+        assertFalse(AppBudget(alone.copy(breaks = null), 0, 0, 0, 0).showsBreak)
+        // No break time: not resting for a break, and nothing to wake for.
+        assertFalse(AppBudget(alone, 0, 0, 0, 0).restingByBreak)
+        // A cap used up rests it for the cap, not the break.
+        val capped = AppBudget(alone, 0, 0, 0, 0, capRemainingMs = 0, untilCapEndsMs = 10 * minute, breakLeftMs = 0, breakUntilMillis = now + minute)
+        assertFalse(capped.restingByBreak)
+        assertTrue(capped.restingByCap)
     }
 }

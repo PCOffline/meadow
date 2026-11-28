@@ -82,6 +82,7 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.Sites
 import dev.pcoffline.meadow.data.ChangeOutcome
 import dev.pcoffline.meadow.data.LimitCardMode
@@ -352,7 +353,7 @@ internal fun LimitEditor(
         mutableStateOf(
             ScheduleJson.encodeToString(
                 WeekLimitSerializer,
-                WeekLimitState(from?.dailyMinutes ?: 30, from?.weeklyMinutes ?: 0, from?.schedule, from?.dayMinutes.orEmpty(), from?.caps.orEmpty()),
+                WeekLimitState(from?.dailyMinutes ?: 30, from?.weeklyMinutes ?: 0, from?.schedule, from?.dayMinutes.orEmpty(), from?.caps.orEmpty(), from?.breaks),
             ),
         )
     }
@@ -382,6 +383,7 @@ internal fun LimitEditor(
         dayMinutes = week.dayMinutes,
         caps = caps,
         plant = if (sendTo == null) plant else null,
+        breaks = week.breaks,
     )
     // What the fields made of the saved limit as they opened: changes count against that, so a
     // limit the editor puts in its own terms (merged hours, a default it fills in) isn't "unsaved".
@@ -447,7 +449,12 @@ internal fun LimitEditor(
                 step = step,
                 enabled = editable && !changeWaiting,
                 waiting = changeWaiting,
-                onChange = { weekJson = ScheduleJson.encodeToString(WeekLimitSerializer, WeekLimitState(it.daily, it.weekly, it.schedule, it.dayMinutes, it.caps)) },
+                onChange = {
+                    weekJson = ScheduleJson.encodeToString(
+                        WeekLimitSerializer,
+                        week.copy(daily = it.daily, weekly = it.weekly, schedule = it.schedule, dayMinutes = it.dayMinutes, caps = it.caps),
+                    )
+                },
                 onStep = {
                     step = it
                     AppGraph.store.setDragStep(packageName, it)
@@ -455,6 +462,11 @@ internal fun LimitEditor(
                 onHelp = { guide = true },
             )
             if (changeWaiting) AsNowNote()
+        }
+        MeadowCard(Modifier.fillMaxWidth()) {
+            BreaksCard(week.breaks, enabled = editable && !changeWaiting) {
+                weekJson = ScheduleJson.encodeToString(WeekLimitSerializer, week.copy(breaks = it))
+            }
         }
         // The guide shows by itself the first time the week shows on this phone.
         if (guide || (firstTimeGuide && !guideSeen)) {
@@ -572,7 +584,14 @@ private val ScheduleJson = Json { ignoreUnknownKeys = true }
 
 /** What the week card edits, as the editor keeps it through rotation. */
 @Serializable
-private data class WeekLimitState(val daily: Int, val weekly: Int, val schedule: Schedule?, val dayMinutes: Map<Int, Int>, val caps: List<TimeCap>)
+private data class WeekLimitState(
+    val daily: Int,
+    val weekly: Int,
+    val schedule: Schedule?,
+    val dayMinutes: Map<Int, Int>,
+    val caps: List<TimeCap>,
+    val breaks: Breaks? = null,
+)
 
 private val WeekLimitSerializer = WeekLimitState.serializer()
 

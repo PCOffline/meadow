@@ -5,7 +5,7 @@ import { inChunks } from "./chunks";
 import { chatNotes, errors, pushes } from "./copy";
 import { chats, consumeRates, db, inboxRef, loadPerson, notify, parse, postToChat, requests, requireAuth, users } from "./db";
 import { chatIdFor, formatMinutes, type RequestType, storedAppName, summarize } from "./format";
-import { type Cap, CapsSchema, type DayMinutes, DayMinutesSchema, isLimitStricter, normalize, normalizeCaps, normalizeDayMinutes, type Schedule, ScheduleSchema } from "./schedule";
+import { BREAK_AFTER_MAX, BREAK_AFTER_MIN, BREAK_MAX, BREAK_MIN, type Cap, CapsSchema, type DayMinutes, DayMinutesSchema, isLimitStricter, normalize, normalizeCaps, normalizeDayMinutes, type Schedule, ScheduleSchema } from "./schedule";
 import { ApplySuggestionInput, CreateRequestInput, DecideRequestInput, LimitCardSchema, RequestIdInput, SaveLimitInput } from "./schemas";
 
 const MAX_PENDING = 10;
@@ -36,6 +36,9 @@ export interface RequestDoc {
   /** Days with their own daily limit, and caps within hours; missing on older requests. */
   dayMinutes?: DayMinutes | null;
   caps?: Cap[] | null;
+  /** Breaks (#215): missing on older requests. */
+  breakAfterMinutes?: number | null;
+  breakMinutes?: number | null;
   /**
    * A change's limit as it was when asked, so a Bumblebee sees what changes. Null for other
    * kinds of request; missing on older ones.
@@ -91,6 +94,8 @@ function inboxCopy(id: string, r: RequestDoc, requesterFlower: string) {
     schedule: r.schedule,
     dayMinutes: r.dayMinutes ?? null,
     caps: r.caps ?? null,
+    breakAfterMinutes: r.breakAfterMinutes ?? null,
+    breakMinutes: r.breakMinutes ?? null,
     previous: r.previous ?? null,
     message: r.message,
     status: r.status,
@@ -173,6 +178,8 @@ export const createRequest = onCall(async (call) => {
       schedule: input.type === "change_limit" ? normalize(input.schedule) : null,
       dayMinutes: input.type === "change_limit" ? normalizeDayMinutes(input.dayMinutes) : null,
       caps: input.type === "change_limit" ? normalizeCaps(input.caps) : null,
+      breakAfterMinutes: input.type === "change_limit" ? input.breakAfterMinutes ?? null : null,
+      breakMinutes: input.type === "change_limit" ? input.breakMinutes ?? null : null,
       previous: input.type === "change_limit" ? previousLimit(limit.data() ?? {}) : null,
       message: input.message,
       status: "pending",
@@ -262,6 +269,8 @@ function applyApproval(tx: Transaction, requestId: string, r: RequestDoc, decide
           schedule: r.schedule ?? FieldValue.delete(),
           dayMinutes: r.dayMinutes ?? FieldValue.delete(),
           caps: r.caps ?? FieldValue.delete(),
+          breakAfterMinutes: r.breakAfterMinutes ?? FieldValue.delete(),
+          breakMinutes: r.breakMinutes ?? FieldValue.delete(),
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true },
@@ -374,6 +383,8 @@ type LimitInput = {
   schedule?: unknown;
   dayMinutes?: unknown;
   caps?: unknown;
+  breakAfterMinutes?: number | null;
+  breakMinutes?: number | null;
 };
 
 /** [input] as `isLimitStricter` compares it. */
@@ -384,6 +395,8 @@ function shapeOf(input: LimitInput) {
     schedule: normalize(input.schedule as Schedule | null | undefined),
     dayMinutes: normalizeDayMinutes(input.dayMinutes as DayMinutes | null | undefined),
     caps: normalizeCaps(input.caps as Cap[] | null | undefined),
+    breakAfterMinutes: input.breakAfterMinutes ?? null,
+    breakMinutes: input.breakMinutes ?? null,
   };
 }
 
@@ -395,7 +408,17 @@ function storedLimit(old: DocumentData) {
     schedule: old.schedule ?? null,
     dayMinutes: DayMinutesSchema.safeParse(old.dayMinutes).data ?? null,
     caps: CapsSchema.safeParse(old.caps).data ?? null,
+    ...storedBreaks(old),
   };
+}
+
+/** A stored limit's breaks, both or neither, as the phone reads them: anything malformed is none. */
+function storedBreaks(old: DocumentData): { breakAfterMinutes: number | null; breakMinutes: number | null } {
+  const after = old.breakAfterMinutes;
+  const rest = old.breakMinutes;
+  const ok = Number.isInteger(after) && after >= BREAK_AFTER_MIN && after <= BREAK_AFTER_MAX
+    && Number.isInteger(rest) && rest >= BREAK_MIN && rest <= BREAK_MAX;
+  return ok ? { breakAfterMinutes: after, breakMinutes: rest } : { breakAfterMinutes: null, breakMinutes: null };
 }
 
 /** Everything a limit holds back, as a request stores it. */
@@ -405,6 +428,8 @@ export type LimitShape = {
   schedule: Schedule | null;
   dayMinutes: DayMinutes | null;
   caps: Cap[] | null;
+  breakAfterMinutes: number | null;
+  breakMinutes: number | null;
 };
 
 /**
@@ -419,6 +444,8 @@ export function previousLimit(old: DocumentData): LimitShape {
     schedule: normalize(ScheduleSchema.safeParse(stored.schedule).data ?? null),
     dayMinutes: normalizeDayMinutes(stored.dayMinutes),
     caps: normalizeCaps(stored.caps),
+    breakAfterMinutes: stored.breakAfterMinutes,
+    breakMinutes: stored.breakMinutes,
   };
 }
 
@@ -434,6 +461,8 @@ function writeLimit(tx: Transaction, ref: DocumentReference, snap: DocumentSnaps
     schedule: shape.schedule ?? FieldValue.delete(),
     dayMinutes: shape.dayMinutes ?? FieldValue.delete(),
     caps: shape.caps ?? FieldValue.delete(),
+    breakAfterMinutes: shape.breakAfterMinutes ?? FieldValue.delete(),
+    breakMinutes: shape.breakMinutes ?? FieldValue.delete(),
     updatedAt: FieldValue.serverTimestamp(),
     ...(snap.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
   }, { merge: true });

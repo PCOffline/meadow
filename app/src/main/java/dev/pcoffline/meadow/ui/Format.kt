@@ -7,6 +7,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalResources
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.RequestType
 import dev.pcoffline.meadow.data.Schedule
@@ -44,8 +45,8 @@ fun Resources.durationText(millis: Long): String {
 private const val MINUTES_PER_DAY = 24 * 60
 
 /**
- * "30m a day and 3h a week", plus days with their own limit, the allowed hours and caps within
- * hours when there are any.
+ * "30m a day and 3h a week", plus days with their own limit, the allowed hours, caps within
+ * hours and breaks when there are any.
  */
 fun Resources.limitText(
     dailyMinutes: Int,
@@ -53,6 +54,7 @@ fun Resources.limitText(
     schedule: Schedule? = null,
     dayMinutes: Map<Int, Int> = emptyMap(),
     caps: List<TimeCap> = emptyList(),
+    breaks: Breaks? = null,
 ): String {
     val minutes = when {
         dailyMinutes > 0 && weeklyMinutes > 0 ->
@@ -66,12 +68,13 @@ fun Resources.limitText(
     }
     val hours = schedule?.let { scheduleText(it) }
     val capped = caps.map { getString(R.string.limit_cap, minutesText(it.minutes), capHoursText(it), daysText(it.days)) }
-    val parts = listOfNotNull(minutes) + days + listOfNotNull(hours) + capped
+    val rests = breaks?.let { getString(R.string.limit_breaks, minutesText(it.afterMinutes), minutesText(it.restMinutes)) }
+    val parts = listOfNotNull(minutes) + days + listOfNotNull(hours) + capped + listOfNotNull(rests)
     return parts.reduceOrNull { all, part -> getString(R.string.limit_and_hours, all, part) } ?: getString(R.string.limit_none)
 }
 
 fun Resources.limitText(limit: AppLimit): String =
-    limitText(limit.dailyMinutes, limit.weeklyMinutes, limit.schedule, limit.dayMinutes, limit.caps)
+    limitText(limit.dailyMinutes, limit.weeklyMinutes, limit.schedule, limit.dayMinutes, limit.caps, limit.breaks)
 
 /** "every day", "on weekdays", "at weekends" or "on Mon, Wed". */
 fun Resources.daysText(days: Collection<Int>): String {
@@ -142,7 +145,7 @@ fun Resources.requestSummary(request: LimitRequest): String {
         RequestType.CHANGE_LIMIT ->
             getString(
                 R.string.request_change_limit, app,
-                limitText(request.dailyMinutes, request.weeklyMinutes, request.schedule, request.dayMinutes, request.caps),
+                limitText(request.dailyMinutes, request.weeklyMinutes, request.schedule, request.dayMinutes, request.caps, request.breaks),
             )
         RequestType.REMOVE_LIMIT -> getString(R.string.request_remove_limit, app)
         RequestType.DISABLE_STRICT_MODE -> getString(R.string.request_disable_strict_mode)

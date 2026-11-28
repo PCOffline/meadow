@@ -33,6 +33,7 @@ class LimitsRepository(
                 schedule = limit.schedule,
                 dayMinutes = limit.dayMinutes,
                 caps = limit.caps,
+                breaks = limit.breaks,
                 approverIds = approverIds,
             )
             savePlant(uid, current, limit)
@@ -51,6 +52,8 @@ class LimitsRepository(
                     "schedule" to limit.schedule?.toFirestore(),
                     "dayMinutes" to limit.dayMinutes.takeIf { it.isNotEmpty() }?.let(DayMinutes::toFirestore),
                     "caps" to limit.caps.map(TimeCap::toFirestore),
+                    "breakAfterMinutes" to limit.breaks?.afterMinutes,
+                    "breakMinutes" to limit.breaks?.restMinutes,
                 ),
             )
             savePlant(uid, current, limit)
@@ -111,6 +114,7 @@ class LimitsRepository(
             limit.schedule?.let { put("schedule", it.toFirestore()) }
             if (limit.dayMinutes.isNotEmpty()) put("dayMinutes", DayMinutes.toFirestore(limit.dayMinutes))
             if (limit.caps.isNotEmpty()) put("caps", limit.caps.map(TimeCap::toFirestore))
+            limit.breaks?.let { putAll(it.toFirestore()) }
         }
     }
 }

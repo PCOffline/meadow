@@ -169,6 +169,7 @@ fun DocumentSnapshot.toLimit() = AppLimit(
     dayMinutes = DayMinutes.fromFirestore(get("dayMinutes")),
     caps = TimeCap.listFromFirestore(get("caps")),
     plant = getLong("plant")?.toInt()?.takeIf { it in 0 until PLANTS_PER_THEME },
+    breaks = Breaks.fromFirestore(get("breakAfterMinutes"), get("breakMinutes")),
 )
 
 fun DocumentSnapshot.toGrant() = Grant(
@@ -176,6 +177,7 @@ fun DocumentSnapshot.toGrant() = Grant(
     packageName = getString("packageName") ?: "",
     minutes = int("minutes"),
     dayKey = getString("dayKey") ?: "",
+    atMillis = millis("createdAt"),
 )
 
 /** A request doc (as its asker) or an inbox copy (as one Bumblebee), keyed by the request's id. */
@@ -206,6 +208,7 @@ fun DocumentSnapshot.toRequest() = LimitRequest(
     usedMinutes = getLong("usedMinutes")?.toInt(),
     allowedMinutes = getLong("allowedMinutes")?.toInt(),
     previous = getString("packageName")?.let { pkg -> limitShapeOrNull(get("previous"), pkg, getString("appName") ?: pkg) },
+    breaks = Breaks.fromFirestore(get("breakAfterMinutes"), get("breakMinutes")),
 )
 
 fun DocumentSnapshot.toInvite() = Invite(
@@ -289,6 +292,7 @@ fun limitShapeOrNull(raw: Any?, packageName: String, appName: String): AppLimit?
         schedule = Schedule.fromFirestore(map["schedule"]),
         dayMinutes = DayMinutes.fromFirestore(map["dayMinutes"]),
         caps = TimeCap.listFromFirestore(map["caps"]),
+        breaks = Breaks.fromFirestore(map["breakAfterMinutes"], map["breakMinutes"]),
     )
 }
 

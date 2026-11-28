@@ -726,13 +726,52 @@ describe("requests", () => {
     assert.match(push.title + push.body, /2h at weekends/);
     assert.deepEqual((await read(`users/${bee.uid}/inbox/${requestId}`)).dayMinutes, { "6": 120, "7": 120 });
     // The limit as it was, so the Bumblebee sees what changes.
-    const previous = { dailyMinutes: 30, weeklyMinutes: 0, schedule: null, dayMinutes: { "6": 10 }, caps: [{ ...cap, days: [1, 2, 3, 4, 5], minutes: 15 }] };
+    const previous = {
+      dailyMinutes: 30, weeklyMinutes: 0, schedule: null, dayMinutes: { "6": 10 }, caps: [{ ...cap, days: [1, 2, 3, 4, 5], minutes: 15 }],
+      breakAfterMinutes: null, breakMinutes: null,
+    };
     assert.deepEqual((await read(`users/${bee.uid}/inbox/${requestId}`)).previous, previous);
     assert.deepEqual((await read(`requests/${requestId}`)).previous, previous);
     await bee.call("decideRequest", { requestId, approve: true });
     limit = await read(path);
     assert.deepEqual(limit.dayMinutes, { "6": 120, "7": 120 });
     assert.equal(limit.caps, undefined);
+  });
+
+  test("breaks (#215): stricter saves, looser needs a yes, and a yes applies them, or takes them away", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const path = `users/${sam.uid}/limits/com.insta`;
+    const save = (extra) => sam.call("saveLimit", { packageName: "com.insta", dailyMinutes: 30, weeklyMinutes: 0, ...extra });
+    await save({ breakAfterMinutes: 30, breakMinutes: 60 });
+    let limit = await read(path);
+    assert.equal(limit.breakAfterMinutes, 30);
+    assert.equal(limit.breakMinutes, 60);
+    await save({ breakAfterMinutes: 20, breakMinutes: 90 });
+    await rejects(save({ breakAfterMinutes: 45, breakMinutes: 90 }), "failed-precondition");
+    await rejects(save({ breakAfterMinutes: 20, breakMinutes: 30 }), "failed-precondition");
+    await rejects(save({}), "failed-precondition");
+    await rejects(save({ breakAfterMinutes: 20 }), "invalid-argument");
+
+    const { requestId } = await sam.call("createRequest", {
+      type: "change_limit", packageName: "com.insta", dailyMinutes: 30, weeklyMinutes: 0, breakAfterMinutes: 45, breakMinutes: 60, dayKey: today(),
+    });
+    const [push] = await outbox(bee.uid, "request_new");
+    assert.match(push.title + push.body, /a break after 45m, for 1h/);
+    const inbox = await read(`users/${bee.uid}/inbox/${requestId}`);
+    assert.equal(inbox.breakAfterMinutes, 45);
+    assert.equal(inbox.previous.breakAfterMinutes, 20);
+    assert.equal(inbox.previous.breakMinutes, 90);
+    await bee.call("decideRequest", { requestId, approve: true });
+    limit = await read(path);
+    assert.equal(limit.breakAfterMinutes, 45);
+    assert.equal(limit.breakMinutes, 60);
+
+    // A yes to a limit without breaks takes them away.
+    const off = await sam.call("createRequest", { type: "change_limit", packageName: "com.insta", dailyMinutes: 30, weeklyMinutes: 0, dayKey: today() });
+    await bee.call("decideRequest", { requestId: off.requestId, approve: true });
+    limit = await read(path);
+    assert.equal(limit.breakAfterMinutes, undefined);
+    assert.equal(limit.breakMinutes, undefined);
   });
 
   test("Bumblebees are told the app the request is really about, whatever name the phone gives", async () => {
