@@ -59,10 +59,9 @@ jobs:
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
           has() { grep -qE "$1" <<< "$2"; }
-          flag() { if [ -n "$2" ] && has "$2" "$files"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
+          flag() { if has "$2" "$files"; then echo "$1=true"; else echo "$1=false"; fi; }
           # The app is built from app/, the legal documents, the region, detekt's config and Gradle's files.
           app='^(app/|legal/|config/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew|backend/functions/\.env|\.github/workflows/build\.yml|\.github/scripts/(detekt\.sh|coverage_floor\.py|ComposeBranches\.java|failed_tests\.py))'
-          # A change to tests alone builds no APK, so it needs no release build and no lint.
           tests='^app/src/(test|testDebug|androidTest)/'
           # The unit tests don't compile the end-to-end journeys, and the journeys don't run the unit tests.
           journeys='^app/src/androidTest/'
@@ -72,13 +71,18 @@ jobs:
           # The workflows and the scripts: mistakes here only show up when a release or deploy runs.
           scripts='^(\.github/|docs/art/|.*\.sh$)'
           app_files=$(grep -E "$app" <<< "$files" || true)
-          flag detekt "$app"
-          if [ -n "$(grep -vE "$tests" <<< "$app_files" || true)" ]; then echo "build=true"; else echo "build=false"; fi >> "$GITHUB_OUTPUT"
-          # The unit tests also run the app's code against the backend's rules and functions.
-          if [ -n "$(grep -vE "$journeys" <<< "$app_files" || true)" ] || has "$backend" "$files"; then echo "unit=true"; else echo "unit=false"; fi >> "$GITHUB_OUTPUT"
-          if [ -n "$(grep -vE "$units" <<< "$app_files" || true)" ] || has "$backend" "$files"; then echo "e2e=true"; else echo "e2e=false"; fi >> "$GITHUB_OUTPUT"
-          flag backend "$backend"
-          flag scripts "$scripts"
+          # Whether any file is in $1 and not in $2.
+          outside() { [ -n "$(grep -vE "$2" <<< "$1" || true)" ]; }
+          {
+            flag detekt "$app"
+            # A change to tests alone builds no APK, so it needs no release build and no lint.
+            if outside "$app_files" "$tests"; then echo "build=true"; else echo "build=false"; fi
+            # The unit tests also run the app's code against the backend's rules and functions.
+            if outside "$app_files" "$journeys" || has "$backend" "$files"; then echo "unit=true"; else echo "unit=false"; fi
+            if outside "$app_files" "$units" || has "$backend" "$files"; then echo "e2e=true"; else echo "e2e=false"; fi
+            flag backend "$backend"
+            flag scripts "$scripts"
+          } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   # Static analysis is quick and needs no build, so it runs on its own and a change to tests alone
