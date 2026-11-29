@@ -59,6 +59,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   - A `set` with no merge deletes each field that it leaves out.
   - The Cloud Functions write with `merge: true`, so they keep each field that they don't name.
 - Store "no choice" as null, so that an editor that nobody touched has nothing to save.
+- Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
+  restarts when the flag changes, and that cancels the work.
 
 ## Tests
 
@@ -80,6 +82,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
   stay there.
 - Test offline paths with `backend.db.disableNetwork()`. Turn the network on again in a
   `finally` block.
+
+- The end-to-end tests run a debug build with the network on. Background work, such as the
+  daily update check, finds real data there. Keep anything that opens over a screen by itself
+  out of debug builds, or the tests tap and count the wrong window.
 
 ### Robolectric screen tests
 

@@ -99,6 +99,7 @@ import dev.pcoffline.meadow.ui.requests.BeeStatsContent
 import dev.pcoffline.meadow.ui.requests.RequestCard
 import dev.pcoffline.meadow.ui.settings.PrivacyPreviewContent
 import dev.pcoffline.meadow.ui.settings.SettingsScreen
+import dev.pcoffline.meadow.ui.update.UpdatePhase
 import dev.pcoffline.meadow.ui.setup.SetupScreen
 import dev.pcoffline.meadow.ui.setup.StrictGateContent
 import dev.pcoffline.meadow.ui.setup.TroubleshootContent
@@ -495,6 +496,17 @@ internal object Scenarios {
         Scenario("Settings", "Settings") { Page { SettingsScreen(d.robin, onBack = {}, onOpenSetup = {}, onOpenProfile = {}, onOpenLegal = {}) } },
         Scenario("Settings", "What your Bumblebees see") { Page { PrivacyPreviewContent(d.robin, d.today, d.progress, d.myLimits, save = {}) } },
         Scenario("Settings", "Profile") { Page { ProfileScreen(d.robin, onBack = {}) } },
+
+        Scenario("Update", "A release with a highlight") { UpdateDemo.Popup(UpdateDemo.highlight) },
+        Scenario("Update", "A release with only fixes") { UpdateDemo.Popup(UpdateDemo.fixes) },
+        Scenario("Update", "A release with no notable change") { UpdateDemo.Popup(UpdateDemo.stability) },
+        Scenario("Update", "The picture can't load") { UpdateDemo.Popup(UpdateDemo.highlight, pictures = false) },
+        Scenario("Update", "Downloading") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.Downloading(0.42f)) },
+        Scenario("Update", "Android asks for permission") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.NeedsPermission) },
+        Scenario("Update", "The download failed") {
+            UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.Failed(stringResource(R.string.update_failed_checksum)))
+        },
+        Scenario("Update", "Waiting for Android") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.Installing) },
     )
 }
 

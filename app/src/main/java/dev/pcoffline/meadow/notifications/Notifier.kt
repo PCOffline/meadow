@@ -181,7 +181,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         post(id, builder.build())
     }
 
-    /** A new release is out; tapping opens Settings, where it can be installed. */
+    /** A new release is out; tapping opens Meadow with the update pop-up. */
     fun updateAvailable(version: String) {
         post(
             UPDATE_ID,
@@ -190,7 +190,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
                 .setContentTitle(context.getString(R.string.notify_update_title, version))
                 .setContentText(context.getString(R.string.notify_update_body))
                 .setAutoCancel(true)
-                .setContentIntent(openApp(DeepLinks.settings(), UPDATE_ID))
+                .setContentIntent(openApp(DeepLinks.update(), UPDATE_ID))
                 .build(),
         )
     }

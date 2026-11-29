@@ -115,6 +115,7 @@ import dev.pcoffline.meadow.ui.setup.SetupScreen
 import dev.pcoffline.meadow.ui.setup.StrictGate
 import dev.pcoffline.meadow.ui.setup.TroubleshootScreen
 import dev.pcoffline.meadow.ui.requests.AskForTimeDialog
+import dev.pcoffline.meadow.ui.update.UpdatePromptHost
 import dev.pcoffline.meadow.ui.requests.BeeStatsScreen
 import dev.pcoffline.meadow.ui.stats.StatsScreen
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -215,9 +216,15 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
         if (!AppGraph.protection.current().essentialsReady) nav.navigate(SetupRoute)
     }
     var askFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var updateRequested by remember { mutableStateOf(false) }
     val link by pendingRoute.collectAsStateWithLifecycle()
     LaunchedEffect(link) {
         val l = link ?: return@LaunchedEffect
+        if (l == DeepLinks.update()) {
+            pendingRoute.value = null
+            updateRequested = true
+            return@LaunchedEffect
+        }
         DeepLinks.askFor(l)?.let {
             pendingRoute.value = null
             askFor = it
@@ -361,6 +368,8 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
         if (strictGateCovers(destination)) StrictGate(profile.strictMode, onTroubleshoot = { nav.navigate(TroubleshootRoute) })
         if (accountConfirmed && acceptedTerms < LegalDoc.CURRENT_VERSION) {
             TermsUpdateDialog(onAccept = { scope.launch { AppGraph.profiles.acceptTerms(LegalDoc.CURRENT_VERSION) } })
+        } else {
+            UpdatePromptHost(requested = updateRequested, onRequestHandled = { updateRequested = false })
         }
         pendingInvite?.let { token ->
             AcceptInviteDialog(token = token, onClose = { AppGraph.store.setPendingInvite(null) })

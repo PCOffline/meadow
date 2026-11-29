@@ -55,6 +55,8 @@ data class AvailableUpdate(
     val sizeBytes: Long,
     val sha256: String?,
     val pageUrl: String,
+    /** The notes for the update pop-up, or null for a release from before Deliver wrote them. */
+    val releaseNotes: ReleaseNotes? = null,
 )
 
 object Releases {
@@ -140,6 +142,7 @@ object Releases {
             sizeBytes = apk.size,
             sha256 = apk.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
             pageUrl = release.pageUrl,
+            releaseNotes = ReleaseNotes.parse(release.body.orEmpty()),
         )
     }
 }

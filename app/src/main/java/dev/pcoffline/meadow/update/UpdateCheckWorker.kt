@@ -17,7 +17,7 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
         if (!AppGraph.store.autoUpdate.value) return Result.success()
         val update = AppGraph.updater.check() ?: return Result.success()
         val version = update.version.toString()
-        if (AppGraph.store.notifiedUpdate != version) {
+        if (AppGraph.store.notifiedUpdate != version && !UpdatePrompt(AppGraph.store).isDismissed(version)) {
             AppGraph.notifier.updateAvailable(version)
             AppGraph.store.notifiedUpdate = version
         }

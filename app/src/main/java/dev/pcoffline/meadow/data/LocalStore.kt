@@ -198,6 +198,21 @@ class LocalStore(context: Context) {
         get() = prefs.getString(KEY_NOTIFIED_UPDATE, null)
         set(value) = prefs.edit { putString(KEY_NOTIFIED_UPDATE, value) }
 
+    /** The version whose update pop-up was dismissed: it doesn't show for that version again. */
+    var dismissedUpdate: String?
+        get() = prefs.getString(KEY_DISMISSED_UPDATE, null)
+        set(value) = prefs.edit { putString(KEY_DISMISSED_UPDATE, value) }
+
+    /** When the update pop-up last showed, in epoch milliseconds (0 = never). */
+    var updatePromptShownAt: Long
+        get() = prefs.getLong(KEY_UPDATE_PROMPT_SHOWN, 0)
+        set(value) = prefs.edit { putLong(KEY_UPDATE_PROMPT_SHOWN, value) }
+
+    /** When Meadow last asked GitHub for a release as it opened, in epoch milliseconds (0 = never). */
+    var updateCheckedAt: Long
+        get() = prefs.getLong(KEY_UPDATE_CHECKED, 0)
+        set(value) = prefs.edit { putLong(KEY_UPDATE_CHECKED, value) }
+
     private val _acceptedTerms = MutableStateFlow(prefs.getInt(KEY_TERMS, 0))
 
     /** The version of the terms and privacy notice accepted on this account (0 = none yet). */
@@ -354,6 +369,9 @@ class LocalStore(context: Context) {
         /** Before privacy was split into parts; the parts are kept under their own names. */
         const val KEY_TERMS = "accepted_terms_version"
         const val KEY_NOTIFIED_UPDATE = "notified_update"
+        const val KEY_DISMISSED_UPDATE = "dismissed_update"
+        const val KEY_UPDATE_PROMPT_SHOWN = "update_prompt_shown_at"
+        const val KEY_UPDATE_CHECKED = "update_checked_at"
         const val KEY_LINK_EMAIL = "link_email"
         const val KEY_SHARING_CHOSEN = "sharing_chosen"
         const val KEY_WEEK_GUIDE_SEEN = "week_guide_seen"

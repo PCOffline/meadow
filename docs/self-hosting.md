@@ -425,10 +425,10 @@ passed Build. It also runs the tests before it puts the signing key on the runne
 Each release has notes in three parts:
 
 - the part for people: a list for each kind of change that the release has. The kinds are New,
-  Fixes, Performance, Stability, Security and Legal. The app shows this part in Settings when it
-  offers the update;
+  Fixes, Performance, Stability, Security and Legal. The app shows this part in Settings and in
+  the update pop-up;
 - the highlights, each with its note as the title and one picture from the Pictures workflow of
-  its pull request;
+  its pull request. The update pop-up shows them too;
 - every change, with its pull request.
 
 The notes come from the release note of each pull request that changed the app since the latest
@@ -451,7 +451,11 @@ The command needs the [GitHub CLI](https://cli.github.com), signed in with acces
 releases. The overview is one paragraph of 40 words or fewer.
 
 Release builds look for updates on the repository that built them. Thus copies from your fork
-update from the releases of your fork. People can turn off these checks in Settings. If you
+update from the releases of your fork. People can turn off these checks in Settings.
+
+A release build also looks for an update as it opens, at most once in 30 minutes. When a new
+version is ready, a pop-up shows its notes, with Update, Remind me later and Dismiss. Debug builds
+don't show it as they open. If you
 publish on Google Play, updates come from Google Play.
 
 ### 7.6 Deploy the backend automatically
