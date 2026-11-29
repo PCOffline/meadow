@@ -24,7 +24,7 @@ Latest stable versions as of 12 October 2026.
 |---|---|---|---|
 | Android Gradle plugin | 8.10.1 | 9.4.0 | Built-in Kotlin: the `org.jetbrains.kotlin.android` plugin must go. Kotlin sources in extra source sets are added with `kotlin`, not `java`. Unit tests only exist for the tested build type, so `testReleaseUnitTest` is gone. `jvmTarget` defaults to `targetCompatibility` |
 | Kotlin (compose, serialization plugins) | 2.3.21 | 2.4.21 | Needs AGP ≥ 9.1 (R8). K1 removed; no source changes found |
-| compileSdk | 35 | 37 | Required by Compose 1.12, Coil 3.6 and the markdown renderer 0.42+. Needs AGP ≥ 9.2 |
+| compileSdk | 35 | 37.1 | Required by Compose 1.13, Coil 3.6 and the markdown renderer 0.42+. Needs AGP ≥ 9.2 |
 | targetSdk | 35 | 36 | Not a dependency; moved separately (see *Done since*) |
 | androidx.core | core-ktx 1.16.0 | core 1.19.1 | `core-ktx` is now empty; the extensions moved into `core` |
 | activity-compose | 1.10.1 | 1.13.0 | Back handling rebuilt on NavigationEvent, compatible with `BackHandler` and `OnBackPressedCallback` |

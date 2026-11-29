@@ -55,7 +55,9 @@ val unsignedRelease = findProperty("meadow.unsigned") == "true"
 
 android {
     namespace = "dev.pcoffline.meadow"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "dev.pcoffline.meadow"
