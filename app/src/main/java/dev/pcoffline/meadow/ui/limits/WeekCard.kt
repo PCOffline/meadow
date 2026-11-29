@@ -253,6 +253,7 @@ fun WeekCard(
             is Picked.Hours -> setSchedule { WeekPlan.replace(limit.schedule, redraw.stretch, drawDays, from, to) }.also {
                 picked = Picked.Hours(Stretch(drawDays.first(), from, to))
             }
+            // A drawn stretch is picked at once, so a tap on it lets it go again.
             else -> setSchedule { WeekPlan.add(limit.schedule, drawDays, from, to) }.also {
                 picked = Picked.Hours(Stretch(drawDays.first(), from, to))
             }

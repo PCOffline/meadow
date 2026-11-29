@@ -54,7 +54,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Firestore keeps the order of writes that start on the same thread. Start them with
   `Dispatchers.Main.immediate`, with no suspension before the write.
 - A stored field lives in many places: the model, the reader, each write path, the security
-  rules and their tests, the Cloud Functions and the editor. Find and change each one.
+  rules and their tests, the Cloud Functions, the editor, and each integration test in
+  `backend/integration-tests` that compares a whole stored shape. Find and change each one.
   - A `set` with no merge deletes each field that it leaves out.
   - The Cloud Functions write with `merge: true`, so they keep each field that they don't name.
 - Store "no choice" as null, so that an editor that nobody touched has nothing to save.
@@ -71,6 +72,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
   test, so that production code has no hooks for tests.
 - For a heuristic, such as a colour match or a ranking, write tests with real cases first. Then
   tune the heuristic until they pass.
+- Test each branch of the code that you add before the first push, also the edge cases that no
+  screen shows. CI fails a run under the coverage floors (`.github/scripts/coverage_floor.py` for
+  the app, `test:integration` in `backend/package.json` for the Cloud Functions), and each fix
+  costs a full run.
 - Delete `app/build/test-results` before you read the failures of a filtered run. Old results
   stay there.
 - Test offline paths with `backend.db.disableNetwork()`. Turn the network on again in a
@@ -84,16 +89,29 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Check accessibility on the narrow default screen too. A tall phone can hide a small touch
   target.
 - A click on a node outside the visible part of a scrolling column does nothing, and the test
-  doesn't say so. Scroll to each node before you click it. Content that you add to a column
-  moves the controls under it, so run the screen's tests again.
+  doesn't say so. Scroll to each node before you click it. Content that you add to a column, or
+  a taller component, moves the controls under it: run the screen's tests, stories and journeys
+  again.
+- `assertAccessible` fails a screen with no heading. A card that a test shows alone has none of
+  its own: give the card's title `semantics { heading() }`, as each card in the app has.
 - Click with `performSemanticsAction(SemanticsActions.OnClick)` when `performClick()` does
   nothing, for example on a dialog's button.
+
+### End-to-end tests
+
+- After a save, the editor closes and a note shows at the bottom of the screen for a while
+  (`toast` in `ui/UiSupport.kt`). It takes each tap on what is under it. Call
+  `waitForSnackbarToGo` before the next tap.
 
 ### Stories and pictures
 
 - The Pictures emulator has no Firebase and none of the apps that the demo data names. Replace
   each default parameter that reaches `AppGraph` or a repository. Set app state in
   `AppGraph.store`, and put it back at the end of the story.
+- A story that fails partway still lets the Pictures job pass: its table ends early. Read the
+  job's log for `failed test(s)` each time.
+- Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
+  the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
   A blank "after" of a screen that the change doesn't touch is a flaw of the run: suggest that
   the person runs the workflow again.
@@ -103,7 +121,14 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Push in batches. Each push cancels the CI run before it.
 - Run each CI linter locally, at the version that `build.yml` pins.
 - Read a failed job with `get_job_logs` and `return_content`. The proxy blocks the log download
-  URL. Search the log for `FAILED` and `error`: its tail is the clean-up.
+  URL. Search the log for `FAILED` and `error`: its tail is the clean-up. A long log comes back
+  as a file of JSON: read its `logs_content` with Python and search its lines.
+- A test that waits on the emulators (`EmulatorTest`) can time out on CI in one run and pass in
+  the next. Re-run the failed job once, after the whole run ends: GitHub refuses a re-run while
+  other jobs of the run go on. When it fails again, find the cause.
+- A stacked pull request: when its base is squash-merged, merge `main` into it. Compare the old
+  base with `main` (`git diff <old base> origin/main`). For each file that `main` changed only
+  through the base, take your branch's side of each conflict. Then set the base to `main`.
 - Keep the `<!-- pictures: start ... -->` and `<!-- pictures: end -->` lines when you change a
   pull request description. The Pictures workflow writes between them.
 - Write no Pictures markers of your own in a new description. The workflow finds its exact start
@@ -119,13 +144,11 @@ Write the rule that prevents the mistake in each task, not the story of this one
   write `sdk.dir` in `local.properties`.
 - Run the first build in the background. It takes more than 10 minutes.
 - Maven Central sometimes returns 404, or 429 (too many requests), through the proxy for a file
-  that exists. Run the same Gradle command again with `--max-workers=2`. After a 429, wait about
-  three minutes between tries: a run in the background with `sleep` between tries does this.
+  that exists. `repo1.maven.org` does the same. Run the same Gradle command again with
+  `--max-workers=2`. After a 429, wait about three minutes between tries: a run in the background
+  with `sleep` between tries does this.
 - Edit no source file while a Gradle run in the background compiles. The run compiles the half
   done edit and fails. Start the run after the edits it is to test.
 - The Functions emulator can't register its triggers here, so each `EmulatorTest` skips. CI runs
   them: say so in the pull request.
 - Run a failing test on `origin/main` in a `git worktree` before you call the failure old.
-- A story that fails partway still lets the Pictures job pass: its table just ends early. Read
-  the job's log for `failed test(s)` when a story has fewer steps than its code.
-- On the week card, a stretch is picked as soon as it is drawn. A tap on it lets it go again.
