@@ -3,15 +3,13 @@ name: Release note
 # Checks the "Release note" section of each pull request's description ("Release notes" in
 # AGENTS.md). Deliver makes each release's notes from these sections
 # (.github/scripts/release_notes.py). It runs again when the description changes, so a fix to the
-# note needs no new push. In the merge queue, the pull request's own run checked the note, so the
-# check passes without a second look.
+# note needs no new push.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
-  merge_group:
 
 concurrency:
-  group: release-note-${{ github.event.pull_request.number || github.run_id }}
+  group: release-note-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions: {}
@@ -24,17 +22,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checked in the pull request (merge queue)
-        if: github.event_name == 'merge_group'
-        run: echo "The pull request's own run checked its release note"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request'
         with:
           # The merge commit and its first parent, the base: their difference is the change.
           fetch-depth: 2
           persist-credentials: false
       - name: Check the release note
-        if: github.event_name == 'pull_request'
         env:
           BODY: ${{ github.event.pull_request.body }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
