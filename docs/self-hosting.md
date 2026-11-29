@@ -333,14 +333,23 @@ proposes updates each week.
 
 | Workflow | When it runs | What it does | Secrets it needs |
 |---|---|---|---|
-| **Build** (`build.yml`) | Each pull request and each push to `main`. For a different branch, start it from the Actions tab | Builds the app and runs unit tests and lint. Tests the functions, security rules and hosting pages. Runs integration tests on the Firebase emulators and end-to-end tests on an Android emulator. On `main`, it also builds the next release, unsigned, for Deliver | None. With `GOOGLE_SERVICES_JSON`, it builds for your backend. Without it, it builds the "Meadow can't start" version |
+| **Build** (`build.yml`) | Each pull request, each change in the merge queue, and each push to `main`. For a different branch, start it from the Actions tab | Builds the app and runs unit tests and lint. Tests the functions, security rules and hosting pages. Runs integration tests on the Firebase emulators and end-to-end tests on an Android emulator. For the commit that `main` becomes, it also builds the next release, unsigned, for Deliver. A push to `main` that the merge queue tested builds nothing again | None. With `GOOGLE_SERVICES_JSON`, it builds for your backend. Without it, it builds the "Meadow can't start" version |
 | **Deliver** (`deliver.yml`) | After Build passes on `main` (when on, see 7.5 and 7.6), when you push a tag like `v0.4.0`, or by hand | Deploys the backend to Firebase. Then it signs the release APK that Build made on `main`, and publishes it on the Releases page of your fork. For a version that Build didn't make (one chosen by hand, or a tag), it builds the APK itself | The five secrets in 7.4 to release. The Google Cloud access in 7.6 to deploy |
 | **Screenshots** (`screenshots.yml`) | Pushes to `main` that change the app's screens, or by hand | Makes the README images again, commits them to the branch, and runs Build on that commit | None |
 | **Pictures** (`pictures.yml`) | Each pull request that changes the app's screens | Draws the pull request's stories and each screen of the debug gallery on an Android emulator, for the pull request and its base. Publishes them on the branch `pictures/pr-<number>` and puts them in the pull request's description | None |
-| **Release note** (`release-note.yml`) | Each pull request, and each change to its description | Checks the **Release note** section of a pull request that changes the app. Deliver makes the release notes from these sections | None |
+| **Release note** (`release-note.yml`) | Each pull request, each change to its description, and the merge queue | Checks the **Release note** section of a pull request that changes the app. Deliver makes the release notes from these sections. In the merge queue, it passes: the pull request's run checked the note | None |
 
 Until you turn on automatic deploys (7.6), deploy the backend from your computer (step 4) each
 time `backend/` changes.
+
+Without a merge queue, Build runs on the pull request and again on `main` after the merge. With
+one, it runs once in the queue, and the run on `main` only finds that run. To use a merge queue:
+
+1. Open **Settings → Rules → Rulesets** and edit the ruleset for `main`, or add one.
+2. Turn on **Require merge queue**. Choose **Squash** as the merge method.
+3. Under **Require status checks to pass**, add `android`, `e2e`, `scripts`, `functions`, `rules`,
+   `integration` and `release note`.
+4. Merge each pull request with **Merge when ready**.
 
 ### 7.3 Make a release key
 
