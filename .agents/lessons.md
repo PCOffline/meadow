@@ -95,9 +95,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Check accessibility on the narrow default screen too. A tall phone can hide a small touch
   target.
 - A click on a node outside the visible part of a scrolling column does nothing, and the test
-  doesn't say so. Scroll to each node before you click it. Content that you add to a column, or
-  a taller component, moves the controls under it: run the screen's tests, stories and journeys
-  again.
+  doesn't say so. Scroll to each node in a scrolling column before you click it. Click a node
+  with no scrolling parent, such as a button fixed under the column, without a scroll:
+  `performScrollTo` fails on it. Content that you add to a column, or a taller component, moves
+  the controls under it: run the screen's tests, stories and journeys again.
 - `assertAccessible` fails a screen with no heading. A card that a test shows alone has none of
   its own: give the card's title `semantics { heading() }`, as each card in the app has.
 - Click with `performSemanticsAction(SemanticsActions.OnClick)` when `performClick()` does
@@ -127,11 +128,13 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Push in batches. Each push cancels the CI run before it.
 - Run each CI linter locally, at the version that `build.yml` pins.
 - Read a failed job with `get_job_logs` and `return_content`. The proxy blocks the log download
-  URL. Search the log for `FAILED` and `error`: its tail is the clean-up. A long log comes back
-  as a file of JSON: read its `logs_content` with Python and search its lines.
+  URL. Search the log for `FAILED`, `error` and `✖` (a failed end-to-end test): its tail is the
+  clean-up. A long log comes back as a file of JSON: read its `logs_content` with Python and
+  search its lines.
 - A test that waits on the emulators (`EmulatorTest`) can time out on CI in one run and pass in
   the next. Re-run the failed job once, after the whole run ends: GitHub refuses a re-run while
-  other jobs of the run go on. When it fails again, find the cause.
+  other jobs of the run go on. When it fails again, find the cause. Look for the same failure in
+  `main`'s latest run of the job first: when `main` has it, say so in the pull request.
 - A stacked pull request: when its base is squash-merged, merge `main` into it. Compare the old
   base with `main` (`git diff <old base> origin/main`). For each file that `main` changed only
   through the base, take your branch's side of each conflict. Then set the base to `main`.
