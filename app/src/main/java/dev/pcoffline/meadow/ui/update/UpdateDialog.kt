@@ -70,8 +70,9 @@ sealed interface UpdatePhase {
 
 /**
  * Shows the update pop-up when Meadow opens and a new version is ready, and when [requested] by
- * the update notification. [UpdatePrompt] says when it may show. Debug builds don't ask GitHub
- * as they open: they can't install a release.
+ * the update notification. [UpdatePrompt] says when it may show. Debug builds don't show it as
+ * they open, also when the daily check found a release: they can't install one, and the pop-up
+ * would cover the screens that the end-to-end tests use.
  */
 @Composable
 fun UpdatePromptHost(
@@ -79,7 +80,7 @@ fun UpdatePromptHost(
     onRequestHandled: () -> Unit,
     updater: Updater = AppGraph.updater,
     prompt: UpdatePrompt = remember { UpdatePrompt(AppGraph.store) },
-    checkOnOpen: Boolean = !BuildConfig.DEBUG,
+    showOnOpen: Boolean = !BuildConfig.DEBUG,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -88,7 +89,7 @@ fun UpdatePromptHost(
     var needsPermission by remember { mutableStateOf(false) }
 
     suspend fun offer(fromNotification: Boolean) {
-        if (showing != null) return
+        if (showing != null || !(fromNotification || showOnOpen)) return
         val known = when (val s = updater.state.value) {
             is UpdateState.Available -> s.update
             is UpdateState.Downloading -> s.update
@@ -97,7 +98,7 @@ fun UpdatePromptHost(
         }
         val update = known ?: run {
             val auto = AppGraph.store.autoUpdate.value
-            if (!fromNotification && !(checkOnOpen && auto && prompt.shouldCheck())) return
+            if (!fromNotification && !(auto && prompt.shouldCheck())) return
             prompt.checked()
             updater.check()
         } ?: return

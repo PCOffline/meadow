@@ -170,7 +170,7 @@ class UpdateDialogTest : ScreenTest() {
         var visit by mutableStateOf(0)
         show {
             // Each visit is Meadow opening again.
-            androidx.compose.runtime.key(visit) { UpdatePromptHost(false, {}, updater, prompt, checkOnOpen = true) }
+            androidx.compose.runtime.key(visit) { UpdatePromptHost(false, {}, updater, prompt, showOnOpen = true) }
         }
         compose.waitUntil(5_000) { compose.onAllNodes(hasText(text(R.string.notify_update_title, "99.0.0"))).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, calls)
@@ -195,17 +195,21 @@ class UpdateDialogTest : ScreenTest() {
     }
 
     @Test
-    fun `the notification opens the pop-up at once, and debug builds don't ask GitHub as they open`() {
+    fun `the notification opens the pop-up at once, and debug builds don't show it as they open`() {
         var calls = 0
         val updater = Updater(app, { Notifier(app, AppGraph.store) }, Updater.INSTALL_TIMEOUT_MS, FakeWeb { calls++; FakeWeb.Answer(200, release()) }::open)
+        // The daily check found the release before Meadow opened.
+        kotlinx.coroutines.runBlocking { updater.check() }
+        assertEquals(1, calls)
         var requested by mutableStateOf(false)
-        show { UpdatePromptHost(requested, { requested = false }, updater, UpdatePrompt(AppGraph.store), checkOnOpen = false) }
+        show { UpdatePromptHost(requested, { requested = false }, updater, UpdatePrompt(AppGraph.store), showOnOpen = false) }
         compose.waitForIdle()
-        assertEquals(0, calls)
+        node(R.string.notify_update_title, "99.0.0").assertDoesNotExist()
 
         AppGraph.store.updatePromptShownAt = System.currentTimeMillis()
         compose.runOnIdle { requested = true }
         compose.waitUntil(5_000) { compose.onAllNodes(hasText(text(R.string.notify_update_title, "99.0.0"))).fetchSemanticsNodes().isNotEmpty() }
+        // The notification shows the release that the check found, with no second call.
         assertEquals(1, calls)
         assertNull(AppGraph.store.dismissedUpdate)
     }

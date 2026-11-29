@@ -455,7 +455,7 @@ update from the releases of your fork. People can turn off these checks in Setti
 
 A release build also looks for an update as it opens, at most once in 30 minutes. When a new
 version is ready, a pop-up shows its notes, with Update, Remind me later and Dismiss. Debug builds
-don't look as they open. If you
+don't show it as they open. If you
 publish on Google Play, updates come from Google Play.
 
 ### 7.6 Deploy the backend automatically
