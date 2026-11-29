@@ -121,9 +121,10 @@ jobs:
         with:
           name: meadow-release-unsigned
           path: |
-            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/version.txt
-          if-no-files-found: error
+          # Without it, Deliver builds the APK itself: a missing APK never stops main.
+          if-no-files-found: warn
       - name: Lint findings
         if: always()
         run: cat app/build/reports/lint-results-debug.txt 2>/dev/null || echo "No lint report"

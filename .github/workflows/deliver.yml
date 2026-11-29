@@ -249,8 +249,9 @@ jobs:
           for run in $runs; do
             rm -rf "$dir"
             if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name meadow-release-unsigned --dir "$dir" 2>/dev/null &&
-              [ "$(cat "$dir/version.txt")" = "$VERSION" ]; then
-              echo "apk=$dir/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+              [ "$(cat "$dir/version.txt" 2>/dev/null)" = "$VERSION" ] &&
+              apk=$(find "$dir" -maxdepth 1 -name '*.apk' | head -1) && [ -n "$apk" ]; then
+              echo "apk=$apk" >> "$GITHUB_OUTPUT"
               echo "::notice::Signing the APK of $VERSION that Build run $run made"
               exit 0
             fi
