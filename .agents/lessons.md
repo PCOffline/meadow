@@ -145,6 +145,15 @@ Write the rule that prevents the mistake in each task, not the story of this one
   add a second Pictures section on each run.
 - When a change stores new data, compare it with `legal/privacy_notice.md`. Say in the pull
   request what the notice says about it.
+- Before you build on a GitHub feature, check that this repository can use it. A personal
+  account owns this repository. Thus it can't use a merge queue, which needs an organization. Read
+  the feature's page in `github/docs` on `raw.githubusercontent.com`: `docs.github.com` doesn't
+  resolve here. You can't see the repository's settings, so ask for a screenshot instead of
+  writing click paths from memory.
+- A ruleset that targets "All branches" also guards each pull request branch. With "Require
+  status checks to pass", GitHub then refuses each push to a branch that exists.
+- Deliver releases `main`'s head. That is often the Screenshots commit, which changes only
+  `docs/images`. Check each change to Deliver against that commit too.
 
 ## Cloud sessions
 
