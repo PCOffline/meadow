@@ -234,29 +234,37 @@ jobs:
         run: |
           python3 .github/scripts/release_notes.py "$TAG" > "$RUNNER_TEMP/release-notes.md"
           cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
-      # The APK of this version that Build made on this commit, from a run on main (or, with a
-      # merge queue, from the queue's run of the same commit), never from a pull request's run.
+      # The APK of this version that Build made, from a run on main (or, with a merge queue, from
+      # the queue's run), never from a pull request's run. The run's commit is this one, or one
+      # before it on main with the same app files: a commit such as Screenshots' changes no APK.
       - name: Find the APK that Build made
         id: built
         if: steps.plan.outputs.ship == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
+          MAIN: ${{ github.event.repository.default_branch }}
         run: |
           dir="$RUNNER_TEMP/built"
-          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --commit "$SHA" --status success \
-            --json databaseId,event --jq '.[] | select(.event == "push" or .event == "merge_group") | .databaseId')
-          for run in $runs; do
+          # The files that the APK is built from (plan_version.py).
+          mapfile -t paths < <(python3 -c 'import sys; sys.path.insert(0, ".github/scripts"); from plan_version import COMPONENTS; print("\n".join(COMPONENTS["app"].paths))')
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --status success --limit 50 \
+            --json databaseId,headSha,headBranch,event \
+            --jq ".[] | select((.event == \"push\" and .headBranch == \"$MAIN\") or .event == \"merge_group\") | \"\\(.databaseId) \\(.headSha)\"")
+          while read -r run commit; do
+            [ -n "$run" ] || continue
+            git merge-base --is-ancestor "$commit" "$SHA" 2>/dev/null || continue
+            git diff --quiet "$commit" "$SHA" -- "${paths[@]}" || continue
             rm -rf "$dir"
             if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name meadow-release-unsigned --dir "$dir" 2>/dev/null &&
               [ "$(cat "$dir/version.txt" 2>/dev/null)" = "$VERSION" ] &&
               apk=$(find "$dir" -maxdepth 1 -name '*.apk' | head -1) && [ -n "$apk" ]; then
               echo "apk=$apk" >> "$GITHUB_OUTPUT"
-              echo "::notice::Signing the APK of $VERSION that Build run $run made"
+              echo "::notice::Signing the APK of $VERSION that Build run $run made on $commit"
               exit 0
             fi
-          done
-          echo "::notice::Build made no APK of $VERSION on $SHA, so Deliver builds it"
+          done <<< "$runs"
+          echo "::notice::Build made no APK of $VERSION with the app files of $SHA, so Deliver builds it"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: steps.plan.outputs.ship == 'true'
         with:
