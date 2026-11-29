@@ -343,13 +343,12 @@ Until you turn on automatic deploys (7.6), deploy the backend from your computer
 time `backend/` changes.
 
 Without a merge queue, Build runs on the pull request and again on `main` after the merge. With
-one, it runs once in the queue, and the run on `main` only finds that run. To use a merge queue:
+one, it runs once in the queue, and the run on `main` only finds that run. To use a merge queue,
+add these rules for `main` in your fork's settings:
 
-1. Open **Settings → Rules → Rulesets** and edit the ruleset for `main`, or add one.
-2. Turn on **Require merge queue**. Choose **Squash** as the merge method.
-3. Under **Require status checks to pass**, add `android`, `e2e`, `scripts`, `functions`, `rules`,
-   `integration` and `release note`.
-4. Merge each pull request with **Merge when ready**.
+- Require a merge queue, with squash merges.
+- Require these status checks: `android`, `e2e`, `scripts`, `functions`, `rules`, `integration`
+  and `release note`.
 
 ### 7.3 Make a release key
 
