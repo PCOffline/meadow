@@ -49,6 +49,9 @@ val functionsRegion = rootProject.file("backend/functions/.env").takeIf { it.exi
 // Release signing comes from environment variables (CI secrets). Without them, release builds
 // fall back to the debug key, which is fine for testing but can't update a published install.
 val releaseKeystore = System.getenv("MEADOW_KEYSTORE_PATH")?.let(::file)?.takeIf { it.exists() }
+// -Pmeadow.unsigned=true builds the release with no signature. Build makes it so on main, and
+// Deliver signs it with the release key, without a second build.
+val unsignedRelease = findProperty("meadow.unsigned") == "true"
 
 android {
     namespace = "dev.pcoffline.meadow"
@@ -97,7 +100,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = if (unsignedRelease) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

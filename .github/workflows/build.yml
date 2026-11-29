@@ -66,6 +66,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # On main, the whole history and tags, to plan the next release's version.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -76,19 +78,53 @@ jobs:
           # The MIT-licensed cache, not the default proprietary one.
           cache-provider: basic
       - name: Add Firebase config (optional)
+        id: firebase
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "configured=true" >> "$GITHUB_OUTPUT"
             echo "Building with Firebase config"
           else
             echo "No GOOGLE_SERVICES_JSON secret; building without a backend"
           fi
+      # On main, the version that Deliver will release, as Deliver plans it after this run. Build
+      # makes that release, unsigned, and Deliver signs it: the app is built once.
+      - name: Plan the release (main)
+        id: plan
+        if: github.event_name == 'push' && steps.firebase.outputs.configured == 'true'
+        env:
+          EVENT: workflow_run
+          SHA: ${{ github.sha }}
+        run: python3 .github/scripts/plan_version.py app
       - name: Static analysis (detekt, likely bugs only)
         run: .github/scripts/detekt.sh
       - name: Build and lint
-        run: ./gradlew assembleDebug assembleRelease lintDebug --stacktrace
+        env:
+          SHIP: ${{ steps.plan.outputs.ship }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          release=()
+          if [ "$SHIP" = true ]; then
+            # The release for Deliver: its version and update source, and no signature (no key here).
+            release=(-Pmeadow.version="$VERSION" -Pmeadow.updateRepo="$GITHUB_REPOSITORY" -Pmeadow.unsigned=true)
+          fi
+          ./gradlew assembleDebug assembleRelease lintDebug "${release[@]}" --stacktrace
+      - name: Keep the release's version with it
+        if: steps.plan.outputs.ship == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: echo "$VERSION" > app/build/outputs/apk/release/version.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.ship == 'true'
+        with:
+          name: meadow-release-unsigned
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/version.txt
+          # Without it, Deliver builds the APK itself: a missing APK never stops main.
+          if-no-files-found: warn
       - name: Lint findings
         if: always()
         run: cat app/build/reports/lint-results-debug.txt 2>/dev/null || echo "No lint report"

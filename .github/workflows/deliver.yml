@@ -18,6 +18,9 @@ name: Deliver
 # (major included, which is how a version leaves 0.x), or auto to read it from the commits.
 # By tag: pushing a tag like v1.2.0 releases exactly that version of the app (no deploy).
 # Each release's notes come from the release notes of its pull requests (.github/scripts/release_notes.py).
+# Build on main plans the next app version and makes that release, unsigned. Deliver signs that APK
+# with the release key, so the app is built once. It builds the APK itself only for a version that
+# Build didn't make: one chosen by hand, a pushed tag, or a fork without the Firebase config.
 on:
   # Runs with this repository's secrets after Build. The jobs only act on pushes to this
   # repository's main (see their conditions), never on pull requests or forks.
@@ -231,20 +234,43 @@ jobs:
         run: |
           python3 .github/scripts/release_notes.py "$TAG" > "$RUNNER_TEMP/release-notes.md"
           cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
+      # The APK of this version that Build made on this commit, from a run on main (or, with a
+      # merge queue, from the queue's run of the same commit), never from a pull request's run.
+      - name: Find the APK that Build made
+        id: built
+        if: steps.plan.outputs.ship == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          dir="$RUNNER_TEMP/built"
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --commit "$SHA" --status success \
+            --json databaseId,event --jq '.[] | select(.event == "push" or .event == "merge_group") | .databaseId')
+          for run in $runs; do
+            rm -rf "$dir"
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name meadow-release-unsigned --dir "$dir" 2>/dev/null &&
+              [ "$(cat "$dir/version.txt" 2>/dev/null)" = "$VERSION" ] &&
+              apk=$(find "$dir" -maxdepth 1 -name '*.apk' | head -1) && [ -n "$apk" ]; then
+              echo "apk=$apk" >> "$GITHUB_OUTPUT"
+              echo "::notice::Signing the APK of $VERSION that Build run $run made"
+              exit 0
+            fi
+          done
+          echo "::notice::Build made no APK of $VERSION on $SHA, so Deliver builds it"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: steps.plan.outputs.ship == 'true'
         with:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        if: steps.plan.outputs.ship == 'true' # zizmor: ignore[cache-poisoning]
+        if: steps.plan.outputs.ship == 'true' && steps.built.outputs.apk == '' # zizmor: ignore[cache-poisoning]
         # Caches speed up the release build. Runs here are on main, which can only read caches saved by
         # main's own runs (GitHub scopes caches by branch), never ones a pull request saved.
         with:
           # The MIT-licensed cache, not the default proprietary one.
           cache-provider: basic
       - name: Add Firebase config
-        if: steps.plan.outputs.ship == 'true'
+        if: steps.plan.outputs.ship == 'true' && steps.built.outputs.apk == ''
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
@@ -264,8 +290,28 @@ jobs:
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "$MEADOW_KEYSTORE_PATH"
+      # The APK from Build: the planned version, signed here. apksigner keeps its alignment.
+      - name: Sign the APK that Build made
+        if: steps.built.outputs.apk != ''
+        env:
+          APK: ${{ steps.built.outputs.apk }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          MEADOW_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          MEADOW_KEYSTORE_PASSWORD: ${{ secrets.MEADOW_KEYSTORE_PASSWORD }}
+          MEADOW_KEY_ALIAS: ${{ secrets.MEADOW_KEY_ALIAS }}
+          MEADOW_KEY_PASSWORD: ${{ secrets.MEADOW_KEY_PASSWORD }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -1)"
+          if ! "$tools/aapt2" dump badging "$APK" | grep -q "versionName='$VERSION'"; then
+            echo "::error::The APK from Build isn't version $VERSION"
+            exit 1
+          fi
+          "$tools/apksigner" sign --ks "$MEADOW_KEYSTORE_PATH" --ks-key-alias "$MEADOW_KEY_ALIAS" \
+            --ks-pass env:MEADOW_KEYSTORE_PASSWORD --key-pass env:MEADOW_KEY_PASSWORD --out "meadow-$VERSION.apk" "$APK"
+          "$tools/apksigner" verify --print-certs "meadow-$VERSION.apk"
+          "$tools/zipalign" -c -P 16 4 "meadow-$VERSION.apk"
       - name: Build the signed APK
-        if: steps.plan.outputs.ship == 'true'
+        if: steps.plan.outputs.ship == 'true' && steps.built.outputs.apk == ''
         env:
           VERSION: ${{ steps.plan.outputs.version }}
           MEADOW_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
@@ -281,7 +327,8 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "meadow-$VERSION.apk"
+          # Signed above, or built and signed by Gradle.
+          [ -f "meadow-$VERSION.apk" ] || cp app/build/outputs/apk/release/app-release.apk "meadow-$VERSION.apk"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             gh release create "$TAG" "meadow-$VERSION.apk" --title "Meadow $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" --verify-tag
           else
