@@ -1,7 +1,9 @@
 name: Build
 
-# Pull requests are tested as they would merge; pushes only for main, so a branch with an open
-# pull request isn't built twice. Run it by hand for a branch without one.
+# Pull requests are tested as they would merge, and only the parts that their files touch. A pull
+# request must pass Build before it merges, so a push to main tests nothing again: it only builds
+# the next release's APK for Deliver. Run it by hand for a branch without a pull request: that run
+# tests everything.
 on:
   push:
     branches: [main]
@@ -18,20 +20,26 @@ concurrency:
 permissions: {}
 
 jobs:
-  # Which parts the change touches, so a change to the docs alone doesn't build the app. A push
-  # to main, or a run by hand, builds everything. If this job fails, the jobs below run anyway.
+  # Which parts the change touches, so a change to the docs alone builds and tests nothing. A run
+  # by hand tests everything. A push to main tests nothing (see the top). If this job fails, the
+  # jobs below run anyway.
   changes:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 5
     outputs:
-      app: ${{ steps.paths.outputs.app }}
+      detekt: ${{ steps.paths.outputs.detekt }}
+      build: ${{ steps.paths.outputs.build }}
+      unit: ${{ steps.paths.outputs.unit }}
+      e2e: ${{ steps.paths.outputs.e2e }}
       backend: ${{ steps.paths.outputs.backend }}
+      scripts: ${{ steps.paths.outputs.scripts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The merge commit and its first parent, the base: their difference is the change.
+          # The merge commit and its first parent, the base: their difference is the change. A run
+          # by hand checks the commit before its head, to skip a commit that only has images.
           fetch-depth: 2
           persist-credentials: false
       - name: Find what changed
@@ -39,26 +47,76 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" != pull_request ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-            echo "backend=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          set_all() {
+            for name in detekt build unit e2e backend scripts; do echo "$name=$1"; done >> "$GITHUB_OUTPUT"
+          }
+          if [ "$EVENT" = push ]; then set_all false; cat "$GITHUB_OUTPUT"; exit 0; fi
+          # Screenshots starts a run on its commit of new README images, so Deliver finds a passing Build.
+          if [ "$EVENT" = workflow_dispatch ] && ! git diff --name-only HEAD^1 HEAD 2> /dev/null | grep -qvE '^docs/images/'; then
+            set_all false; cat "$GITHUB_OUTPUT"; exit 0
           fi
+          if [ "$EVENT" != pull_request ]; then set_all true; exit 0; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
-          # The app is built from app/, the legal documents, detekt's config and Gradle's files.
-          app='^(app/|legal/|config/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew|\.github/workflows/build\.yml|\.github/scripts/(detekt\.sh|coverage_floor\.py|ComposeBranches\.java|failed_tests\.py))'
+          has() { grep -qE "$1" <<< "$2"; }
+          flag() { if has "$2" "$files"; then echo "$1=true"; else echo "$1=false"; fi; }
+          # The app is built from app/, the legal documents, the region, detekt's config and Gradle's files.
+          app='^(app/|legal/|config/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew|backend/functions/\.env|\.github/workflows/build\.yml|\.github/scripts/(detekt\.sh|coverage_floor\.py|ComposeBranches\.java|failed_tests\.py))'
+          tests='^app/src/(test|testDebug|androidTest)/'
+          # The unit tests don't compile the end-to-end journeys, and the journeys don't run the unit tests.
+          journeys='^app/src/androidTest/'
+          units='^app/src/(test|testDebug)/'
           # The backend tests cover backend/ and the hosted legal pages.
           backend='^(backend/|legal/|\.github/workflows/build\.yml|\.github/scripts/failed_tests\.py)'
-          if grep -qE "$app" <<< "$files"; then echo "app=true"; else echo "app=false"; fi >> "$GITHUB_OUTPUT"
-          if grep -qE "$backend" <<< "$files"; then echo "backend=true"; else echo "backend=false"; fi >> "$GITHUB_OUTPUT"
+          # The workflows and the scripts: mistakes here only show up when a release or deploy runs.
+          scripts='^(\.github/|docs/art/|.*\.sh$)'
+          app_files=$(grep -E "$app" <<< "$files" || true)
+          # Whether any file is in $1 and not in $2.
+          outside() { [ -n "$(grep -vE "$2" <<< "$1" || true)" ]; }
+          {
+            flag detekt "$app"
+            # A change to tests alone builds no APK, so it needs no release build and no lint.
+            if outside "$app_files" "$tests"; then echo "build=true"; else echo "build=false"; fi
+            # The unit tests also run the app's code against the backend's rules and functions.
+            if outside "$app_files" "$journeys" || has "$backend" "$files"; then echo "unit=true"; else echo "unit=false"; fi
+            if outside "$app_files" "$units" || has "$backend" "$files"; then echo "e2e=true"; else echo "e2e=false"; fi
+            flag backend "$backend"
+            flag scripts "$scripts"
+          } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
-  # The app's build and its unit tests each take minutes, so they run side by side.
+  # Static analysis is quick and needs no build, so it runs on its own and a change to tests alone
+  # (which has no release build) still gets it.
+  detekt:
+    name: android (static analysis)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.detekt != 'false' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      # The pinned jar, so a run doesn't download it again. The script checks its checksum.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/meadow
+          key: detekt-${{ hashFiles('.github/scripts/detekt.sh') }}
+      - name: Static analysis (detekt, likely bugs only)
+        run: .github/scripts/detekt.sh
+
+  # On a pull request, the build and the lint. On main, only the next release's APK, and only when
+  # there is one: the pull request already passed these checks.
   android-build:
     name: android (build and lint)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.build != 'false') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -69,14 +127,6 @@ jobs:
           # On main, the whole history and tags, to plan the next release's version.
           fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          # The MIT-licensed cache, not the default proprietary one.
-          cache-provider: basic
       - name: Add Firebase config (optional)
         id: firebase
         env:
@@ -90,7 +140,8 @@ jobs:
             echo "No GOOGLE_SERVICES_JSON secret; building without a backend"
           fi
       # On main, the version that Deliver will release, as Deliver plans it after this run. Build
-      # makes that release, unsigned, and Deliver signs it: the app is built once.
+      # makes that release, unsigned, and Deliver signs it: the app is built once. Without a
+      # release, a push to main builds nothing: Java and Gradle don't even start.
       - name: Plan the release (main)
         id: plan
         if: github.event_name == 'push' && steps.firebase.outputs.configured == 'true'
@@ -98,19 +149,39 @@ jobs:
           EVENT: workflow_run
           SHA: ${{ github.sha }}
         run: python3 .github/scripts/plan_version.py app
-      - name: Static analysis (detekt, likely bugs only)
-        run: .github/scripts/detekt.sh
+      - name: Decide what to build
+        id: build
+        env:
+          RELEASE: ${{ steps.plan.outputs.ship }}
+          REASON: ${{ steps.plan.outputs.reason }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$RELEASE" != true ]; then
+            echo "::notice::No release APK to build: ${REASON:-the Firebase config is missing}"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.build.outputs.needed == 'true'
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: steps.build.outputs.needed == 'true'
+        with:
+          # The MIT-licensed cache, not the default proprietary one.
+          cache-provider: basic
       - name: Build and lint
+        if: steps.build.outputs.needed == 'true'
         env:
           SHIP: ${{ steps.plan.outputs.ship }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          release=()
           if [ "$SHIP" = true ]; then
             # The release for Deliver: its version and update source, and no signature (no key here).
-            release=(-Pmeadow.version="$VERSION" -Pmeadow.updateRepo="$GITHUB_REPOSITORY" -Pmeadow.unsigned=true)
+            ./gradlew assembleRelease -Pmeadow.version="$VERSION" -Pmeadow.updateRepo="$GITHUB_REPOSITORY" -Pmeadow.unsigned=true --stacktrace
+          else
+            ./gradlew assembleDebug assembleRelease lintDebug --stacktrace
           fi
-          ./gradlew assembleDebug assembleRelease lintDebug "${release[@]}" --stacktrace
       - name: Keep the release's version with it
         if: steps.plan.outputs.ship == 'true'
         env:
@@ -126,14 +197,15 @@ jobs:
           # Without it, Deliver builds the APK itself: a missing APK never stops main.
           if-no-files-found: warn
       - name: Lint findings
-        if: always()
+        if: always() && github.event_name != 'push'
         run: cat app/build/reports/lint-results-debug.txt 2>/dev/null || echo "No lint report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'push'
         with:
           name: meadow-debug-apk
           path: app/build/outputs/apk/debug/*.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && github.event_name != 'push'
         with:
           name: android-lint
           path: app/build/reports/lint-results-debug.html
@@ -142,8 +214,7 @@ jobs:
   android-tests:
     name: android (unit tests)
     needs: changes
-    # The emulator tests run the app's code against the backend's rules and functions.
-    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.backend != 'false') }}
+    if: ${{ !cancelled() && needs.changes.outputs.unit != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -198,25 +269,28 @@ jobs:
             app/build/reports/coverage/
           if-no-files-found: ignore
 
-  # One check named android, as before, that passes only when the build and the tests did.
+  # One check named android, as before, that passes only when the analysis, the build and the tests did.
   android:
     if: ${{ !cancelled() }}
-    needs: [android-build, android-tests]
+    needs: [detekt, android-build, android-tests]
     runs-on: ubuntu-latest
     permissions: {}
     timeout-minutes: 5
     steps:
       # Skipped means the change doesn't touch the app.
-      - name: The build and the tests passed
+      - name: The analysis, the build and the tests passed
         env:
+          DETEKT: ${{ needs.detekt.result }}
           BUILD: ${{ needs.android-build.result }}
           TESTS: ${{ needs.android-tests.result }}
         run: |
-          echo "Build: $BUILD. Tests: $TESTS."
-          [[ "$BUILD" =~ ^(success|skipped)$ && "$TESTS" =~ ^(success|skipped)$ ]]
+          echo "Analysis: $DETEKT. Build: $BUILD. Tests: $TESTS."
+          [[ "$DETEKT" =~ ^(success|skipped)$ && "$BUILD" =~ ^(success|skipped)$ && "$TESTS" =~ ^(success|skipped)$ ]]
 
   # Workflows and scripts: mistakes here only show up when a release or deploy runs.
   scripts:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.scripts != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -337,7 +411,7 @@ jobs:
   e2e-shard:
     name: e2e (shard ${{ matrix.shard }})
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.backend != 'false') }}
+    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -390,7 +464,7 @@ jobs:
       - name: Build the test app
         run: ./gradlew assembleDebug assembleDebugAndroidTest -Pmeadow.emulatorHost=10.0.2.2 --stacktrace
       - name: Restore the system image
-        # The emulator's Android 14 image, so a run doesn't download it again. Runs on main save it.
+        # The emulator's Android 14 image, so a run doesn't download it again. Warm caches saves it.
         id: avd
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -413,12 +487,6 @@ jobs:
           script: |
             adb shell settings put global hide_error_dialogs 1
             ./gradlew connectedDebugAndroidTest -Pmeadow.emulatorHost=10.0.2.2 -Pandroid.testInstrumentationRunnerArguments.numShards="$SHARDS" -Pandroid.testInstrumentationRunnerArguments.shardIndex="$SHARD" --stacktrace || (adb pull /data/local/tmp/meadow-contrast app/build/reports/androidTests/ || true; adb logcat -d -v time TestRunner:I ActivityTaskManager:I '*:S' | grep -E 'started:|finished:|failed:|START u0|Displayed' | tail -n 150; adb logcat -d -v time Meadow:V MeadowSync:V MeadowBackend:V MeadowFirestore:V MeadowSocial:V MeadowListener:V MeadowGuardian:V FirebaseAuth:V FirebaseFunctions:V Firestore:W System.err:W AndroidRuntime:E ActivityManager:E '*:S' | tail -n 200; exit 1)
-      - name: Save the system image
-        if: steps.avd.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 0
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
-          key: system-image-34-google_apis-x86_64-v1
       - name: Show end-to-end results
         if: failure()
         run: |

@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 
 if [ ! -f "$JAR" ] || ! echo "$SHA256  $JAR" | sha256sum --check --status; then
   mkdir -p "$(dirname "$JAR")"
-  curl -sSfLo "$JAR" "https://repo1.maven.org/maven2/dev/detekt/detekt-cli/$VERSION/detekt-cli-$VERSION-all.jar"
+  curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o "$JAR" "https://repo1.maven.org/maven2/dev/detekt/detekt-cli/$VERSION/detekt-cli-$VERSION-all.jar"
   echo "$SHA256  $JAR" | sha256sum --check --quiet
 fi
 

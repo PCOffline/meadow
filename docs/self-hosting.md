@@ -333,11 +333,16 @@ proposes updates each week.
 
 | Workflow | When it runs | What it does | Secrets it needs |
 |---|---|---|---|
-| **Build** (`build.yml`) | Each pull request and each push to `main`. For a different branch, start it from the Actions tab | Builds the app and runs unit tests and lint. Tests the functions, security rules and hosting pages. Runs integration tests on the Firebase emulators and end-to-end tests on an Android emulator. On `main`, it also builds the next release, unsigned, for Deliver | None. With `GOOGLE_SERVICES_JSON`, it builds for your backend. Without it, it builds the "Meadow can't start" version |
+| **Build** (`build.yml`) | Each pull request and each push to `main`. For a different branch, start it from the Actions tab | On a pull request, it runs only the checks that the changed files need. A change to docs alone runs none. A change to tests alone runs no release build. The checks are static analysis, build, lint, unit tests, the tests of the functions, security rules and hosting pages, integration tests on the Firebase emulators, end-to-end tests on an Android emulator, and checks of the workflows and scripts. A run that you start by hand runs all of them. On `main`, it runs no test, because the pull request passed them. It only builds the next release, unsigned, for Deliver | None. With `GOOGLE_SERVICES_JSON`, it builds for your backend. Without it, it builds the "Meadow can't start" version |
 | **Deliver** (`deliver.yml`) | After Build passes on `main` (when on, see 7.5 and 7.6), when you push a tag like `v0.4.0`, or by hand | Deploys the backend to Firebase. Then it signs the release APK that Build made on `main`, and publishes it on the Releases page of your fork. For a version that Build didn't make (one chosen by hand, or a tag), it builds the APK itself | The five secrets in 7.4 to release. The Google Cloud access in 7.6 to deploy |
-| **Screenshots** (`screenshots.yml`) | Pushes to `main` that change the app's screens, or by hand | Makes the README images again, commits them to the branch, and runs Build on that commit | None |
+| **Screenshots** (`screenshots.yml`) | Pushes to `main` that change the app's screens, or by hand | Makes the README images again, commits them to the branch, and runs Build on that commit. That run checks nothing, because the commit only has images | None |
+| **Warm caches** (`warm-caches.yml`) | Pushes to `main` that change the app, each week, or by hand | Saves the Gradle cache and the emulator's system image. A pull request can read only the caches that `main` saved, and Build tests nothing on `main`. Deliver doesn't wait for it | None |
 | **Pictures** (`pictures.yml`) | Each pull request that changes the app's screens | Draws the pull request's stories and each screen of the debug gallery on an Android emulator, for the pull request and its base. Publishes them on the branch `pictures/pr-<number>` and puts them in the pull request's description | None |
 | **Release note** (`release-note.yml`) | Each pull request, and each change to its description | Checks the **Release note** section of a pull request that changes the app. Deliver makes the release notes from these sections | None |
+
+Build tests nothing on `main`, so make it a rule that a pull request passes Build before it merges.
+Open **Settings → Branches**, add a rule for `main`, and require the checks `android`, `e2e`, `scripts`,
+`functions`, `rules` and `integration`. A check that Build skips counts as passed.
 
 Until you turn on automatic deploys (7.6), deploy the backend from your computer (step 4) each
 time `backend/` changes.
@@ -420,8 +425,8 @@ git push origin v0.4.0
 When the workflow is done, the signed APK is on the **Releases** page of your fork as
 `meadow-<version>.apk`. Versions must have the form `1.2.3` and must increase with each release.
 Each installed copy updates to a new release. Thus Deliver releases only commits on `main` that
-passed Build. Build ran the tests, so Deliver doesn't run them again. No test code runs on the
-runner that has the signing key.
+passed Build. A pull request must pass its checks before it merges, so neither Build on `main` nor
+Deliver runs the tests again. No test code runs on the runner that has the signing key.
 
 Each release has notes in three parts:
 
