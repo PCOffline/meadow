@@ -78,6 +78,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Test offline paths with `backend.db.disableNetwork()`. Turn the network on again in a
   `finally` block.
 
+- The end-to-end tests run a debug build with the network on. Background work, such as the
+  daily update check, finds real data there. Keep anything that opens over a screen by itself
+  out of debug builds, or the tests tap and count the wrong window.
+
 ### Robolectric screen tests
 
 - A plain `ScreenTest` has no Firebase, so each backend action fails. Assert the error note.
