@@ -1,8 +1,8 @@
 name: Build
 
 # Pull requests are tested as they would merge; pushes only for main, so a branch with an open
-# pull request isn't built twice. Run it by hand for a branch without one. In the merge queue, it
-# tests the commit that main becomes. The push to main then finds that run and does nothing again.
+# pull request isn't built twice. Run it by hand for a branch without one. A push to main whose
+# files a passing pull request run (or merge queue run) already tested does nothing again.
 on:
   push:
     branches: [main]
@@ -21,13 +21,18 @@ permissions: {}
 
 jobs:
   # Which parts the change touches, so a change to the docs alone doesn't build the app. A push
-  # to main, the merge queue, or a run by hand, builds everything. A push to main that the merge
-  # queue already tested builds nothing. If this job fails, the jobs below run anyway.
+  # to main, the merge queue, or a run by hand, builds everything. If this job fails, the jobs
+  # below run anyway.
+  #
+  # A pull request's run tests the merge of the pull request into main. When main doesn't change
+  # before the merge, the squash commit on main has exactly the same files. Each pull request run
+  # keeps the hash of the files it tests (their git tree) as the name of an artifact, and a push to
+  # main whose files a passing run tested builds nothing.
   changes:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # To find the merge queue's run of the same commit.
+      # To find a passing run that tested the same files.
       actions: read
     timeout-minutes: 5
     outputs:
@@ -46,15 +51,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = push ]; then
-            tested=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --commit "$SHA" \
-              --event merge_group --status success --json databaseId --jq '.[0].databaseId // empty')
-            if [ -n "$tested" ]; then
-              echo "::notice::The merge queue tested $SHA in run $tested, so this run builds nothing"
-              echo "app=false" >> "$GITHUB_OUTPUT"
-              echo "backend=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            # Only a passing run of this workflow, for a pull request from this repository or the
+            # merge queue, counts. A fork's pull request runs its own copy of this file.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree&per_page=30" \
+              --jq '.artifacts[].workflow_run.id' | sort -u)
+            for run in $runs; do
+              read -r conclusion event head path < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
+                --jq '"\(.conclusion) \(.event) \(.head_repository.full_name) \(.path)"')
+              if [ "$conclusion" = success ] && [ "$head" = "$GITHUB_REPOSITORY" ] &&
+                [ "$path" = .github/workflows/build.yml ] && [[ "$event" =~ ^(pull_request|merge_group)$ ]]; then
+                echo "::notice::Run $run ($event) tested the same files as $SHA, so this run builds nothing"
+                echo "app=false" >> "$GITHUB_OUTPUT"
+                echo "backend=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
           fi
           if [ "$EVENT" != pull_request ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"
@@ -70,6 +84,19 @@ jobs:
           if grep -qE "$app" <<< "$files"; then echo "app=true"; else echo "app=false"; fi >> "$GITHUB_OUTPUT"
           if grep -qE "$backend" <<< "$files"; then echo "backend=true"; else echo "backend=false"; fi >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      # The hash of the files that this run tests, for the push to main after the merge.
+      - name: Keep the hash of the files tested
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          TREE: ${{ steps.paths.outputs.tree }}
+        run: echo "$TREE" > "$RUNNER_TEMP/tested-tree"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        with:
+          name: tested-${{ steps.paths.outputs.tree }}
+          path: ${{ runner.temp }}/tested-tree
+          retention-days: 30
+          overwrite: true
 
   # The app's build and its unit tests each take minutes, so they run side by side.
   android-build:
