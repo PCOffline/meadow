@@ -103,6 +103,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # The pinned jar, so a run doesn't download it again. The script checks its checksum.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/meadow
+          key: detekt-${{ hashFiles('.github/scripts/detekt.sh') }}
       - name: Static analysis (detekt, likely bugs only)
         run: .github/scripts/detekt.sh
 
