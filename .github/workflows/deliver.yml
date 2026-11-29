@@ -234,9 +234,9 @@ jobs:
         run: |
           python3 .github/scripts/release_notes.py "$TAG" > "$RUNNER_TEMP/release-notes.md"
           cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
-      # The APK of this version that Build made, from a run on main (or, with a merge queue, from
-      # the queue's run), never from a pull request's run. The run's commit is this one, or one
-      # before it on main with the same app files: a commit such as Screenshots' changes no APK.
+      # The APK of this version that Build made, from a run on main, never from a pull request's
+      # run. The run's commit is this one, or one before it on main with the same app files: a
+      # commit such as Screenshots' changes no APK.
       - name: Find the APK that Build made
         id: built
         if: steps.plan.outputs.ship == 'true'
@@ -250,7 +250,7 @@ jobs:
           mapfile -t paths < <(python3 -c 'import sys; sys.path.insert(0, ".github/scripts"); from plan_version import COMPONENTS; print("\n".join(COMPONENTS["app"].paths))')
           runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --status success --limit 50 \
             --json databaseId,headSha,headBranch,event \
-            --jq ".[] | select((.event == \"push\" and .headBranch == \"$MAIN\") or .event == \"merge_group\") | \"\\(.databaseId) \\(.headSha)\"")
+            --jq ".[] | select(.event == \"push\" and .headBranch == \"$MAIN\") | \"\\(.databaseId) \\(.headSha)\"")
           while read -r run commit; do
             [ -n "$run" ] || continue
             git merge-base --is-ancestor "$commit" "$SHA" 2>/dev/null || continue

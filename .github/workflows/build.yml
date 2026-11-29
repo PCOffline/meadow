@@ -1,13 +1,11 @@
 name: Build
 
 # Pull requests are tested as they would merge; pushes only for main, so a branch with an open
-# pull request isn't built twice. Run it by hand for a branch without one. In the merge queue, it
-# tests the commit that main becomes. The push to main then finds that run and does nothing again.
+# pull request isn't built twice. Run it by hand for a branch without one.
 on:
   push:
     branches: [main]
   pull_request:
-  merge_group:
   workflow_dispatch:
 
 # A newer push to the same pull request makes its older run pointless. Other runs, such as every
@@ -21,14 +19,11 @@ permissions: {}
 
 jobs:
   # Which parts the change touches, so a change to the docs alone doesn't build the app. A push
-  # to main, the merge queue, or a run by hand, builds everything. A push to main that the merge
-  # queue already tested builds nothing. If this job fails, the jobs below run anyway.
+  # to main, or a run by hand, builds everything. If this job fails, the jobs below run anyway.
   changes:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # To find the merge queue's run of the same commit.
-      actions: read
     timeout-minutes: 5
     outputs:
       app: ${{ steps.paths.outputs.app }}
@@ -43,19 +38,7 @@ jobs:
         id: paths
         env:
           EVENT: ${{ github.event_name }}
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
         run: |
-          if [ "$EVENT" = push ]; then
-            tested=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --commit "$SHA" \
-              --event merge_group --status success --json databaseId --jq '.[0].databaseId // empty')
-            if [ -n "$tested" ]; then
-              echo "::notice::The merge queue tested $SHA in run $tested, so this run builds nothing"
-              echo "app=false" >> "$GITHUB_OUTPUT"
-              echo "backend=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
           if [ "$EVENT" != pull_request ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"
             echo "backend=true" >> "$GITHUB_OUTPUT"
@@ -83,8 +66,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # For the commit that main becomes, the whole history and tags, to plan the next release's version.
-          fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '1' }}
+          # On main, the whole history and tags, to plan the next release's version.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -106,12 +89,11 @@ jobs:
           else
             echo "No GOOGLE_SERVICES_JSON secret; building without a backend"
           fi
-      # For the commit that main becomes (in the merge queue, or on main), the version that Deliver
-      # will release, as Deliver plans it. Build makes that release, unsigned, and Deliver signs it:
-      # the app is built once.
+      # On main, the version that Deliver will release, as Deliver plans it after this run. Build
+      # makes that release, unsigned, and Deliver signs it: the app is built once.
       - name: Plan the release (main)
         id: plan
-        if: (github.event_name == 'push' || github.event_name == 'merge_group') && steps.firebase.outputs.configured == 'true'
+        if: github.event_name == 'push' && steps.firebase.outputs.configured == 'true'
         env:
           EVENT: workflow_run
           SHA: ${{ github.sha }}
