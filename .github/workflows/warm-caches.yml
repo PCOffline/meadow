@@ -1,0 +1,83 @@
+name: Warm caches
+
+# Build tests nothing on main (the pull request did), so no run on main saves the caches that
+# pull requests read. A pull request can read only the caches that main saved, so this workflow
+# saves them: the Gradle cache for the tasks that Build runs on a pull request, and the emulator's
+# system image. It is not a part of Build, so Deliver doesn't wait for it. It runs weekly too,
+# because GitHub removes a cache that nobody used for seven days.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'legal/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'backend/functions/.env'
+      - '.github/workflows/warm-caches.yml'
+      - '.github/workflows/build.yml'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+# A newer push makes an older run pointless.
+concurrency:
+  group: warm-caches
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  gradle:
+    name: Gradle cache
+    # Only this repository's main saves caches that its pull requests read.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # The MIT-licensed cache, not the default proprietary one.
+          cache-provider: basic
+      - name: Add Firebase config (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+      # The tasks of Build's pull request jobs, with the same settings, so their outputs are reused.
+      - name: Build what the android job builds
+        run: ./gradlew assembleDebug assembleRelease lintDebug compileDebugUnitTestKotlin --stacktrace
+      - name: Build what the end-to-end shards build
+        run: ./gradlew assembleDebug assembleDebugAndroidTest -Pmeadow.emulatorHost=10.0.2.2 --stacktrace
+
+  system-image:
+    name: Emulator system image
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      # The same path and key as the end-to-end shards in Build, which only restore it.
+      - name: Restore the system image
+        id: avd
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
+          key: system-image-34-google_apis-x86_64-v1
+      - name: Download the system image
+        if: steps.avd.outputs.cache-hit != 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "system-images;android-34;google_apis;x86_64"
