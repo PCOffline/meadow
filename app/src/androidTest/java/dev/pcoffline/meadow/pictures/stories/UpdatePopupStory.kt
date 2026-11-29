@@ -18,7 +18,8 @@ class UpdatePopupStory : Story("See what's new in an update, then update") {
     private var phase by mutableStateOf<UpdatePhase>(UpdatePhase.Ready)
     private var open by mutableStateOf(true)
 
-    private fun tap(id: Int) = compose.onNodeWithText(compose.activity.getString(id)).performScrollTo().performClick()
+    // The buttons stay under the notes, outside the part that scrolls.
+    private fun tap(id: Int) = compose.onNodeWithText(compose.activity.getString(id)).performClick()
 
     @Test
     fun story() {
@@ -36,7 +37,7 @@ class UpdatePopupStory : Story("See what's new in an update, then update") {
             }
         }
         step("Scroll to New. The highlight's line isn't there again.") {
-            compose.onNodeWithText("New").performScrollTo()
+            compose.onNodeWithText("Update notes say in plain words", substring = true).performScrollTo()
         }
         step("Update: the download starts in the pop-up.") { tap(R.string.settings_updates_install) }
         step("Close: the download goes on in the background.") { tap(R.string.update_close) }
