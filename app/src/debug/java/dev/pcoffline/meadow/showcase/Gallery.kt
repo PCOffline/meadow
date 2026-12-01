@@ -496,6 +496,7 @@ internal object Scenarios {
             }
         },
         Scenario("Limit", "The guide to the week") { Page { WeekGuide("YouTube", DayOfWeek.MONDAY) {} } },
+        Scenario("Limit", "The guide to the week: tap a day") { Page { WeekGuide("YouTube", DayOfWeek.MONDAY, firstStep = 2) {} } },
         Scenario("Limit", "Waiting on a question") { EditorDemo(Demo.editor(bumblebees = 2, pending = true)) },
         Scenario("Limit", "Waiting on a change, with what changes") {
             EditorDemo(Demo.editor(bumblebees = 2, existing = Demo.waitingChange.previous, waiting = Demo.waitingChange))
