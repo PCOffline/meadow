@@ -76,6 +76,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
   up Firebase. Put state that a test sets in `AppGraph.store` back in a `finally` block.
 - Give each test app its own package name. The app catalog and the usage log keep their data for
   the whole test run.
+- Look at a new layout or animation before you push. In a scratch Robolectric test, add
+  `@GraphicsMode(GraphicsMode.Mode.NATIVE)`, set `mainClock.autoAdvance = false`, step frames with
+  `advanceTimeByFrame()`, and save `captureToImage()` as a PNG. A dialog is a window of its own:
+  capture `onNode(isDialog())`, not the root.
 - Remove dead code before you test it. Make the real function `internal` and call it from the
   test, so that production code has no hooks for tests.
 - For a heuristic, such as a colour match or a ranking, write tests with real cases first. Then
@@ -152,6 +156,12 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - A stacked pull request: when its base is squash-merged, merge `main` into it. Compare the old
   base with `main` (`git diff <old base> origin/main`). For each file that `main` changed only
   through the base, take your branch's side of each conflict. Then set the base to `main`.
+- After each merge in a stack, check each pull request above it at once. Deleting a base branch
+  closes the pull requests on it. To reopen one, push its old base branch again, reopen it, and
+  set its base to `main`.
+- Deliver reads only the pull requests whose commits are on `main`. When a stacked pull request
+  merges into its base branch, cover its change in the release note of the pull request that
+  brings it to `main`, and name it in `Replaces`.
 - Keep the `<!-- pictures: start ... -->` and `<!-- pictures: end -->` lines when you change a
   pull request description. The Pictures workflow writes between them.
 - Write no Pictures markers of your own in a new description. The workflow finds its exact start
