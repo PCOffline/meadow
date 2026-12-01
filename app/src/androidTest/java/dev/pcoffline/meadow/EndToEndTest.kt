@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -217,11 +218,14 @@ abstract class EndToEndTest {
     /**
      * Types into a field in a bottom sheet. As in [typeIntoDialog], the keyboard stays up: it
      * belongs to the sheet's window, which [hideKeyboard] doesn't watch. It closes with the sheet.
+     * The keyboard lifts the sheet as it opens, so this returns once the sheet is at rest: a tap
+     * on the sheet while it moves never reaches the button under it.
      */
     protected fun typeIntoSheet(field: SemanticsMatcher, value: String) {
         eventually("the sheet's field") { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(field).performTextInput(value)
         compose.waitForIdle()
+        atRest(field, "the sheet's field")
     }
 
     private fun hideKeyboard() {
@@ -372,7 +376,7 @@ abstract class EndToEndTest {
         tab(R.string.tab_people).performClick()
         waitFor(R.string.people_title)
         val joinField = hasSetTextAction() and hasText(text(R.string.invite_code_placeholder))
-        compose.onNodeWithContentDescription(text(R.string.people_invite_more)).performClick()
+        tapAtRest(hasContentDescription(text(R.string.people_invite_more)), "People's plus button")
         typeIntoSheet(joinField, "Be my Bumblebee? https://${BuildConfig.LINK_HOST}/i/$token")
         node(R.string.invite_code_button).performClick()
         waitForText(text(R.string.accept_invite_title, friendName))
@@ -416,6 +420,34 @@ abstract class EndToEndTest {
     }
 
     /**
+     * [matcher]'s node once it stops moving on screen. A touch on something that still moves only
+     * stops it, as a finger's would, and a tap aimed at where it was lands on whatever is there
+     * now. Compose's idle doesn't wait for the keyboard, which lifts a sheet after it opens, or
+     * for news from the backend, which can move a list at any time.
+     */
+    protected fun atRest(matcher: SemanticsMatcher, what: String = "$matcher"): SemanticsNode {
+        fun where() = compose.onNode(matcher).fetchSemanticsNode().let { it.positionOnScreen to it.size }
+        var last = where()
+        var still = 0
+        // Twice still in a row: the keyboard can start to rise a moment after a field takes focus.
+        poll("$what at rest") {
+            Thread.sleep(300)
+            val now = where()
+            still = if (now == last) still + 1 else 0
+            last = now
+            still >= 2
+        }
+        return compose.onNode(matcher).fetchSemanticsNode()
+    }
+
+    /** Taps [matcher] once it shows and has stopped moving ([atRest]). */
+    protected fun tapAtRest(matcher: SemanticsMatcher, what: String = "$matcher") {
+        eventually(what) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        atRest(matcher, what)
+        compose.onNode(matcher).performClick()
+    }
+
+    /**
      * Taps [id] for the dialog it opens, the way a finger does: through Android's input, as from
      * adb. Compose's own tap on the editor's last button never arrived (not even at the window),
      * while a real tap there always worked.
@@ -433,16 +465,9 @@ abstract class EndToEndTest {
             compose.onNode(hasScrollAction() and SemanticsMatcher("page") { it.id == page.id })
                 .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, off) }
         }
-        // Scrolling there is animated, and a touch while the page still moves only stops it, as a
-        // finger's would: the tap waits until the button has come to rest.
-        var last = compose.onNode(button).fetchSemanticsNode().boundsInWindow
-        poll("${text(id)} at rest") {
-            Thread.sleep(300)
-            val now = compose.onNode(button).fetchSemanticsNode().boundsInWindow
-            (now == last).also { last = now }
-        }
+        // Scrolling there is animated: the tap waits until the button has come to rest.
         // Meadow's window fills the screen, so where it is in the window is where it is on screen.
-        val center = last.center
+        val center = atRest(button, text(id)).boundsInWindow.center
         shell("input tap ${center.x.toInt()} ${center.y.toInt()}")
         fun opens() = runCatching {
             compose.waitUntil(10_000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
