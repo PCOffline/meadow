@@ -3,15 +3,12 @@ package dev.pcoffline.meadow.pictures.stories
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
@@ -31,8 +28,8 @@ class MidnightStory : Story("Hours stay on their day; a cap goes past midnight o
     private fun text(id: Int) = compose.activity.getString(id)
     private fun full(day: Int) = DayOfWeek.of(day).getDisplayName(TextStyle.FULL, Locale.getDefault())
 
-    /** [day]'s column in the grid. */
-    private fun column(day: Int) = compose.onNode(hasContentDescription("${full(day)}.", substring = true))
+    // The finger on the grid: it drags by steps, at the story's 30m step (#246).
+    private val touch by lazy { WeekGridTouch(compose, compose.density, 30, compose::waitForIdle) }
 
     @Test
     fun story() {
@@ -58,17 +55,11 @@ class MidnightStory : Story("Hours stay on their day; a cap goes past midnight o
                 }
             }
             step("Tap Friday's hours, and drag the end handle over Saturday. It stops at 24:00.") {
-                column(5).performScrollTo().performTouchInput { click(Offset(center.x, height * 22f / 24f)) }
-                val shift = column(6).fetchSemanticsNode().boundsInRoot.center.x - column(5).fetchSemanticsNode().boundsInRoot.center.x
-                column(5).performTouchInput {
-                    down(Offset(center.x, height * 23.9f / 24f))
-                    moveTo(Offset(center.x, height * 21f / 24f))
-                    moveTo(Offset(center.x + shift, height * 25f / 24f))
-                    up()
-                }
+                touch.tap(5, 22f)
+                touch.dragHandle(5, 24f, 26f, toDay = 6)
             }
             step("Tap Monday's cap, from 21:00 to 24:00: it has Past midnight.") {
-                column(1).performScrollTo().performTouchInput { click(Offset(center.x, height * 22.5f / 24f)) }
+                touch.tap(1, 22.5f)
             }
             step("Past midnight: the cap ends at 01:00 on Tuesday, and its end handle is there.") {
                 compose.onNodeWithText(text(R.string.week_past_midnight)).performScrollTo().performClick()

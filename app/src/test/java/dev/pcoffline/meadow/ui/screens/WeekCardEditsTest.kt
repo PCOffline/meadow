@@ -10,19 +10,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
@@ -97,34 +95,16 @@ class WeekCardEditsTest : ScreenTest() {
 
     private fun desc(d: Int) = day(d).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
 
-    private fun tap(d: Int, hour: Float) {
-        day(d).performScrollTo().performTouchInput { click(Offset(center.x, height * hour / 24f)) }
-        compose.waitForIdle()
-    }
+    // The finger on the grid: it drags by steps, at the card's 30m step (#246).
+    private val touch by lazy { WeekGridTouch(compose, compose.density, 30, compose::waitForIdle) }
+
+    private fun tap(d: Int, hour: Float) = touch.tap(d, hour)
 
     /** A long press at [from] o'clock on [d], then a drag to [to], at [xShift] of the column's width from its centre. */
-    private fun drawOn(d: Int, from: Float, to: Float, xShift: Float = 0f) {
-        day(d).performScrollTo().performTouchInput {
-            val x = center.x + width * xShift
-            down(Offset(x, height * from / 24f))
-            advanceEventTime(1_000)
-            moveTo(Offset(x, height * (from + to) / 2 / 24f))
-            moveTo(Offset(x, height * to / 24f))
-            up()
-        }
-        compose.waitForIdle()
-    }
+    private fun drawOn(d: Int, from: Float, to: Float, xShift: Float = 0f) = touch.draw(d, from, to, xShift = xShift)
 
-    /** A drag on the handle at [at] o'clock on [d] to [to]: two hours up first, past the touch slop. */
-    private fun dragHandle(d: Int, at: Float, to: Float) {
-        day(d).performScrollTo().performTouchInput {
-            down(Offset(center.x, height * at / 24f))
-            moveTo(Offset(center.x, height * (at - 2) / 24f))
-            moveTo(Offset(center.x, height * to / 24f))
-            up()
-        }
-        compose.waitForIdle()
-    }
+    /** A drag on the handle at [at] o'clock on [d] to [to]. */
+    private fun dragHandle(d: Int, at: Float, to: Float) = touch.dragHandle(d, at, to)
 
     /** What a screen reader says of a day's hours: null allows all of it. */
     private fun hoursSaid(windows: List<TimeWindow>?): String = when {
@@ -234,12 +214,7 @@ class WeekCardEditsTest : ScreenTest() {
     fun `a long press with no drag draws nothing and says how to draw`() {
         limit = limit.copy(schedule = Schedule(mapOf(sun)))
         card()
-        day(1).performScrollTo().performTouchInput {
-            down(Offset(center.x, height * 10f / 24f))
-            advanceEventTime(1_000)
-            up()
-        }
-        compose.waitForIdle()
+        touch.hold(1, 10f)
         assertEquals(Schedule(mapOf(sun)), limit.schedule)
         assertEquals(text(R.string.week_drag_hint), snackbar.currentSnackbarData?.visuals?.message)
     }

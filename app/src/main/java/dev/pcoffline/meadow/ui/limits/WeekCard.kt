@@ -199,10 +199,14 @@ fun WeekCard(
     // A day's stretches from before it was allowed all day or rested, to bring back with Hours.
     val earlierHours = remember { mutableStateMapOf<Int, List<TimeWindow>>() }
     var hoursShown by rememberSaveable { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
-    // The step the grid last zoomed for, and the hour to keep in the middle at the next zoom (null:
-    // open at the first stretch).
+    // The step the grid last zoomed for.
     var zoomedFor by rememberSaveable { mutableIntStateOf(step) }
-    var keepMiddle by remember { mutableStateOf<Float?>(null) }
+    // Where the next zoom puts the hours: an hour to keep at a place in what shows, or a scroll to
+    // go back to. Neither opens at the first stretch.
+    var keep by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var backTo by remember { mutableStateOf<Int?>(null) }
+    // The view before an edit zoomed in (#246): the hours shown and the scroll. Null when not zoomed for an edit.
+    var beforeEdit by remember { mutableStateOf<Pair<Float, Int>?>(null) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val config = LocalConfiguration.current
@@ -223,6 +227,26 @@ fun WeekCard(
             onChange(limit.copy(schedule = make()))
         } catch (_: TooManyStretches) {
             say(tooMany)
+        }
+    }
+    // A drag starts: one step becomes a finger's height, with the minute under the finger kept there.
+    fun editStarted(minute: Int, viewY: Float) {
+        val hours = WeekPlan.editingHours(step, GRID_HEIGHT.value)
+        if (beforeEdit == null) beforeEdit = hoursShown to scroll.value
+        if (hoursShown != hours) {
+            keep = minute / 60f to viewY
+            hoursShown = hours
+        }
+    }
+    // Back to the view before the edit zoomed in.
+    fun zoomBack() {
+        val (hours, at) = beforeEdit ?: return
+        beforeEdit = null
+        if (hoursShown != hours) {
+            backTo = at
+            hoursShown = hours
+        } else {
+            scope.launch { scroll.scrollTo(at) }
         }
     }
     fun dayName(day: Int, style: TextStyle = TextStyle.FULL) = DayOfWeek.of(day).getDisplayName(style, locale)
@@ -327,24 +351,31 @@ fun WeekCard(
     LaunchedEffect(step) {
         if (zoomedFor == step) return@LaunchedEffect
         val viewPx = with(density) { GRID_HEIGHT.toPx() }
-        keepMiddle = (scroll.value + viewPx / 2) / (viewPx / hoursShown)
+        keep = (scroll.value + viewPx / 2) / (viewPx / hoursShown) to viewPx / 2
+        beforeEdit = null
         zoomedFor = step
         hoursShown = WeekPlan.hoursOnScreen(step).toFloat()
     }
+    // With nothing picked, the grid zooms back to the view before the edit.
+    LaunchedEffect(picked) { if (picked == null) zoomBack() }
     // Zoomed in by − or +, the hours open at the first stretch.
     LaunchedEffect(hoursShown) {
-        val middle = keepMiddle
-        keepMiddle = null
+        val kept = keep
+        val back = backTo
+        keep = null
+        backTo = null
         if (hoursShown >= 24f) return@LaunchedEffect
         val viewPx = with(density) { GRID_HEIGHT.toPx() }
         val hourPx = viewPx / hoursShown
         // Wait for the grid's new height, so that the scroll can reach the hours.
         withTimeoutOrNull(1_000) { snapshotFlow { scroll.maxValue }.first { it >= (hourPx * 24 - viewPx).toInt() - 1 } }
-        val top = if (middle != null) {
-            middle * hourPx - viewPx / 2
-        } else {
-            val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
-            (first - 60).coerceAtLeast(0) / 60f * hourPx
+        val top = when {
+            back != null -> back.toFloat()
+            kept != null -> kept.first * hourPx - kept.second
+            else -> {
+                val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
+                (first - 60).coerceAtLeast(0) / 60f * hourPx
+            }
         }
         scroll.scrollTo(top.toInt().coerceIn(0, scroll.maxValue))
     }
@@ -386,7 +417,11 @@ fun WeekCard(
                     onTap = { day, minute -> if (redrawing == null) picked = pickAt(day, minute).takeUnless { it == picked } },
                     onDraw = ::drawn,
                     onResize = ::resized,
-                    onStill = { say(dragHint) },
+                    onStill = {
+                        if (picked == null) zoomBack()
+                        say(dragHint)
+                    },
+                    onEditStart = { minute, viewY -> editStarted(minute, viewY) },
                     dayDescription = ::dayDescription,
                     dayActions = ::dayActions,
                 )
@@ -506,6 +541,7 @@ fun WeekCard(
     tuning?.let { t ->
         FineTuneSheet(t.start, firstDay, onDismiss = { tuning = null }) { result ->
             tuning = null
+            zoomBack()
             if (result.minutes != null) {
                 val cap = TimeCap(result.days, result.from, result.to, result.minutes)
                 val replacing = t.replacing as? Picked.Cap
