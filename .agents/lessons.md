@@ -82,6 +82,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   stay there.
 - Test offline paths with `backend.db.disableNetwork()`. Turn the network on again in a
   `finally` block.
+- Test an editor with several edits in a row. A bug that keeps the first state, such as a
+  callback that holds the first value, passes each test with one edit (#239).
 
 - The end-to-end tests run a debug build with the network on. Background work, such as the
   daily update check, finds real data there. Keep anything that opens over a screen by itself
@@ -174,3 +176,12 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - The Functions emulator can't register its triggers here, so each `EmulatorTest` skips. CI runs
   them: say so in the pull request.
 - Run a failing test on `origin/main` in a `git worktree` before you call the failure old.
+- Maven Central can refuse Robolectric's runtime jar (`nativeruntime-dist-compat`) on each try.
+  Then no Robolectric test runs here. Push the tests in a draft pull request, because CI runs only
+  on pull requests. Close it when you have the results.
+- Run pure logic without Robolectric. Compile the app (`:app:compileDebugKotlin`), then run a
+  Java class with `javac` and `java` on the compiled classes
+  (`app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes`) and the Kotlin
+  and serialization jars from `~/.gradle/caches`.
+- Send labels in a JSON file (`gh api --input`) when you create an issue. In a shell loop, a
+  label with a space splits, and GitHub creates the broken labels.

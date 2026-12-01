@@ -34,9 +34,14 @@ Each branch does one task. It changes only what the task needs, and the tests fo
 Before you write code for new UI, make a mockup of it. New UI is a new screen, dialog, card or
 control, or a new layout of one that exists.
 
+- Make the mockup an interactive prototype. Each tap, drag, entry, check and message works, so
+  that the person can test the behaviour. List on it what it doesn't model.
 - Show the mockup to the person who asked for the change. Wait for their review.
 - Draw each state and each case that the change shows. Use the app's own colours, fonts and words.
 - Change the mockup until the person accepts it. Then build what they accepted.
+
+The **triage** skill (`.claude/skills/triage/SKILL.md`) turns bugs and requests from Notion into
+GitHub issues with a confirmed cause, a prototype and a spec.
 
 ## Pull requests
 
