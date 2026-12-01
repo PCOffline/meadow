@@ -72,11 +72,8 @@ enum class LineChange { SAME, CHANGED, ADDED, REMOVED }
 /** Which part of a limit a row is about; it sets the row's icon. */
 enum class LinePart { DAILY, DAILY_ON, WEEKLY, HOURS, CAP, BREAKS }
 
-/**
- * One day from 00:00 to 24:00 as a bar: the [allowed] stretches and the [caps] in it, in minutes.
- * [nextDay] is the end, on the next day, of a stretch that goes past midnight.
- */
-data class DayBar(val allowed: List<IntRange>, val caps: List<IntRange>, val nextDay: Int? = null)
+/** One day from 00:00 to 24:00 as a bar: the [allowed] stretches and the [caps] in it, in minutes. */
+data class DayBar(val allowed: List<IntRange>, val caps: List<IntRange>)
 
 /** A day before and after a change, to compare at a glance. */
 data class Bars(val now: DayBar, val new: DayBar)
@@ -194,9 +191,8 @@ private fun bar(limit: AppLimit, day: Int, cap: TimeCap? = null, allCaps: Boolea
     }
     val capsOn = (if (allCaps) limit.caps else listOfNotNull(cap)).filter { day in it.days }
     return DayBar(
-        allowed = stretches.map { it.from until minOf(it.to, TimeWindow.MINUTES_IN_DAY) },
+        allowed = stretches.map { it.from until it.to },
         caps = capsOn.map { it.from until minOf(it.to, TimeWindow.MINUTES_IN_DAY) },
-        nextDay = stretches.lastOrNull()?.takeIf { it.pastMidnight }?.let { it.to - TimeWindow.MINUTES_IN_DAY },
     )
 }
 
@@ -318,9 +314,6 @@ private fun NowAndNew(bars: Bars, modifier: Modifier = Modifier) {
         }
         Row(Modifier.padding(start = 36.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(0, 6, 12, 18, 24).forEach { Text("%02d".format(it), style = MaterialTheme.typography.labelSmall, color = muted) }
-        }
-        bars.new.nextDay?.let {
-            Text("→ " + clockText(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.End))
         }
     }
 }

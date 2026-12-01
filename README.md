@@ -47,8 +47,8 @@ It can also show the weather outside.
 
 Give each app a daily limit, a weekly limit, or both. Set them on one view of your week: draw
 the hours an app can open, add caps within those hours, and give some days a limit of their own.
-Hours and caps can go past midnight. Limit websites the same way. Share a limit with a friend,
-from its card in the garden or from the editor.
+Hours stay within their day. A cap can go past midnight, with **Past midnight**. Limit websites
+the same way. Share a limit with a friend, from its card in the garden or from the editor.
 
 **Breaks** ask for a rest after some use in a row: for example, a 1-hour break after 30 minutes.
 A use goes on through times away of 5 minutes or less. The break starts when you leave the app.
