@@ -223,9 +223,11 @@ abstract class EndToEndTest {
      */
     protected fun typeIntoSheet(field: SemanticsMatcher, value: String) {
         eventually("the sheet's field") { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
+        // Found by its node, not by [field]: typing takes away the placeholder that it may match.
+        val id = compose.onNode(field).fetchSemanticsNode().id
         compose.onNode(field).performTextInput(value)
         compose.waitForIdle()
-        atRest(field, "the sheet's field")
+        atRest(SemanticsMatcher("the sheet's field") { it.id == id }, "the sheet's field")
     }
 
     private fun hideKeyboard() {
