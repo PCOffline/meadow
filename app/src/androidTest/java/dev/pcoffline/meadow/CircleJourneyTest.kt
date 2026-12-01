@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -110,7 +111,8 @@ class CircleJourneyTest : EndToEndTest() {
             tab(R.string.tab_people).performClick()
             waitFor(R.string.people_title)
             val code = hasSetTextAction() and hasText(text(R.string.invite_code_placeholder))
-            val invite = { compose.onNodeWithContentDescription(text(R.string.people_invite_more)).performClick() }
+            // The plus button moves when the welcome card comes or goes: it's tapped at rest.
+            val invite = { tapAtRest(hasContentDescription(text(R.string.people_invite_more)), "People's plus button") }
 
             // Kai invites Sam by code, then thinks better of it.
             invite()
@@ -120,6 +122,8 @@ class CircleJourneyTest : EndToEndTest() {
             assertTrue(pendingInvite(kai, sam))
             tapInCircle(hasText(text(R.string.action_cancel)))
             eventually("the invite cancelled") { !pendingInvite(kai, sam) }
+            // With nobody again, the welcome card comes back over the plus button.
+            waitFor(R.string.people_welcome_body)
 
             // Invited again, Sam says yes.
             invite()
@@ -162,7 +166,7 @@ class CircleJourneyTest : EndToEndTest() {
             waitFor(R.string.people_title)
 
             // Sharing a link makes one and hands it to the share sheet.
-            compose.onNodeWithContentDescription(text(R.string.people_invite_more)).performClick()
+            tapAtRest(hasContentDescription(text(R.string.people_invite_more)), "People's plus button")
             node(R.string.invite_link_button).performClick()
             waitForBackendDocs("inviteLinks") { links -> links.any { it.string("ownerUid") == kai.uid } }
             val shared = allOf(hasAction(Intent.ACTION_CHOOSER), hasExtra(Intent.EXTRA_INTENT, hasExtra(Intent.EXTRA_TEXT, containsString("/i/"))))
