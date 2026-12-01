@@ -259,15 +259,17 @@ fun WeekCard(
             }
         }
     }
-    fun resized(from: Int, to: Int) {
+    fun resized(from: Int, to: Int, tooShort: Boolean) {
         when (val p = picked) {
             is Picked.Hours -> {
                 setSchedule { WeekPlan.replace(limit.schedule, p.stretch, listOf(p.stretch.day), from, to) }
                 picked = Picked.Hours(Stretch(p.stretch.day, from, to))
             }
+            // A cap is one rule: the end that moved moves on each of its days.
             is Picked.Cap -> limit.caps.getOrNull(p.index)?.let { cap ->
-                runCatching { cap.copy(from = from, to = to) }.getOrNull()?.let { onChange(limit.copy(caps = limit.caps.replaceAt(p.index, it))) }
-                    ?: say(res.getString(R.string.limit_editor_cap_too_long))
+                val moved = runCatching { cap.copy(from = from, to = to) }.getOrNull()
+                if (moved != null) onChange(limit.copy(caps = limit.caps.replaceAt(p.index, moved)))
+                if (moved == null || tooShort) say(res.getString(R.string.limit_editor_cap_too_long))
             }
             else -> Unit
         }

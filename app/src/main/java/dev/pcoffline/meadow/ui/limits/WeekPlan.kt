@@ -152,6 +152,9 @@ object WeekPlan {
     /** [minute] moved onto the nearest [step], from 0 to [max]. */
     fun snap(minute: Int, step: Int, max: Int = 2 * DAY): Int = ((minute + step / 2) / step * step).coerceIn(0, max)
 
+    /** The shortest length of a cap of [minutes] that a drag in steps of [step] can give: a step past its amount. */
+    fun shortestCap(minutes: Int, step: Int): Int = (minutes / step + 1) * step
+
     /** How many hours the grid shows at once for [step]: all day, or half of it for 5 minutes. */
     fun hoursOnScreen(step: Int): Int = if (step <= 5) 12 else 24
 

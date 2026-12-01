@@ -168,4 +168,28 @@ class WeekPlanTest {
         assertEquals(listOf(w(0, 120)), schedule.days[6])
         assertEquals(listOf(Stretch(5, 1320, 1560)), WeekPlan.stretches(schedule))
     }
+
+    @Test
+    fun `a cap's shortest length is the first step past its amount`() {
+        assertEquals(45, WeekPlan.shortestCap(30, 15))
+        assertEquals(30, WeekPlan.shortestCap(29, 15))
+        assertEquals(35, WeekPlan.shortestCap(30, 5))
+        assertEquals(60, WeekPlan.shortestCap(30, 30))
+    }
+
+    @Test
+    fun `a cap on several days has handles on each day the grid shows, its end past midnight on the next day`() {
+        val week = listOf(1, 2, 3, 4, 5, 6, 7)
+        assertEquals(
+            listOf(Handle(1, 840, true), Handle(1, 1320, false), Handle(3, 840, true), Handle(3, 1320, false)),
+            handlesOf(Span(listOf(1, 3), 840, 1320, 30), week),
+        )
+        assertEquals(
+            listOf(Handle(7, 1260, true), Handle(1, 60, false, nextDay = true)),
+            handlesOf(Span(listOf(7), 1260, 1500, 30), week),
+        )
+        assertEquals(listOf(Handle(2, 600, true), Handle(2, 720, false)), handlesOf(spanOf(Picked.Hours(Stretch(2, 600, 720)), emptyList())!!, week))
+        assertNull(spanOf(Picked.Cap(0), emptyList()))
+        assertNull(spanOf(Picked.Day(1), emptyList()))
+    }
 }
