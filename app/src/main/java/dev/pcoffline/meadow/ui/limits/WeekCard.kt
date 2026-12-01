@@ -220,7 +220,7 @@ fun WeekCard(
     fun stretchText(s: Stretch) = res.getString(
         R.string.week_stretch,
         dayName(s.day, TextStyle.SHORT), clockText(s.from),
-        dayName(if (s.pastMidnight) nextDay(s.day) else s.day, TextStyle.SHORT), clockText(s.to % DAY),
+        dayName(s.day, TextStyle.SHORT), clockText(s.to % DAY),
     )
     fun allowAll() {
         val before = limit
@@ -238,8 +238,7 @@ fun WeekCard(
             if (WeekPlan.capPartsOn(listOf(cap), day).any { (_, r) -> minute in r }) return Picked.Cap(i)
         }
         val stretches = WeekPlan.stretches(limit.schedule)
-        stretches.firstOrNull { it.day == day && minute >= it.from && minute < minOf(it.to, DAY) }?.let { return Picked.Hours(it) }
-        stretches.firstOrNull { it.pastMidnight && nextDay(it.day) == day && minute < it.to - DAY }?.let { return Picked.Hours(it) }
+        stretches.firstOrNull { it.day == day && minute >= it.from && minute < it.to }?.let { return Picked.Hours(it) }
         return null
     }
     fun drawn(drawDays: List<Int>, from: Int, to: Int) {
@@ -258,6 +257,12 @@ fun WeekCard(
                 picked = Picked.Hours(Stretch(drawDays.first(), from, to))
             }
         }
+    }
+    /** The cap at [index] with its end at [to]: 24:00, or past midnight. Too short for its amount, it says so. */
+    fun endCap(index: Int, to: Int) {
+        val cap = limit.caps.getOrNull(index) ?: return
+        val moved = runCatching { cap.copy(to = to) }.getOrNull()
+        if (moved != null) onChange(limit.copy(caps = limit.caps.replaceAt(index, moved))) else say(res.getString(R.string.limit_editor_cap_too_long))
     }
     fun resized(from: Int, to: Int, tooShort: Boolean) {
         when (val p = picked) {
@@ -284,7 +289,13 @@ fun WeekCard(
                 WeekPlan.stretchesOn(limit.schedule, day).joinToString(", ") { res.getString(R.string.schedule_window, clockText(it.from), clockText(it.to % DAY)) },
             )
         }
-        val caps = limit.caps.filter { day in it.days }.map { res.getString(R.string.week_a11y_cap, res.minutesText(it.minutes), res.capHoursText(it)) }
+        val caps = limit.caps.filter { day in it.days }.map {
+            if (it.pastMidnight) {
+                res.getString(R.string.week_a11y_cap_next_day, res.minutesText(it.minutes), clockText(it.from), clockText(it.to - DAY))
+            } else {
+                res.getString(R.string.week_a11y_cap, res.minutesText(it.minutes), res.capHoursText(it))
+            }
+        }
         val daily = (limit.dayMinutes[day] ?: limit.daily).let {
             if (it > 0) res.getString(R.string.week_a11y_daily, res.minutesText(it)) else res.getString(R.string.week_a11y_no_daily)
         }
@@ -390,6 +401,11 @@ fun WeekCard(
                     Tool(Icons.Outlined.Gesture, R.string.week_redraw, enabled) { redrawing = p; picked = null }
                     Tool(Icons.Outlined.Tune, R.string.week_fine_tune, enabled) { tuning = Tuning(FineTune(cap.days, cap.from, cap.to, cap.minutes), p) }
                     Tool(Icons.Outlined.HourglassTop, R.string.week_amount, enabled, sub = minutesText(cap.minutes)) { amount = Amount.CapAmount(p.index) }
+                    // A cap goes past midnight only on purpose: from 24:00 to 01:00 the next day, a day at most.
+                    if (cap.to == DAY && cap.from > 0) {
+                        Tool(Icons.Outlined.Bedtime, R.string.week_past_midnight, enabled) { endCap(p.index, minOf(DAY + 60, cap.from + DAY)) }
+                    }
+                    if (cap.pastMidnight) Tool(Icons.Outlined.Bedtime, R.string.week_end_at_midnight, enabled) { endCap(p.index, DAY) }
                     Tool(Icons.Outlined.ControlPointDuplicate, R.string.week_duplicate, enabled) { copying = Copy.OfCap(p.index) }
                     Tool(Icons.Outlined.Delete, R.string.week_remove, enabled, danger = true) {
                         onChange(limit.copy(caps = limit.caps.filterIndexed { i, _ -> i != p.index }))

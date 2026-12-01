@@ -10,6 +10,7 @@ import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,15 +104,13 @@ class LimitLinesTest {
     }
 
     @Test
-    fun `hours past midnight show on the day they start, and the next day doesn't change for them`() {
+    fun `hours past midnight show as hours on each day`() {
         val old = base.copy(schedule = Schedule(mapOf(5 to listOf(TimeWindow(600, 1320)), 6 to listOf(TimeWindow(360, 1320)))))
-        // Fri 22:00–24:00 and Sat 00:00–02:00 are one stretch: Fri 10:00 to 02:00.
+        // Fri 22:00–24:00 and Sat 00:00–02:00 are a stretch on each day: each day's row says its own hours.
         val new = base.copy(schedule = Schedule(mapOf(5 to listOf(TimeWindow(600, 1440)), 6 to listOf(TimeWindow(0, 120), TimeWindow(360, 1320)))))
-        assertEquals(
-            // Two sets of days don't change (all day, and Saturday's hours), so each has its own row.
-            listOf("Hours, Mon, Tue, Wed, Thu, Sun | SAME | All day", "Hours, Fri | CHANGED | 10:00–22:00 → 10:00–02:00", "Hours, Sat | SAME | 06:00–22:00"),
-            rows(new, old).filter { it.startsWith("Hours") || it.startsWith("Other") }.sortedBy { it.startsWith("Hours, Sat") },
-        )
+        val hours = rows(new, old).filter { it.startsWith("Hours") || it.startsWith("Other") }
+        assertTrue(hours.toString(), "Hours, Fri | CHANGED | 10:00–22:00 → 10:00–00:00" in hours)
+        assertTrue(hours.toString(), "Hours, Sat | CHANGED | 06:00–22:00 → 00:00–02:00, 06:00–22:00" in hours)
     }
 
     @Test
@@ -122,7 +121,8 @@ class LimitLinesTest {
         val friday = lines.single { it.label == "Hours, Fri" }
         assertEquals(LinePart.HOURS, friday.part)
         assertEquals(DayBar(listOf(600 until 1320), emptyList()), friday.bars!!.now)
-        assertEquals(DayBar(listOf(600 until 1440), listOf(840 until 1320), nextDay = 120), friday.bars!!.new)
+        // Hours past midnight are a stretch on each day: Friday's bar ends at 24:00, with no arrow to Saturday.
+        assertEquals(DayBar(listOf(600 until 1440), listOf(840 until 1320)), friday.bars!!.new)
         val cap = lines.single { it.change == LineChange.ADDED }
         assertEquals(LinePart.CAP, cap.part)
         assertEquals(emptyList<IntRange>(), cap.bars!!.now.caps)

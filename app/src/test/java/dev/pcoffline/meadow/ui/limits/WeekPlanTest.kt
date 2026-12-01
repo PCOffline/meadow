@@ -14,28 +14,21 @@ class WeekPlanTest {
     private val weekdays = (1..5).toList()
 
     @Test
-    fun `hours that end at midnight and start again at midnight read as one stretch`() {
-        // Fri 22:00–24:00 and Sat 00:00–02:00, 06:00–22:00.
+    fun `hours that end at midnight and start again at midnight are a stretch on each day`() {
+        // Fri 22:00–24:00 and Sat 00:00–02:00, 06:00–22:00, saved before #247 as one stretch past midnight.
         val schedule = Schedule(mapOf(5 to listOf(w(600, 1080), w(1320, 1440)), 6 to listOf(w(0, 120), w(360, 1320))))
         assertEquals(
-            listOf(Stretch(5, 600, 1080), Stretch(5, 1320, 1560), Stretch(6, 360, 1320)),
+            listOf(Stretch(5, 600, 1080), Stretch(5, 1320, 1440), Stretch(6, 0, 120), Stretch(6, 360, 1320)),
             WeekPlan.stretches(schedule),
         )
-        assertEquals(listOf(Stretch(6, 360, 1320)), WeekPlan.stretchesOn(schedule, 6))
+        assertEquals(listOf(Stretch(6, 0, 120), Stretch(6, 360, 1320)), WeekPlan.stretchesOn(schedule, 6))
     }
 
     @Test
-    fun `sunday's late hours join monday's early hours`() {
+    fun `sunday's late hours and monday's early hours stay on their own days`() {
         val schedule = Schedule(mapOf(7 to listOf(w(1380, 1440)), 1 to listOf(w(0, 60))))
-        assertEquals(listOf(Stretch(7, 1380, 1500)), WeekPlan.stretches(schedule))
-    }
-
-    @Test
-    fun `hours don't join when together they would last a day or more`() {
-        // Fri 22:00–24:00 and Sat 00:00–23:00 would last 25 hours.
-        val long = Schedule(mapOf(5 to listOf(w(1320, 1440)), 6 to listOf(w(0, 1380))))
-        assertEquals(listOf(Stretch(5, 1320, 1440), Stretch(6, 0, 1380)), WeekPlan.stretches(long))
-        // A day allowed all day joins nothing.
+        assertEquals(listOf(Stretch(1, 0, 60), Stretch(7, 1380, 1440)), WeekPlan.stretches(schedule))
+        // A day allowed all day has no stretch.
         val allDay = Schedule(mapOf(5 to listOf(w(0, 1440)), 6 to listOf(w(0, 120))))
         assertEquals(listOf(Stretch(6, 0, 120)), WeekPlan.stretches(allDay))
     }
@@ -59,13 +52,11 @@ class WeekPlanTest {
     }
 
     @Test
-    fun `a stretch past midnight allows the next day's early hours, unless that day allows all of it`() {
-        val friday = WeekPlan.add(Schedule(mapOf(6 to listOf(w(360, 1320)))), listOf(5), 1320, 1560)!!
+    fun `a stretch stays within its day and never writes the next day`() {
+        val friday = WeekPlan.add(Schedule(mapOf(6 to listOf(w(360, 1320)))), listOf(5), 1320, 1440)!!
         assertEquals(listOf(w(1320, 1440)), friday.days[5])
-        assertEquals(listOf(w(0, 120), w(360, 1320)), friday.days[6])
-        // Saturday allows all of it: it stays so.
-        val open = WeekPlan.add(null, listOf(5), 1320, 1560)!!
-        assertNull(open.days[6])
+        assertEquals(listOf(w(360, 1320)), friday.days[6])
+        assertThrows(IllegalArgumentException::class.java) { WeekPlan.add(null, listOf(5), 1320, 1560) }
     }
 
     @Test
@@ -83,11 +74,12 @@ class WeekPlanTest {
     }
 
     @Test
-    fun `removing a stretch takes both halves, and a day left with none allows all of it`() {
+    fun `removing a stretch takes it from its own day only, and a day left with none allows all of it`() {
         val schedule = Schedule(mapOf(5 to listOf(w(600, 1080), w(1320, 1440)), 6 to listOf(w(0, 120), w(360, 1320))))
-        val after = WeekPlan.remove(schedule, Stretch(5, 1320, 1560))!!
+        val after = WeekPlan.remove(WeekPlan.remove(schedule, Stretch(5, 1320, 1440)), Stretch(6, 0, 120))!!
         assertEquals(listOf(w(600, 1080)), after.days[5])
         assertEquals(listOf(w(360, 1320)), after.days[6])
+        assertEquals(listOf(w(0, 120), w(360, 1320)), WeekPlan.remove(schedule, Stretch(5, 1320, 1440))!!.days[6])
         val fridayGone = WeekPlan.remove(after, Stretch(5, 600, 1080))!!
         assertNull(fridayGone.days[5])
         // With no stretch left in the week, the limit has no hours.
@@ -163,10 +155,10 @@ class WeekPlanTest {
     }
 
     @Test
-    fun `a stretch past midnight into a resting day gives that day its early hours`() {
-        val schedule = WeekPlan.add(Schedule(mapOf(6 to emptyList())), listOf(5), 1320, 1560)!!
-        assertEquals(listOf(w(0, 120)), schedule.days[6])
-        assertEquals(listOf(Stretch(5, 1320, 1560)), WeekPlan.stretches(schedule))
+    fun `a stretch to midnight leaves the resting day after it resting`() {
+        val schedule = WeekPlan.add(Schedule(mapOf(6 to emptyList())), listOf(5), 1320, 1440)!!
+        assertEquals(emptyList<TimeWindow>(), schedule.days[6])
+        assertEquals(listOf(Stretch(5, 1320, 1440)), WeekPlan.stretches(schedule))
     }
 
     @Test
