@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -148,14 +150,14 @@ fun WeekGrid(
     val contentHeight = hourHeight * 24
     var drawing by remember { mutableStateOf<Drawing?>(null) }
     var resizing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    val current by rememberUpdatedState(Triple(picked, redrawing, enabled))
-    val draw by rememberUpdatedState(onDraw)
-    val resize by rememberUpdatedState(onResize)
-    val stepNow by rememberUpdatedState(step)
     // The gestures start once; they read the latest caps and callbacks through these.
+    val current by rememberUpdatedState(Triple(picked, redrawing, enabled))
+    val draw by rememberLatest(onDraw)
+    val resize by rememberLatest(onResize)
+    val stepNow by rememberUpdatedState(step)
     val capsNow by rememberUpdatedState(caps)
-    val tap by rememberUpdatedState(onTap)
-    val zoom by rememberUpdatedState(onZoom)
+    val tap by rememberLatest(onTap)
+    val zoom by rememberLatest(onZoom)
 
     Box(modifier.fillMaxWidth().height(minOf(height, contentHeight))) {
         Box(
@@ -194,14 +196,15 @@ fun WeekGrid(
                             val (pick, redraw, on) = current
                             if (!on) return@awaitEachGesture
                             val ends = pick?.let { endsOf(it, capsNow) }
-                            // A handle of what is picked: drag it to move that end.
+                            // A handle of what is picked: drag it to move that end. It takes a touch
+                            // only in its own day's column, so a long press on the day next to it draws.
                             val grabbed = ends?.let { (day, from, to) ->
                                 val x = xOf(day) + colWidth / 2
                                 val endX = xOf(if (to > DAY) nextDayIn(days, day) else day) + colWidth / 2
                                 val endY = yOf(if (to > DAY) to - DAY else to)
                                 when {
-                                    abs(down.position.x - x) < colWidth && abs(down.position.y - yOf(from)) < edgePx -> true
-                                    abs(down.position.x - endX) < colWidth && abs(down.position.y - endY) < edgePx -> false
+                                    abs(down.position.x - x) < colWidth / 2 && abs(down.position.y - yOf(from)) < edgePx -> true
+                                    abs(down.position.x - endX) < colWidth / 2 && abs(down.position.y - endY) < edgePx -> false
                                     else -> null
                                 }
                             }
@@ -388,6 +391,15 @@ fun WeekGrid(
         }
     }
 }
+
+/**
+ * The latest [callback], for a gesture that starts once. It keeps each new instance. Two references
+ * to the same local function, such as `::drawn`, are equal whatever they capture, so
+ * `rememberUpdatedState` keeps the first one, with the limit of the first composition (#239).
+ */
+@Composable
+private fun <T : Function<*>> rememberLatest(callback: T): State<T> =
+    remember { mutableStateOf(callback, referentialEqualityPolicy()) }.apply { value = callback }
 
 /** The day of a picked stretch or cap, and its start and end; null for a whole day. */
 private fun endsOf(picked: Picked, caps: List<TimeCap>): Triple<Int, Int, Int>? = when (picked) {

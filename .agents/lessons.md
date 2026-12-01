@@ -59,6 +59,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
   - A `set` with no merge deletes each field that it leaves out.
   - The Cloud Functions write with `merge: true`, so they keep each field that they don't name.
 - Store "no choice" as null, so that an editor that nobody touched has nothing to save.
+- Keep a callback that a gesture or an effect reads later by identity, as `rememberLatest` in
+  `ui/limits/WeekGrid.kt` does. `rememberUpdatedState` compares with `equals`, and two references
+  to the same local function (`::drawn`) are equal whatever they capture. So it keeps the first
+  one, with the values of the first composition.
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
 
@@ -76,6 +80,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   test, so that production code has no hooks for tests.
 - For a heuristic, such as a colour match or a ranking, write tests with real cases first. Then
   tune the heuristic until they pass.
+- Test an editor with several edits in a row, of different kinds, and check all of its state after
+  each one. When a callback keeps the state of the first composition, only the first edit works.
 - Test each branch of the code that you add before the first push, also the edge cases that no
   screen shows. CI fails a run under the coverage floors (`.github/scripts/coverage_floor.py` for
   the app, `test:integration` in `backend/package.json` for the Cloud Functions), and each fix
