@@ -87,6 +87,10 @@ state hides the behaviour: earlier mockups did that, and the bugs shipped.
   (WCAG 1.4.11).
 - Give each control one job. Two controls that set the same thing, such as a day picker and day
   chips, confuse the person.
+- Make a second tap on a picked choice do nothing. Give a separate control, such as an ×, to take
+  the choice back.
+- Put only the app's own text on an artboard: its titles, labels, errors and snackbars. Keep the
+  canvas notes to the tweaks and to what the prototype doesn't model.
 - Change the prototype until the person accepts it. Then write the spec from what they accepted.
 
 ## Write the spec
@@ -98,9 +102,13 @@ state hides the behaviour: earlier mockups did that, and the bugs shipped.
 - Split a large change into pull requests in an order that gets real data first. Put a change to
   the legal documents on its own branch.
 - Follow **Writing** in AGENTS.md.
+- Before you call a spec ready, list each choice in it that the person didn't make, such as a
+  limit, a default or a priority. Ask about each one.
 
 ## Finish
 
 1. Update each issue with its spec, and set its labels.
 2. Close each pull request that you opened only to run tests.
-3. Tell the person each issue, its state, and what is still open.
+3. Group the issues that share code into a tracking issue ("Group: …"). List them in the order to
+   build, with what each depends on, the files they share, and what collides with other groups.
+4. Tell the person each issue, its state, and what is still open.

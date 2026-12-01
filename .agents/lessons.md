@@ -70,6 +70,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 
 - See each new test fail: undo the fix, run the test, then put the fix back.
 - Run each test class of the screen that you change, as well as your new tests.
+- Find a text field again by its node's `id` after you type into it. A matcher on its
+  placeholder text stops matching: the typed text takes the placeholder's place.
 - Make each test pass whatever ran before it in the same JVM. An earlier `EmulatorTest` can set
   up Firebase. Put state that a test sets in `AppGraph.store` back in a `finally` block.
 - Give each test app its own package name. The app catalog and the usage log keep their data for
