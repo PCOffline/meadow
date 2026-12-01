@@ -33,6 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -92,7 +97,6 @@ data class WeekColors(
     val restingA: Color,
     val restingB: Color,
     val cap: Color,
-    val capDot: Color,
     val onCap: Color,
     val ink: Color,
     val muted: Color,
@@ -361,39 +365,33 @@ fun WeekGrid(
                         drawPart(x(s.day), y(s.from), colWidth, y(s.to) - y(s.from), fill, radius, squareTop = false, squareBottom = false)
                     }
 
-                    // Caps, with their amount on the first part.
+                    // Caps: a see-through band over allowed hours, fainter where the app rests anyway, so
+                    // the hours under it still show (#241). Its amount is in a chip where it starts.
                     caps.forEachIndexed { i, saved ->
                         val cap = if (live != null && i == pickedCap) saved.movedTo(live) else saved
                         val old = (redrawing as? Picked.Cap)?.index == i
+                        val inset = 3.dp.toPx()
                         for (day in days) {
-                            for ((c, range) in WeekPlan.capPartsOn(listOf(cap), day)) {
-                                val top = y(range.first)
-                                val height = y(range.last + 1) - top
-                                val inset = 3.dp.toPx()
-                                val squareTop = range.first == 0 && c.pastMidnight && day !in c.days
-                                drawPart(x(day) + inset, top, colWidth - 2 * inset, height, if (old) colors.old else colors.cap, CornerRadius(4.dp.toPx()), squareTop, c.pastMidnight && !squareTop)
-                                if (!old) dots(x(day) + inset, top, colWidth - 2 * inset, height, colors.capDot)
-                                if (!squareTop && height > 14.dp.toPx()) {
-                                    val text = measurer.measure(res.minutesText(c.minutes), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.onCap))
-                                    if (text.size.width < colWidth) drawText(text, topLeft = Offset(x(day) + (colWidth - text.size.width) / 2, top + 2.dp.toPx()))
+                            for (segment in capSegments(schedule, cap, day)) {
+                                val top = y(segment.from)
+                                capBand(x(day) + inset, top, colWidth - 2 * inset, y(segment.to) - top, segment, if (old) colors.old else colors.cap, colors.surface, picked = i == pickedCap)
+                                if (segment.top && y(segment.to) - top > 14.dp.toPx()) {
+                                    capChip(res.minutesText(cap.minutes), x(day) + colWidth / 2, top + inset, colWidth, measurer, colors)
                                 }
                             }
                         }
                     }
 
-                    // What is picked: a dark edge.
+                    // What is picked: a dark edge, with a halo in the card's colour so it shows on green. A
+                    // picked cap has a thicker outline instead.
                     val edge = Stroke(2.dp.toPx())
                     when (picked) {
                         is Picked.Hours -> {
                             val s = live?.let { picked.stretch.copy(from = it.first, to = it.second) } ?: picked.stretch
+                            drawRoundRect(colors.surface, Offset(x(s.day), y(s.from)), Size(colWidth, y(s.to) - y(s.from)), radius, style = Stroke(4.dp.toPx()))
                             drawRoundRect(colors.ink, Offset(x(s.day), y(s.from)), Size(colWidth, y(s.to) - y(s.from)), radius, style = edge)
                         }
-                        is Picked.Cap -> caps.getOrNull(picked.index)?.let { saved ->
-                            val cap = live?.let { saved.movedTo(it) } ?: saved
-                            for (day in days) for ((_, range) in WeekPlan.capPartsOn(listOf(cap), day)) {
-                                drawRoundRect(colors.ink, Offset(x(day) + 3.dp.toPx(), y(range.first)), Size(colWidth - 6.dp.toPx(), y(range.last + 1) - y(range.first)), radius, style = edge)
-                            }
-                        }
+                        is Picked.Cap -> Unit
                         is Picked.Day -> drawRoundRect(colors.ink, Offset(x(picked.day), 0f), Size(colWidth, size.height), radius, style = edge)
                         null -> Unit
                     }
@@ -512,6 +510,60 @@ private fun DrawScope.stripes(left: Float, width: Float, height: Float, a: Color
             x += gap
         }
     }
+}
+
+/**
+ * One [segment] of a cap: a band in [color]. Over allowed hours it has a light dotted fill, a solid
+ * outline and a halo in [halo] outside it; elsewhere a fainter fill and a dashed outline. Only the
+ * cap's own ends have an edge and round corners. A [picked] cap's outline is thicker.
+ */
+private fun DrawScope.capBand(left: Float, top: Float, width: Float, height: Float, segment: CapSegment, color: Color, halo: Color, picked: Boolean) {
+    if (height <= 0f) return
+    val r = minOf(6.dp.toPx(), height / 2, width / 2)
+    val right = left + width
+    val bottom = top + height
+    fun corner(on: Boolean) = if (on) CornerRadius(r) else CornerRadius.Zero
+    val shape = Path().apply {
+        addRoundRect(RoundRect(Rect(left, top, right, bottom), corner(segment.top), corner(segment.top), corner(segment.bottom), corner(segment.bottom)))
+    }
+    drawPath(shape, color.copy(alpha = if (segment.allowed) 0.12f else 0.05f))
+    clipPath(shape) { dots(left, top, width, height, color.copy(alpha = if (segment.allowed) 0.6f else 0.22f)) }
+    // The outline: both sides, and the top and bottom only where the cap starts or ends.
+    val outline = Path().apply {
+        moveTo(left, if (segment.bottom) bottom - r else bottom)
+        lineTo(left, if (segment.top) top + r else top)
+        if (segment.top) {
+            arcTo(Rect(left, top, left + 2 * r, top + 2 * r), 180f, 90f, false)
+            lineTo(right - r, top)
+            arcTo(Rect(right - 2 * r, top, right, top + 2 * r), 270f, 90f, false)
+        } else {
+            moveTo(right, top)
+        }
+        lineTo(right, if (segment.bottom) bottom - r else bottom)
+        if (segment.bottom) {
+            arcTo(Rect(right - 2 * r, bottom - 2 * r, right, bottom), 0f, 90f, false)
+            lineTo(left + r, bottom)
+            arcTo(Rect(left, bottom - 2 * r, left + 2 * r, bottom), 90f, 90f, false)
+        }
+    }
+    val line = (if (picked) 3 else 2).dp.toPx()
+    if (segment.allowed) {
+        // A halo in the card's colour, so that the outline shows on allowed green.
+        drawPath(outline, halo, style = Stroke(line + 2.dp.toPx()))
+        drawPath(outline, color, style = Stroke(line))
+    } else {
+        drawPath(outline, color, style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+    }
+}
+
+/** A cap's [amount] in a small chip in the cap's colour, centred on [cx], from [top]. */
+private fun DrawScope.capChip(amount: String, cx: Float, top: Float, colWidth: Float, measurer: androidx.compose.ui.text.TextMeasurer, colors: WeekColors) {
+    val text = measurer.measure(amount, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.onCap))
+    val pad = 4.dp.toPx()
+    val w = text.size.width + 2 * pad
+    if (w > colWidth) return
+    drawRoundRect(colors.cap, Offset(cx - w / 2, top), Size(w, text.size.height.toFloat()), CornerRadius(6.dp.toPx()))
+    drawText(text, topLeft = Offset(cx - w / 2 + pad, top))
 }
 
 /** A cap: small dots, so it reads as a cap without its colour. */

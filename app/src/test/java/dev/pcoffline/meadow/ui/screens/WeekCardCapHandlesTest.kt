@@ -97,6 +97,8 @@ class WeekCardCapHandlesTest : ScreenTest() {
     @Test
     fun `a cap over allowed hours moves with its handle`() {
         card(listOf(TimeCap(listOf(1), 840, 1260, 30)), Schedule(mapOf(1 to listOf(TimeWindow(600, 1320)))))
+        // The first tap picks the hours under the cap, the second the cap (#241).
+        tap(1, 16f)
         tap(1, 16f)
         dragHandle(1, 21f, 20f)
         assertEquals(1200, limit.caps.single().to)

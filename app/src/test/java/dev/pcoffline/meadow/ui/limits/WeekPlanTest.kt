@@ -217,4 +217,50 @@ class WeekPlanTest {
         assertEquals("8 PM", axisLabel(20, whole = true, is24 = false))
         assertEquals("12 AM", axisLabel(0, whole = false, is24 = false))
     }
+
+    @Test
+    fun `a cap fully inside allowed hours is one allowed part`() {
+        val schedule = Schedule(mapOf(1 to listOf(w(600, 1320))))
+        assertEquals(listOf(CapSegment(840, 1260, allowed = true, top = true, bottom = true)), capSegments(schedule, TimeCap(listOf(1), 840, 1260, 30), 1))
+    }
+
+    @Test
+    fun `a cap across the edge of allowed hours is cut there, with its ends only at the cap's own ends`() {
+        val schedule = Schedule(mapOf(1 to listOf(w(600, 1080))))
+        assertEquals(
+            listOf(CapSegment(960, 1080, allowed = true, top = true, bottom = false), CapSegment(1080, 1260, allowed = false, top = false, bottom = true)),
+            capSegments(schedule, TimeCap(listOf(1), 960, 1260, 30), 1),
+        )
+    }
+
+    @Test
+    fun `a cap on a resting day is outside allowed hours, and on a day allowed all day inside them`() {
+        val cap = TimeCap(listOf(1), 600, 900, 30)
+        assertEquals(listOf(CapSegment(600, 900, allowed = false, top = true, bottom = true)), capSegments(Schedule(mapOf(1 to emptyList())), cap, 1))
+        assertEquals(listOf(CapSegment(600, 900, allowed = true, top = true, bottom = true)), capSegments(null, cap, 1))
+        assertEquals(emptyList<CapSegment>(), capSegments(null, cap, 2))
+    }
+
+    @Test
+    fun `a cap past midnight has a part on the next day, cut at that day's allowed hours`() {
+        val schedule = Schedule(mapOf(6 to listOf(w(0, 60), w(600, 1320))))
+        val cap = TimeCap(listOf(5), 1320, 1560, 20)
+        // Friday allows all of it: one part, open at the bottom where it goes on to Saturday.
+        assertEquals(listOf(CapSegment(1320, 1440, allowed = true, top = true, bottom = false)), capSegments(schedule, cap, 5))
+        assertEquals(
+            listOf(CapSegment(0, 60, allowed = true, top = false, bottom = false), CapSegment(60, 120, allowed = false, top = false, bottom = true)),
+            capSegments(schedule, cap, 6),
+        )
+    }
+
+    @Test
+    fun `a tap picks the next of what is under the finger, nothing after the last, and the first when the picked one isn't there`() {
+        val under = listOf("hours", "cap 0", "cap 1")
+        assertEquals("hours", nextPick(under, null))
+        assertEquals("cap 0", nextPick(under, "hours"))
+        assertEquals("cap 1", nextPick(under, "cap 0"))
+        assertNull(nextPick(under, "cap 1"))
+        assertEquals("hours", nextPick(under, "elsewhere"))
+        assertNull(nextPick(emptyList<String>(), "hours"))
+    }
 }

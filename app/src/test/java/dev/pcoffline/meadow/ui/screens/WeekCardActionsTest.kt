@@ -240,6 +240,8 @@ class WeekCardActionsTest : ScreenTest() {
     fun `Redraw on a cap draws its new hours`() {
         limit = limit.copy(caps = listOf(TimeCap(listOf(1), 840, 1320, 30)))
         card()
+        // The first tap picks Monday's hours under the cap, the second the cap (#241).
+        tap(1, 16f)
         tap(1, 16f)
         node(R.string.week_redraw).performClick()
         touch.draw(1, 15f, 18f, holdMs = 0)
