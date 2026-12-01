@@ -61,6 +61,15 @@
     <string name="fine_tune_days">Days with these hours</string>
     <string name="fine_tune_cap_days">Days with this cap</string>
     <string name="fine_tune_pick_day">Choose one or more days.</string>
+    <string name="fine_tune_cap_end_before">The end is before the start.</string>
+    <string name="fine_tune_cap_day_at_most">A cap can last a day at most.</string>
+    <string name="fine_tune_ends_midnight">Ends at midnight.</string>
+    <string name="fine_tune_ends_next_day">Ends the next day, at %1$s.</string>
+    <string name="fine_tune_end_next_day">End the next day</string>
+    <string name="fine_tune_end_same_day">End the same day</string>
+    <string name="week_past_midnight">Past midnight</string>
+    <string name="week_end_at_midnight">End at midnight</string>
+    <string name="week_a11y_cap_next_day">Up to %1$s from %2$s to %3$s the next day</string>
 
     <!-- The guide to the week card. -->
     <string name="guide_draw_title">Draw when %1$s can open</string>

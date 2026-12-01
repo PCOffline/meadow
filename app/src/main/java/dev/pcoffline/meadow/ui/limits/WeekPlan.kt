@@ -22,12 +22,11 @@ internal fun nextDay(day: Int) = day % 7 + 1
 internal fun previousDay(day: Int) = (day + 5) % 7 + 1
 
 /**
- * Allowed hours as the week card draws them: from [from] on [day] to [to], in minutes since that
- * day's midnight. A stretch past midnight ends on the next day, so [to] can pass 1440.
+ * Allowed hours as the week card draws them: from [from] to [to] on [day], in minutes since that
+ * day's midnight. A stretch stays within its day, so [to] is 1440 at most. Hours that go past
+ * midnight are two stretches, one on each day.
  */
-data class Stretch(val day: Int, val from: Int, val to: Int) {
-    val pastMidnight: Boolean get() = to > DAY
-}
+data class Stretch(val day: Int, val from: Int, val to: Int)
 
 /** How a day's hours are set: allowed all day, its own stretches, or resting all day. */
 enum class DayMode { ALL_DAY, HOURS, RESTING }
@@ -49,63 +48,36 @@ object WeekPlan {
         }
     }
 
-    /**
-     * Each day's stretches, in order: a window that ends at midnight joins the next day's window
-     * that starts at midnight, while the two together last less than a day. A day that allows all
-     * of it, or none, has none.
-     */
+    /** Each day's stretches, in order. A day that allows all of it, or none, has none. */
     fun stretches(schedule: Schedule?): List<Stretch> {
         if (schedule == null) return emptyList()
         return (1..7).flatMap { day -> stretchesOn(schedule, day) }
     }
 
-    /** The stretches that start on [day]. */
+    /** The stretches on [day]. Hours saved past midnight show as one stretch on each day. */
     fun stretchesOn(schedule: Schedule?, day: Int): List<Stretch> {
         if (schedule == null || modeOf(schedule, day) != DayMode.HOURS) return emptyList()
-        val windows = Schedule.merge(schedule.days[day].orEmpty())
-        val before = schedule.days[previousDay(day)]?.let(Schedule::merge).orEmpty()
-        return windows.mapNotNull { w ->
-            if (w.from == 0 && before.lastOrNull()?.let { joins(it, w) } == true) return@mapNotNull null
-            val after = schedule.days[nextDay(day)]?.let(Schedule::merge)?.firstOrNull()
-            if (after != null && joins(w, after)) Stretch(day, w.from, DAY + after.to) else Stretch(day, w.from, w.to)
-        }
+        return Schedule.merge(schedule.days[day].orEmpty()).map { Stretch(day, it.from, it.to) }
     }
 
-    /** Whether [end], which ends a day, and [start], which starts the next, read as one stretch. */
-    private fun joins(end: TimeWindow, start: TimeWindow): Boolean =
-        end.to == DAY && end.from > 0 && start.from == 0 && start.to < DAY && start.to <= end.from
-
     /**
-     * [schedule] with a stretch from [from] to [to] on each of [days]. The first stretch on a day
-     * that allowed all of it sets that day's hours. A stretch past midnight also allows the next
-     * day's early hours, unless that day already allows all of it. Throws [TooManyStretches] when
-     * a day would have more than [MAX_WINDOWS].
+     * [schedule] with a stretch from [from] to [to] on each of [days], within each day: [to] is
+     * 24:00 at most. It changes no other day. The first stretch on a day that allowed all of it
+     * sets that day's hours. Throws [TooManyStretches] when a day would have more than [MAX_WINDOWS].
      */
     fun add(schedule: Schedule?, days: Collection<Int>, from: Int, to: Int): Schedule? {
-        require(from in 0 until DAY && to > from && to <= from + DAY) { "Bad stretch $from–$to" }
+        require(from in 0 until DAY && to > from && to <= DAY) { "Bad stretch $from–$to" }
         val out = full(schedule).toMutableMap()
-        for (day in days) {
-            out[day] = hoursOf(out[day]) + TimeWindow(from, minOf(to, DAY))
-            if (to > DAY) {
-                val next = nextDay(day)
-                if (out[next] != null) out[next] = hoursOf(out[next]) + TimeWindow(0, to - DAY)
-            }
-        }
+        for (day in days) out[day] = hoursOf(out[day]) + TimeWindow(from, to)
         return tidy(out)
     }
 
-    /** [schedule] without [stretch], both halves of it past midnight. */
+    /** [schedule] without [stretch]. */
     fun remove(schedule: Schedule?, stretch: Stretch): Schedule? {
         val out = full(schedule).toMutableMap()
-        out[stretch.day] = out[stretch.day]?.let(Schedule::merge)?.filterNot { it.from == stretch.from && it.to == minOf(stretch.to, DAY) }
-        if (stretch.pastMidnight) {
-            val next = nextDay(stretch.day)
-            out[next] = out[next]?.let(Schedule::merge)?.filterNot { it.from == 0 && it.to == stretch.to - DAY }
-        }
+        out[stretch.day] = out[stretch.day]?.let(Schedule::merge)?.filterNot { it.from == stretch.from && it.to == stretch.to }
         // A day left with no stretch allows all of it again, as a day where nothing was drawn.
-        for (day in listOf(stretch.day, nextDay(stretch.day))) {
-            if (out[day]?.isEmpty() == true && schedule?.days?.get(day)?.isNotEmpty() == true) out[day] = null
-        }
+        if (out[stretch.day]?.isEmpty() == true && schedule?.days?.get(stretch.day)?.isNotEmpty() == true) out[stretch.day] = null
         return tidy(out)
     }
 
@@ -151,6 +123,9 @@ object WeekPlan {
 
     /** [minute] moved onto the nearest [step], from 0 to [max]. */
     fun snap(minute: Int, step: Int, max: Int = 2 * DAY): Int = ((minute + step / 2) / step * step).coerceIn(0, max)
+
+    /** The shortest length of a cap of [minutes] that a drag in steps of [step] can give: a step past its amount. */
+    fun shortestCap(minutes: Int, step: Int): Int = (minutes / step + 1) * step
 
     /** How many hours the grid shows at once for [step]: all day, or half of it for 5 minutes. */
     fun hoursOnScreen(step: Int): Int = if (step <= 5) 12 else 24

@@ -115,7 +115,8 @@ private data class Drawing(val anchorDay: Int, val anchorMinute: Int, val day: I
  * - A long press, then a drag, draws hours on the days it crosses. [onDraw] gets them.
  * - With [redrawing], a plain drag draws, without the long press.
  * - A tap picks a stretch, a cap, or nothing ([onTap]).
- * - The ends of what is [picked] have handles: a drag moves that end ([onResize]).
+ * - The ends of what is [picked] have handles, on each of a cap's days: a drag moves that end
+ *   ([onResize]). [onResize] hears `tooShort` when the finger went past a cap's shortest length.
  * - Two fingers zoom the hours ([zoom] is how many hours show at once).
  *
  * Each day is one node for screen readers, with [dayActions] and [dayDescription].
@@ -135,7 +136,7 @@ fun WeekGrid(
     onZoom: (Float) -> Unit,
     onTap: (day: Int, minute: Int) -> Unit,
     onDraw: (days: List<Int>, from: Int, to: Int) -> Unit,
-    onResize: (from: Int, to: Int) -> Unit,
+    onResize: (from: Int, to: Int, tooShort: Boolean) -> Unit,
     dayDescription: (Int) -> String,
     dayActions: (Int) -> List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
@@ -195,31 +196,39 @@ fun WeekGrid(
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val (pick, redraw, on) = current
                             if (!on) return@awaitEachGesture
-                            val ends = pick?.let { endsOf(it, capsNow) }
+                            val span = pick?.let { spanOf(it, capsNow) }
                             // A handle of what is picked: drag it to move that end. It takes a touch
                             // only in its own day's column, so a long press on the day next to it draws.
-                            val grabbed = ends?.let { (day, from, to) ->
-                                val x = xOf(day) + colWidth / 2
-                                val endX = xOf(if (to > DAY) nextDayIn(days, day) else day) + colWidth / 2
-                                val endY = yOf(if (to > DAY) to - DAY else to)
-                                when {
-                                    abs(down.position.x - x) < colWidth / 2 && abs(down.position.y - yOf(from)) < edgePx -> true
-                                    abs(down.position.x - endX) < colWidth / 2 && abs(down.position.y - endY) < edgePx -> false
-                                    else -> null
-                                }
+                            val grabbed = span?.let {
+                                handlesOf(it, days).filter { h ->
+                                    abs(down.position.x - (xOf(h.day) + colWidth / 2)) < colWidth / 2 && abs(down.position.y - yOf(h.minute)) < edgePx
+                                }.minByOrNull { h -> abs(down.position.y - yOf(h.minute)) }
                             }
-                            if (ends != null && grabbed != null) {
+                            if (span != null && grabbed != null) {
                                 val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
-                                var (from, to) = ends.second to ends.third
+                                // A cap stays longer than its amount; hours stay a step long at least.
+                                val shortest = span.minutes?.let { WeekPlan.shortestCap(it, stepNow) } ?: stepNow
+                                var from = span.from
+                                var to = span.to
+                                var tooShort = false
                                 drag(slop.id) { change ->
                                     change.consume()
-                                    val day = dayAt(change.position.x)
-                                    val minute = WeekPlan.snap(minuteAt(change.position.y) + if (day != ends.first) DAY else 0, stepNow)
-                                    if (grabbed) from = minute.coerceIn(0, to - stepNow) else to = minute.coerceIn(from + stepNow, from + DAY)
+                                    // The handle edits its own day: over another column, the finger moves the
+                                    // same edge by its height. Only a cap's end past midnight is on the next day.
+                                    val minute = WeekPlan.snap(minuteAt(change.position.y), stepNow)
+                                    val value = if (grabbed.nextDay) DAY + minute else minute
+                                    if (grabbed.start) {
+                                        from = value.coerceAtMost(to - shortest).coerceAtLeast(0)
+                                        tooShort = value > to - shortest
+                                    } else {
+                                        val last = if (grabbed.nextDay) from + DAY else DAY
+                                        to = value.coerceAtLeast(from + shortest).coerceAtMost(last)
+                                        tooShort = value < from + shortest
+                                    }
                                     resizing = from to to
                                 }
                                 resizing = null
-                                resize(from, to)
+                                resize(from, to, span.minutes != null && tooShort)
                                 return@awaitEachGesture
                             }
                             // Redrawing draws at once; otherwise a long press starts a drawing.
@@ -302,22 +311,24 @@ fun WeekGrid(
                         }
                     }
 
-                    // Stretches, and the early hours of a stretch past midnight on the next day.
+                    // While a handle moves, what is picked is drawn where the finger takes it.
+                    val live = resizing
+                    val pickedHours = (picked as? Picked.Hours)?.stretch
+                    val pickedCap = (picked as? Picked.Cap)?.index
+
+                    // Stretches: each within its day.
                     val stretches = WeekPlan.stretches(schedule)
-                    for (s in stretches) {
-                        if (s.day !in days) continue
-                        val old = (redrawing as? Picked.Hours)?.stretch == s
+                    for (shown in stretches) {
+                        if (shown.day !in days) continue
+                        val s = if (live != null && shown == pickedHours) shown.copy(from = live.first, to = live.second) else shown
+                        val old = (redrawing as? Picked.Hours)?.stretch == shown
                         val fill = if (old) colors.old else colors.allowed
-                        val part = minOf(s.to, DAY)
-                        drawPart(x(s.day), y(s.from), colWidth, y(part) - y(s.from), fill, radius, squareTop = false, squareBottom = s.pastMidnight)
-                        if (s.pastMidnight) {
-                            val next = nextDayIn(days, s.day)
-                            drawPart(x(next), 0f, colWidth, y(s.to - DAY), fill, radius, squareTop = true, squareBottom = false)
-                        }
+                        drawPart(x(s.day), y(s.from), colWidth, y(s.to) - y(s.from), fill, radius, squareTop = false, squareBottom = false)
                     }
 
                     // Caps, with their amount on the first part.
-                    caps.forEachIndexed { i, cap ->
+                    caps.forEachIndexed { i, saved ->
+                        val cap = if (live != null && i == pickedCap) saved.movedTo(live) else saved
                         val old = (redrawing as? Picked.Cap)?.index == i
                         for (day in days) {
                             for ((c, range) in WeekPlan.capPartsOn(listOf(cap), day)) {
@@ -339,11 +350,11 @@ fun WeekGrid(
                     val edge = Stroke(2.dp.toPx())
                     when (picked) {
                         is Picked.Hours -> {
-                            val s = picked.stretch
-                            drawRoundRect(colors.ink, Offset(x(s.day), y(s.from)), Size(colWidth, y(minOf(s.to, DAY)) - y(s.from)), radius, style = edge)
-                            if (s.pastMidnight) drawRoundRect(colors.ink, Offset(x(nextDayIn(days, s.day)), 0f), Size(colWidth, y(s.to - DAY)), radius, style = edge)
+                            val s = live?.let { picked.stretch.copy(from = it.first, to = it.second) } ?: picked.stretch
+                            drawRoundRect(colors.ink, Offset(x(s.day), y(s.from)), Size(colWidth, y(s.to) - y(s.from)), radius, style = edge)
                         }
-                        is Picked.Cap -> caps.getOrNull(picked.index)?.let { cap ->
+                        is Picked.Cap -> caps.getOrNull(picked.index)?.let { saved ->
+                            val cap = live?.let { saved.movedTo(it) } ?: saved
                             for (day in days) for ((_, range) in WeekPlan.capPartsOn(listOf(cap), day)) {
                                 drawRoundRect(colors.ink, Offset(x(day) + 3.dp.toPx(), y(range.first)), Size(colWidth - 6.dp.toPx(), y(range.last + 1) - y(range.first)), radius, style = edge)
                             }
@@ -352,23 +363,21 @@ fun WeekGrid(
                         null -> Unit
                     }
 
-                    // Handles at the ends of what is picked.
-                    picked?.let { endsOf(it, caps) }?.let { (day, from, to) ->
-                        handle(x(day) + colWidth / 2, y(resizing?.first ?: from), colors)
-                        val end = resizing?.second ?: to
-                        handle(x(if (end > DAY) nextDayIn(days, day) else day) + colWidth / 2, y(if (end > DAY) end - DAY else end), colors)
+                    // Handles at the ends of what is picked: on each day of a cap.
+                    picked?.let { spanOf(it, caps) }?.let { span ->
+                        val moved = live?.let { span.copy(from = it.first, to = it.second) } ?: span
+                        for (h in handlesOf(moved, days)) handle(x(h.day) + colWidth / 2, y(h.minute), colors)
                     }
 
                     // The stretch being drawn, and its exact start and end on the axis.
                     drawing?.let { d ->
                         val (from, to) = span(d, step)
                         for (day in daysBetween(days, d.anchorDay, d.day)) {
-                            drawPart(x(day), y(from), colWidth, y(minOf(to, DAY)) - y(from), colors.allowed.copy(alpha = 0.6f), radius, false, to > DAY)
-                            drawRoundRect(colors.ink, Offset(x(day), y(from)), Size(colWidth, y(minOf(to, DAY)) - y(from)), radius, style = Stroke(2.dp.toPx()))
-                            if (to > DAY) drawPart(x(nextDayIn(days, day)), 0f, colWidth, y(to - DAY), colors.allowed.copy(alpha = 0.6f), radius, true, false)
+                            drawPart(x(day), y(from), colWidth, y(to) - y(from), colors.allowed.copy(alpha = 0.6f), radius, false, false)
+                            drawRoundRect(colors.ink, Offset(x(day), y(from)), Size(colWidth, y(to) - y(from)), radius, style = Stroke(2.dp.toPx()))
                         }
                         liveLabel(from, y(from), axisPx, size.width, measurer, colors)
-                        liveLabel(to, y(if (to > DAY) to - DAY else to), axisPx, size.width, measurer, colors)
+                        liveLabel(to, y(to), axisPx, size.width, measurer, colors)
                     }
                     resizing?.let { (from, to) ->
                         liveLabel(from, y(from), axisPx, size.width, measurer, colors)
@@ -401,19 +410,41 @@ fun WeekGrid(
 private fun <T : Function<*>> rememberLatest(callback: T): State<T> =
     remember { mutableStateOf(callback, referentialEqualityPolicy()) }.apply { value = callback }
 
-/** The day of a picked stretch or cap, and its start and end; null for a whole day. */
-private fun endsOf(picked: Picked, caps: List<TimeCap>): Triple<Int, Int, Int>? = when (picked) {
-    is Picked.Hours -> Triple(picked.stretch.day, picked.stretch.from, picked.stretch.to)
-    is Picked.Cap -> caps.getOrNull(picked.index)?.let { Triple(it.days.first(), it.from, it.to) }
+/**
+ * What a picked stretch or cap spans: the days it starts on, [startDay] first, from [from] to [to]
+ * (minutes from the start day's midnight). [minutes] is a cap's amount, null for hours.
+ */
+internal data class Span(val days: List<Int>, val from: Int, val to: Int, val minutes: Int?) {
+    val startDay: Int get() = days.first()
+}
+
+/** A handle on the grid: in [day]'s column at [minute], at the start or the end. [nextDay]: the end of a span past midnight. */
+internal data class Handle(val day: Int, val minute: Int, val start: Boolean, val nextDay: Boolean = false)
+
+/** What [picked] spans; null for a whole day, or a cap that is gone. */
+internal fun spanOf(picked: Picked, caps: List<TimeCap>): Span? = when (picked) {
+    is Picked.Hours -> picked.stretch.let { Span(listOf(it.day), it.from, it.to, null) }
+    is Picked.Cap -> caps.getOrNull(picked.index)?.let { Span(it.days, it.from, it.to, it.minutes) }
     is Picked.Day -> null
 }
 
-/** The start and end of what is drawn: up or down from where it started, a step at least, a day at most. */
+/** The handles of [span] on the days the grid shows: a start and an end on each of its days. */
+internal fun handlesOf(span: Span, days: List<Int>): List<Handle> = span.days.filter { it in days }.flatMap { day ->
+    listOf(
+        Handle(day, span.from, start = true),
+        if (span.to > DAY) Handle(nextDayIn(days, day), span.to - DAY, start = false, nextDay = true) else Handle(day, span.to, start = false),
+    )
+}
+
+/** This cap with its hours from [hours]'s first to its second, as a handle moves them; as it is when they don't fit. */
+private fun TimeCap.movedTo(hours: Pair<Int, Int>): TimeCap = runCatching { copy(from = hours.first, to = hours.second) }.getOrDefault(this)
+
+/** The start and end of what is drawn: up or down from where it started, a step at least, within the day. */
 private fun span(d: Drawing, step: Int): Pair<Int, Int> {
     val a = d.anchorMinute
     val b = d.minute
     val from = minOf(a, b).coerceIn(0, DAY - step)
-    val to = maxOf(a, b, from + step).coerceAtMost(from + DAY)
+    val to = maxOf(a, b, from + step).coerceAtMost(DAY)
     return from to to
 }
 

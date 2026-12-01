@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
@@ -22,6 +24,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -52,9 +55,34 @@ private const val LIST_STEP = 5
 
 /**
  * What Fine-tune edits: hours from [from] to [to] on [days], or a cap of [minutes] (null for hours).
- * [to] past 1440 ends on the next day.
+ * Only a cap's [to] can pass 1440, to end on the next day.
  */
 data class FineTune(val days: List<Int>, val from: Int, val to: Int, val minutes: Int? = null)
+
+/**
+ * Fine-tune's rules for the end of hours or a cap. Hours stay within their day. A cap can end the
+ * next day, but only when the person chooses it, and it lasts a day at most.
+ */
+internal object FineTuneRules {
+    /** The end from the start day's midnight, for [to] on the start day or the [nextDay]. 00:00 on the start day is midnight. */
+    fun end(to: Int, nextDay: Boolean): Int = when {
+        nextDay -> to + DAY
+        to == 0 -> DAY
+        else -> to
+    }
+
+    /** What stops OK, as a string, or null. [minutes] is a cap's amount, null for hours. */
+    fun problem(days: List<Int>, from: Int, end: Int, minutes: Int?): Int? = when {
+        days.isEmpty() -> R.string.fine_tune_pick_day
+        end <= from -> if (minutes != null) R.string.fine_tune_cap_end_before else R.string.schedule_bad_window
+        end - from > DAY -> R.string.fine_tune_cap_day_at_most
+        minutes != null && minutes >= end - from -> R.string.limit_editor_cap_too_long
+        else -> null
+    }
+
+    /** Whether a cap whose end is at or before its start can go on to the next day. */
+    fun canEndNextDay(isCap: Boolean, from: Int, to: Int, nextDay: Boolean): Boolean = isCap && !nextDay && to != 0 && to <= from
+}
 
 /**
  * Exact start and end times from a list, the days they apply to, and a cap's amount. The way in
@@ -67,18 +95,14 @@ fun FineTuneSheet(start: FineTune, firstDay: DayOfWeek, onDismiss: () -> Unit, o
     var days by rememberSaveable { mutableStateOf(start.days) }
     var startDay by rememberSaveable { mutableIntStateOf(start.days.firstOrNull() ?: firstDay.value) }
     var from by rememberSaveable { mutableIntStateOf(start.from) }
-    var nextDay by rememberSaveable { mutableStateOf(start.to > DAY) }
+    // Only a cap ends the next day, and only by choice.
+    var nextDay by rememberSaveable { mutableStateOf(start.minutes != null && start.to > DAY) }
     var to by rememberSaveable { mutableIntStateOf(start.to % DAY) }
     var minutes by rememberSaveable { mutableStateOf(start.minutes) }
     var keypad by rememberSaveable { mutableStateOf(false) }
     val cap = minutes != null
-    val end = if (nextDay) to + DAY else if (to == 0) DAY else to
-    val problem = when {
-        days.isEmpty() -> R.string.fine_tune_pick_day
-        end <= from || end - from > DAY -> R.string.schedule_bad_window
-        cap && minutes!! >= end - from -> R.string.limit_editor_cap_too_long
-        else -> null
-    }
+    val end = FineTuneRules.end(to, nextDay)
+    val problem = FineTuneRules.problem(days, from, end, minutes)
     val locale = currentLocale()
     fun name(day: Int) = DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, locale)
 
@@ -101,15 +125,10 @@ fun FineTuneSheet(start: FineTune, firstDay: DayOfWeek, onDismiss: () -> Unit, o
                 }
                 Picker(stringResource(R.string.fine_tune_at), clockText(from), times(), Modifier.weight(1.2f)) { from = it }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val next = nextDay(startDay)
-                Picker(
-                    stringResource(R.string.fine_tune_ends),
-                    name(if (nextDay) next else startDay),
-                    listOf(startDay to name(startDay), next to name(next)),
-                    Modifier.weight(1f),
-                ) { nextDay = it != startDay }
-                Picker(stringResource(R.string.fine_tune_at), clockText(to), times(), Modifier.weight(1.2f)) { to = it }
+            Picker(stringResource(R.string.fine_tune_ends), clockText(to), times(), Modifier.fillMaxWidth()) { to = it }
+            when {
+                nextDay -> EndNote(stringResource(R.string.fine_tune_ends_next_day, clockText(to)), stringResource(R.string.fine_tune_end_same_day)) { nextDay = false }
+                to == 0 && from > 0 -> EndNote(stringResource(R.string.fine_tune_ends_midnight))
             }
             Text(stringResource(if (cap) R.string.fine_tune_cap_days else R.string.fine_tune_days), style = MaterialTheme.typography.titleSmall)
             DayChips(days, firstDay, enabled = true) { days = it }
@@ -117,6 +136,9 @@ fun FineTuneSheet(start: FineTune, firstDay: DayOfWeek, onDismiss: () -> Unit, o
                 AmountField(stringResource(R.string.limit_editor_cap_minutes), Icons.Outlined.HourglassTop, m, enabled = true) { keypad = true }
             }
             problem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (FineTuneRules.canEndNextDay(cap, from, to, nextDay)) {
+                OutlinedButton(onClick = { nextDay = true }) { Text(stringResource(R.string.fine_tune_end_next_day)) }
+            }
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
                 Button(onClick = { onSave(FineTune(days, from, end, minutes)) }, enabled = problem == null) { Text(stringResource(R.string.action_ok)) }
@@ -136,6 +158,16 @@ fun FineTuneSheet(start: FineTune, firstDay: DayOfWeek, onDismiss: () -> Unit, o
             minutes = it
             keypad = false
         }
+    }
+}
+
+/** Where the end falls, under the end time, and a button that changes it. */
+@Composable
+private fun EndNote(note: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f, fill = false))
+        action?.let { TextButton(onClick = onAction) { Text(it) } }
     }
 }
 
