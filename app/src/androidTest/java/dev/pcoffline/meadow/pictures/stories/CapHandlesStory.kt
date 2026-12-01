@@ -42,8 +42,8 @@ class CapHandlesStory : Story("Drag a cap's handles on any of its days") {
 
     @Test
     fun story() {
-        // The whole day shows at once with 15-minute steps. Put back at the end of the story.
-        AppGraph.store.setDragStep(pkg, 15)
+        // The whole day shows at once with 30-minute steps. Put back at the end of the story.
+        AppGraph.store.setDragStep(pkg, 30)
         AppGraph.store.setWeekGuideSeen()
         val cap = TimeCap(listOf(1, 2, 3), 840, 1320, 30)
         try {
@@ -62,7 +62,7 @@ class CapHandlesStory : Story("Drag a cap's handles on any of its days") {
             }
             step("Drag Tuesday's end handle up to 20:00. The cap ends at 20:00 on each day.") { dragHandle(2, 22f, 20f) }
             step("Drag Wednesday's start handle down to 15:00. The cap starts at 15:00 on each day.") { dragHandle(3, 14f, 15f) }
-            step("Drag Monday's end handle up past the start. The cap stops at 45m, and says why.") { dragHandle(1, 20f, 14f) }
+            step("Drag Monday's end handle up past the start. The cap stops an hour long, a step past 30m, and says why.") { dragHandle(1, 20f, 14f) }
         } finally {
             AppGraph.store.setDragStep(pkg, 10)
         }

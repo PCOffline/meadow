@@ -49,8 +49,8 @@ class WeekViewStory : Story("Set hours, caps and limits on one week") {
 
     @Test
     fun story() {
-        // The whole day shows at once with 15-minute steps. Put back at the end of the story.
-        AppGraph.store.setDragStep(pkg, 15)
+        // The whole day shows at once with 30-minute steps. Put back at the end of the story.
+        AppGraph.store.setDragStep(pkg, 30)
         AppGraph.store.setWeekGuideSeen()
         try {
             show(firstCaption = "A new limit: 30m a day. Each hour is allowed until hours are drawn.") {

@@ -29,8 +29,8 @@ class StillPressStory : Story("Press and hold with no drag says how to draw") {
 
     @Test
     fun story() {
-        // The whole day shows at once with 15-minute steps. Put back at the end of the story.
-        AppGraph.store.setDragStep(pkg, 15)
+        // The whole day shows at once with 30-minute steps. Put back at the end of the story.
+        AppGraph.store.setDragStep(pkg, 30)
         AppGraph.store.setWeekGuideSeen()
         try {
             show(firstCaption = "A new limit: each hour is allowed until hours are drawn.") {

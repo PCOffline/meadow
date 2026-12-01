@@ -53,7 +53,7 @@ class WeekCardTest : ScreenTest() {
     private var limit by mutableStateOf(WeekLimit(weekdays, emptyList(), 30, 180, emptyMap()))
     private val snackbar = SnackbarHostState()
 
-    private fun card(enabled: Boolean = true, waiting: Boolean = false, step: Int = 15) =
+    private fun card(enabled: Boolean = true, waiting: Boolean = false, step: Int = 30) =
         compose.setContent {
             MeadowTheme(GardenTheme.MEADOW, DarkMode.LIGHT) {
                 AppBackground {
@@ -185,9 +185,9 @@ class WeekCardTest : ScreenTest() {
     @Test
     fun `a long press and a drag draw hours, in steps`() {
         limit = limit.copy(schedule = Schedule(mapOf(2 to emptyList())))
-        card(step = 15)
+        card(step = 30)
         day(2).performTouchInput {
-            // The whole day shows: 10:00 is 10/24 of the way down, 14:00 is 14/24.
+            // The whole day shows at 30m: 10:00 is 10/24 of the way down, 14:00 is 14/24.
             val x = center.x
             down(androidx.compose.ui.geometry.Offset(x, height * 10f / 24f))
             advanceEventTime(1_000)
@@ -200,7 +200,7 @@ class WeekCardTest : ScreenTest() {
         assertEquals(1, windows.size)
         assertTrue("$windows starts near 10:00", windows.single().from in 585..615)
         assertTrue("$windows ends near 14:00", windows.single().to in 825..855)
-        assertTrue("$windows moves in 15-minute steps", windows.single().from % 15 == 0 && windows.single().to % 15 == 0)
+        assertTrue("$windows moves in 30-minute steps", windows.single().from % 30 == 0 && windows.single().to % 30 == 0)
     }
 
     @Test

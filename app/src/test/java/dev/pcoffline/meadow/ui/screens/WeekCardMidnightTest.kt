@@ -61,7 +61,7 @@ class WeekCardMidnightTest : ScreenTest() {
                 AppBackground {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            WeekCard(limit, DayOfWeek.MONDAY, 15, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
+                            WeekCard(limit, DayOfWeek.MONDAY, 30, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
                         }
                     }
                 }

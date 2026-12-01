@@ -64,6 +64,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +103,8 @@ import dev.pcoffline.meadow.ui.daysText
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.theme.Garden
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
@@ -194,7 +198,11 @@ fun WeekCard(
     var steps by rememberSaveable { mutableStateOf(false) }
     // A day's stretches from before it was allowed all day or rested, to bring back with Hours.
     val earlierHours = remember { mutableStateMapOf<Int, List<TimeWindow>>() }
-    var hoursShown by rememberSaveable(step) { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
+    var hoursShown by rememberSaveable { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
+    // The step the grid last zoomed for, and the hour to keep in the middle at the next zoom (null:
+    // open at the first stretch).
+    var zoomedFor by rememberSaveable { mutableIntStateOf(step) }
+    var keepMiddle by remember { mutableStateOf<Float?>(null) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val config = LocalConfiguration.current
@@ -315,12 +323,30 @@ fun WeekCard(
         CustomAccessibilityAction(res.getString(R.string.week_zoom_out)) { hoursShown = (hoursShown * 2).coerceAtMost(24f); true },
     )
 
-    // Zoomed in, the hours open at the first stretch.
+    // A new step zooms the grid to its hours, around the hour in the middle of what shows.
+    LaunchedEffect(step) {
+        if (zoomedFor == step) return@LaunchedEffect
+        val viewPx = with(density) { GRID_HEIGHT.toPx() }
+        keepMiddle = (scroll.value + viewPx / 2) / (viewPx / hoursShown)
+        zoomedFor = step
+        hoursShown = WeekPlan.hoursOnScreen(step).toFloat()
+    }
+    // Zoomed in by − or +, the hours open at the first stretch.
     LaunchedEffect(hoursShown) {
+        val middle = keepMiddle
+        keepMiddle = null
         if (hoursShown >= 24f) return@LaunchedEffect
-        val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
-        val hourPx = with(density) { (GRID_HEIGHT / hoursShown).toPx() }
-        scroll.scrollTo(((first - 60).coerceAtLeast(0) / 60f * hourPx).toInt())
+        val viewPx = with(density) { GRID_HEIGHT.toPx() }
+        val hourPx = viewPx / hoursShown
+        // Wait for the grid's new height, so that the scroll can reach the hours.
+        withTimeoutOrNull(1_000) { snapshotFlow { scroll.maxValue }.first { it >= (hourPx * 24 - viewPx).toInt() - 1 } }
+        val top = if (middle != null) {
+            middle * hourPx - viewPx / 2
+        } else {
+            val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
+            (first - 60).coerceAtLeast(0) / 60f * hourPx
+        }
+        scroll.scrollTo(top.toInt().coerceIn(0, scroll.maxValue))
     }
 
     Column(modifier.fillMaxWidth()) {
