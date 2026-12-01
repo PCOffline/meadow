@@ -111,6 +111,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - After a save, the editor closes and a note shows at the bottom of the screen for a while
   (`toast` in `ui/UiSupport.kt`). It takes each tap on what is under it. Call
   `waitForSnackbarToGo` before the next tap.
+- Tap with `tapAtRest` where the screen can still move: in a sheet after typing, and in a list
+  that news from the backend changes. Compose's idle waits for neither the keyboard nor the
+  backend, and a tap on something that moves is lost.
+- After a change on the backend, wait until the screen shows it too, before the next tap.
 
 ### Stories and pictures
 
