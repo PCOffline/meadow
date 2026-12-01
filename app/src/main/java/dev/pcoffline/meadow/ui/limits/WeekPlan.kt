@@ -127,8 +127,13 @@ object WeekPlan {
     /** The shortest length of a cap of [minutes] that a drag in steps of [step] can give: a step past its amount. */
     fun shortestCap(minutes: Int, step: Int): Int = (minutes / step + 1) * step
 
-    /** How many hours the grid shows at once for [step]: all day, or half of it for 5 minutes. */
-    fun hoursOnScreen(step: Int): Int = if (step <= 5) 12 else 24
+    /** How many hours the grid shows at once for [step]: a smaller step zooms in, so that it shows. */
+    fun hoursOnScreen(step: Int): Int = when {
+        step <= 5 -> 6
+        step <= 10 -> 12
+        step <= 15 -> 18
+        else -> 24
+    }
 
     /**
      * A cap's parts as the week card draws them on [day]: its own hours, and the early hours of a

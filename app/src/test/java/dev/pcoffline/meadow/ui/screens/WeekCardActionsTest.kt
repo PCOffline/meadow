@@ -51,7 +51,7 @@ import java.util.Locale
 class WeekCardActionsTest : ScreenTest() {
     private val weekdays = Schedule((1..5).associateWith { listOf(TimeWindow(600, 1320)) })
     private var limit by mutableStateOf(WeekLimit(weekdays, emptyList(), 30, 180, emptyMap()))
-    private var step by mutableIntStateOf(15)
+    private var step by mutableIntStateOf(30)
     private val snackbar = SnackbarHostState()
 
     private fun card() = compose.setContent {
@@ -177,14 +177,15 @@ class WeekCardActionsTest : ScreenTest() {
     @Test
     fun `the ruler picks the drag steps, and small steps zoom the hours in`() {
         card()
-        compose.onNodeWithContentDescription(text(R.string.week_steps_now, "15m")).performClick()
+        compose.onNodeWithContentDescription(text(R.string.week_steps_now, "30m")).performClick()
         compose.onNode(hasText("5m")).performClick()
         assertEquals(5, step)
-        // Zoomed in for 5m, − and + show under the grid.
+        // Zoomed in to 6 hours for 5m, − and + show under the grid.
         compose.onNodeWithContentDescription(text(R.string.week_zoom_in)).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).performClick()
         assertAccessible()
-        // Back out to the whole day, they go away.
+        // Back out to the whole day (6, 12, then 24 hours), they go away.
+        compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).assertDoesNotExist()
         day(1).act(R.string.week_zoom_in)

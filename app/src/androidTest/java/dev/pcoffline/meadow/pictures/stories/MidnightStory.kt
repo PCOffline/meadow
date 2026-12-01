@@ -36,8 +36,8 @@ class MidnightStory : Story("Hours stay on their day; a cap goes past midnight o
 
     @Test
     fun story() {
-        // The whole day shows at once with 15-minute steps. Put back at the end of the story.
-        AppGraph.store.setDragStep(pkg, 15)
+        // The whole day shows at once with 30-minute steps. Put back at the end of the story.
+        AppGraph.store.setDragStep(pkg, 30)
         AppGraph.store.setWeekGuideSeen()
         // Friday 20:00 to 02:00 as saved before: Friday's hours to 24:00 and Saturday's from 00:00.
         val hours = Schedule(mapOf(5 to listOf(TimeWindow(1200, 1440)), 6 to listOf(TimeWindow(0, 120), TimeWindow(600, 1320))))

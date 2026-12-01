@@ -54,7 +54,7 @@ class WeekCardCapHandlesTest : ScreenTest() {
                 AppBackground {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            WeekCard(limit, DayOfWeek.MONDAY, 15, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
+                            WeekCard(limit, DayOfWeek.MONDAY, 30, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
                         }
                     }
                 }
@@ -131,9 +131,9 @@ class WeekCardCapHandlesTest : ScreenTest() {
     fun `a cap stops at its shortest length and says so once`() {
         card(listOf(TimeCap(listOf(1), 840, 1320, 30)))
         tap(1, 16f)
-        // To 14:30, past the shortest length: a step longer than 30m, at 15m steps, is 45m.
+        // To 14:30, past the shortest length: a step longer than 30m, at 30m steps, is 60m.
         dragHandle(1, 22f, 14.5f)
-        assertEquals(840 + 45, limit.caps.single().to)
+        assertEquals(840 + 60, limit.caps.single().to)
         assertEquals(text(R.string.limit_editor_cap_too_long), snack())
     }
 

@@ -120,9 +120,10 @@ class WeekPlanTest {
         assertEquals(615, WeekPlan.snap(613, 5))
         assertEquals(0, WeekPlan.snap(-20, 15))
         assertEquals(2880, WeekPlan.snap(3000, 15))
-        assertEquals(12, WeekPlan.hoursOnScreen(5))
-        assertEquals(24, WeekPlan.hoursOnScreen(10))
-        assertEquals(24, WeekPlan.hoursOnScreen(15))
+        // Each drag step zooms the grid (#248).
+        assertEquals(6, WeekPlan.hoursOnScreen(5))
+        assertEquals(12, WeekPlan.hoursOnScreen(10))
+        assertEquals(18, WeekPlan.hoursOnScreen(15))
         assertEquals(24, WeekPlan.hoursOnScreen(30))
     }
 

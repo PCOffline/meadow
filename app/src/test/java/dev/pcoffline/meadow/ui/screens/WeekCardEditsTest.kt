@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Schedule
@@ -37,6 +38,8 @@ import dev.pcoffline.meadow.ui.theme.GardenTheme
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -60,12 +63,24 @@ class WeekCardEditsTest : ScreenTest() {
             AppBackground {
                 CompositionLocalProvider(LocalSnackbar provides snackbar) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        WeekCard(limit, DayOfWeek.MONDAY, 15, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
+                        WeekCard(limit, DayOfWeek.MONDAY, 30, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
                     }
                 }
             }
         }
     }
+
+    // The editor reads the drag step this phone keeps: 30m shows the whole day. Put back after each test.
+    private var savedStep: Int? = null
+
+    @Before
+    fun wholeDay() {
+        savedStep = AppGraph.store.dragStep(pkg)
+        AppGraph.store.setDragStep(pkg, 30)
+    }
+
+    @After
+    fun putBackStep() = AppGraph.store.setDragStep(pkg, savedStep ?: 0)
 
     private fun editor(existing: AppLimit?) = show {
         LimitEditor(pkg, LimitEditorState(existing = existing, appName = "Instagram", loaded = true), onDone = {})
