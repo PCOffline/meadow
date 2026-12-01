@@ -112,7 +112,8 @@ private data class Drawing(val anchorDay: Int, val anchorMinute: Int, val day: I
  * The week's hours as a grid: a column for each of [days] (in the order the week starts), hours
  * from top to bottom. Green is allowed, stripes are resting, dots are a cap.
  *
- * - A long press, then a drag, draws hours on the days it crosses. [onDraw] gets them.
+ * - A long press, then a drag, draws hours on the days it crosses. [onDraw] gets them. A press
+ *   that ends with no drag draws nothing: [onStill] hears it.
  * - With [redrawing], a plain drag draws, without the long press.
  * - A tap picks a stretch, a cap, or nothing ([onTap]).
  * - The ends of what is [picked] have handles, on each of a cap's days: a drag moves that end
@@ -137,6 +138,7 @@ fun WeekGrid(
     onTap: (day: Int, minute: Int) -> Unit,
     onDraw: (days: List<Int>, from: Int, to: Int) -> Unit,
     onResize: (from: Int, to: Int, tooShort: Boolean) -> Unit,
+    onStill: () -> Unit,
     dayDescription: (Int) -> String,
     dayActions: (Int) -> List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
@@ -159,6 +161,7 @@ fun WeekGrid(
     val capsNow by rememberUpdatedState(caps)
     val tap by rememberLatest(onTap)
     val zoom by rememberLatest(onZoom)
+    val still by rememberLatest(onStill)
 
     Box(modifier.fillMaxWidth().height(minOf(height, contentHeight))) {
         Box(
@@ -242,6 +245,8 @@ fun WeekGrid(
                             val anchorMinute = WeekPlan.snap(minuteAt(down.position.y), stepNow, DAY - stepNow)
                             drawing = Drawing(anchorDay, anchorMinute, anchorDay, anchorMinute + stepNow)
                             var lastStep = anchorMinute
+                            // A press that ends where it started draws nothing.
+                            var moved = false
                             drag(start.id) { change ->
                                 change.consume()
                                 val y = change.position.y
@@ -251,17 +256,20 @@ fun WeekGrid(
                                     lastStep = minute
                                 }
                                 drawing = Drawing(anchorDay, anchorMinute, dayAt(change.position.x), minute)
+                                if (minute != anchorMinute || dayAt(change.position.x) != anchorDay) moved = true
                                 // Near the top or bottom of what shows, the hours scroll on.
                                 val inView = y - scroll.value
                                 val viewHeight = height.toPx()
                                 if (inView < edgePx) scope.launch { scroll.scrollBy(-hourPx / 4) }
                                 if (inView > viewHeight - edgePx) scope.launch { scroll.scrollBy(hourPx / 4) }
                             }
-                            drawing?.let { d ->
-                                val (from, to) = span(d, stepNow)
-                                draw(daysBetween(days, d.anchorDay, d.day), from, to)
-                            }
+                            val drawn = drawing
                             drawing = null
+                            when {
+                                drawn == null -> Unit
+                                moved -> span(drawn, stepNow).let { (from, to) -> draw(daysBetween(days, drawn.anchorDay, drawn.day), from, to) }
+                                else -> still()
+                            }
                         }
                     }
                     .pointerInput(days, hoursShown) {

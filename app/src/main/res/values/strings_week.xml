@@ -68,6 +68,7 @@
     <string name="fine_tune_end_next_day">End the next day</string>
     <string name="fine_tune_end_same_day">End the same day</string>
     <string name="week_past_midnight">Past midnight</string>
+    <string name="week_drag_hint">Drag up or down to set the hours.</string>
     <string name="week_end_at_midnight">End at midnight</string>
     <string name="week_a11y_cap_next_day">Up to %1$s from %2$s to %3$s the next day</string>
 

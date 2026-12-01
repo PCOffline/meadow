@@ -214,4 +214,18 @@ class WeekCardEditsTest : ScreenTest() {
         dragHandle(1, 22f, 21f)
         assertEquals(1260, limit.caps.single().to)
     }
+
+    @Test
+    fun `a long press with no drag draws nothing and says how to draw`() {
+        limit = limit.copy(schedule = Schedule(mapOf(sun)))
+        card()
+        day(1).performScrollTo().performTouchInput {
+            down(Offset(center.x, height * 10f / 24f))
+            advanceEventTime(1_000)
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(Schedule(mapOf(sun)), limit.schedule)
+        assertEquals(text(R.string.week_drag_hint), snackbar.currentSnackbarData?.visuals?.message)
+    }
 }

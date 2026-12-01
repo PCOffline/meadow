@@ -363,6 +363,7 @@ fun WeekIfApproved(limit: AppLimit, modifier: Modifier = Modifier) {
                 onTap = { _, _ -> },
                 onDraw = { _, _, _ -> },
                 onResize = { _, _, _ -> },
+                onStill = {},
                 dayDescription = { "" },
                 dayActions = { emptyList() },
                 height = 140.dp,

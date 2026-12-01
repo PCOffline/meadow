@@ -202,6 +202,7 @@ fun WeekCard(
     val tooMany = stringResource(R.string.week_too_many, MAX_WINDOWS)
     val allowedAll = stringResource(R.string.week_allow_all_done)
     val undo = stringResource(R.string.week_undo)
+    val dragHint = stringResource(R.string.week_drag_hint)
 
     fun say(message: String, onUndo: (() -> Unit)? = null) {
         scope.launch {
@@ -359,6 +360,7 @@ fun WeekCard(
                     onTap = { day, minute -> if (redrawing == null) picked = pickAt(day, minute).takeUnless { it == picked } },
                     onDraw = ::drawn,
                     onResize = ::resized,
+                    onStill = { say(dragHint) },
                     dayDescription = ::dayDescription,
                     dayActions = ::dayActions,
                 )
