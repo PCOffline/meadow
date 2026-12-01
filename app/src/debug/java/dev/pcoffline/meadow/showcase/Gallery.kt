@@ -478,8 +478,14 @@ internal object Scenarios {
                 ) {}
             }
         },
-        Scenario("Limit", "Fine-tune hours") { Page { FineTuneSheet(FineTune(listOf(5), 1320, 1560), DayOfWeek.MONDAY, onDismiss = {}) {} } },
-        Scenario("Limit", "Fine-tune a cap") { Page { FineTuneSheet(FineTune(listOf(6, 7), 840, 1320, 30), DayOfWeek.MONDAY, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune hours") { Page { FineTuneSheet(FineTune(listOf(1, 2), 600, 1080), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune hours to midnight") { Page { FineTuneSheet(FineTune(listOf(5), 1320, 1440), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune hours that end before they start") { Page { FineTuneSheet(FineTune(listOf(1), 960, 600), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune with no day chosen") { Page { FineTuneSheet(FineTune(emptyList(), 600, 1080), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap") { Page { FineTuneSheet(FineTune(listOf(6, 7), 840, 1320, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap that ends before it starts") { Page { FineTuneSheet(FineTune(listOf(5), 1260, 60, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap that ends the next day") { Page { FineTuneSheet(FineTune(listOf(5), 1260, 1500, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap shorter than its amount") { Page { FineTuneSheet(FineTune(listOf(1), 840, 860, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
         Scenario("Limit", "Breaks, off and on") { BreaksDemo() },
         Scenario("Limit", "The keypad for a break, under 6m") {
             Page {

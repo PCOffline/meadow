@@ -538,7 +538,7 @@ fun WeekCard(
     }
 
     tuning?.let { t ->
-        FineTuneSheet(t.start, firstDay, onDismiss = { tuning = null }) { result ->
+        FineTuneSheet(t.start, firstDay, step, onDismiss = { tuning = null }) { result ->
             tuning = null
             zoomBack()
             if (result.minutes != null) {
