@@ -18,6 +18,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
@@ -162,10 +164,14 @@ class WeekCardMidnightTest : ScreenTest() {
         tap(1, 23f)
         node(R.string.week_fine_tune).performScrollTo().performClick()
         node(R.string.fine_tune_ends_midnight).assertExists()
-        compose.onNodeWithText(text(R.string.fine_tune_ends)).performClick()
-        compose.onNodeWithText(clockText(1260)).performScrollTo().performClick()
+        // To 21:00, before 22:00: on a 12-hour phone, 9 with PM.
+        compose.onNodeWithContentDescription(text(R.string.fine_tune_to_hour)).performTextReplacement(if (is24()) "21" else "9")
+        compose.onNodeWithContentDescription(text(R.string.fine_tune_to_minute)).performTextReplacement("00")
+        if (!is24()) compose.onNodeWithText(java.text.DateFormatSymbols.getInstance().amPmStrings[0]).performClick()
         node(R.string.schedule_bad_window).assertExists()
         node(R.string.fine_tune_end_next_day).assertDoesNotExist()
         node(R.string.action_ok).assertIsNotEnabled()
     }
+
+    private fun is24() = android.text.format.DateFormat.is24HourFormat(app)
 }

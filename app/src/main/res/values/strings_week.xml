@@ -55,11 +55,19 @@
 
     <!-- Fine-tune: exact times, and the way in without a drag. -->
     <string name="fine_tune_title">Fine-tune hours</string>
-    <string name="fine_tune_starts">Starts</string>
-    <string name="fine_tune_ends">Ends</string>
-    <string name="fine_tune_at">at</string>
-    <string name="fine_tune_days">Days with these hours</string>
-    <string name="fine_tune_cap_days">Days with this cap</string>
+    <string name="fine_tune_on">On</string>
+    <string name="fine_tune_from">From</string>
+    <string name="fine_tune_to">To</string>
+    <string name="fine_tune_from_hour">From, hour</string>
+    <string name="fine_tune_from_minute">From, minute</string>
+    <string name="fine_tune_to_hour">To, hour</string>
+    <string name="fine_tune_to_minute">To, minute</string>
+    <string name="fine_tune_from_earlier">From, earlier</string>
+    <string name="fine_tune_from_later">From, later</string>
+    <string name="fine_tune_to_earlier">To, earlier</string>
+    <string name="fine_tune_to_later">To, later</string>
+    <string name="fine_tune_real_time">Enter a real time.</string>
+    <string name="fine_tune_cap_longer">A cap must be longer than its amount.</string>
     <string name="fine_tune_pick_day">Choose one or more days.</string>
     <string name="fine_tune_cap_end_before">The end is before the start.</string>
     <string name="fine_tune_cap_day_at_most">A cap can last a day at most.</string>
