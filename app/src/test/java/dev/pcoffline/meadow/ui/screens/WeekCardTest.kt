@@ -23,6 +23,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
@@ -186,16 +187,8 @@ class WeekCardTest : ScreenTest() {
     fun `a long press and a drag draw hours, in steps`() {
         limit = limit.copy(schedule = Schedule(mapOf(2 to emptyList())))
         card(step = 30)
-        day(2).performTouchInput {
-            // The whole day shows at 30m: 10:00 is 10/24 of the way down, 14:00 is 14/24.
-            val x = center.x
-            down(androidx.compose.ui.geometry.Offset(x, height * 10f / 24f))
-            advanceEventTime(1_000)
-            moveTo(androidx.compose.ui.geometry.Offset(x, height * 12f / 24f))
-            moveTo(androidx.compose.ui.geometry.Offset(x, height * 14f / 24f))
-            up()
-        }
-        compose.waitForIdle()
+        // A long press at 10:00, then the finger goes as far as 8 steps take (#246).
+        WeekGridTouch(compose, compose.density, 30, compose::waitForIdle).draw(2, 10f, 14f)
         val windows = limit.schedule!!.days[2]!!
         assertEquals(1, windows.size)
         assertTrue("$windows starts near 10:00", windows.single().from in 585..615)

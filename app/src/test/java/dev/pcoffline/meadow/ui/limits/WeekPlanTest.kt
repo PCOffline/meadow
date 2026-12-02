@@ -185,4 +185,36 @@ class WeekPlanTest {
         assertNull(spanOf(Picked.Cap(0), emptyList()))
         assertNull(spanOf(Picked.Day(1), emptyList()))
     }
+
+    @Test
+    fun `an edge moves a step for each 12dp near the start, and faster further away`() {
+        assertEquals(0, WeekPlan.fineSteps(0f))
+        assertEquals(0, WeekPlan.fineSteps(5f))
+        assertEquals(1, WeekPlan.fineSteps(12f))
+        assertEquals(-1, WeekPlan.fineSteps(-12f))
+        // 80dp: 6.7 steps by distance, and one more for going far: 8.
+        assertEquals(8, WeekPlan.fineSteps(80f))
+        assertEquals(37, WeekPlan.fineSteps(288f))
+        assertEquals(-37, WeekPlan.fineSteps(-288f))
+    }
+
+    @Test
+    fun `while an edit is under the finger, one step is 14dp`() {
+        // A grid 288dp tall: at 5m, 288 / 14 steps of 5 minutes, about 1.7 hours.
+        assertEquals(288f / 14 * 5 / 60, WeekPlan.editingHours(5, 288f), 0.001f)
+        assertEquals(288f / 14 * 30 / 60, WeekPlan.editingHours(30, 288f), 0.001f)
+    }
+
+    @Test
+    fun `the grid's times follow the phone's 12- or 24-hour setting`() {
+        assertEquals("08:55", gridClock(535, is24 = true))
+        assertEquals("24:00", gridClock(1440, is24 = true))
+        assertEquals("8:55 AM", gridClock(535, is24 = false))
+        assertEquals("12:00 PM", gridClock(720, is24 = false))
+        assertEquals("12:00 AM", gridClock(1440, is24 = false))
+        assertEquals("08", axisLabel(8, whole = false, is24 = true))
+        assertEquals("08:00", axisLabel(8, whole = true, is24 = true))
+        assertEquals("8 PM", axisLabel(20, whole = true, is24 = false))
+        assertEquals("12 AM", axisLabel(0, whole = false, is24 = false))
+    }
 }

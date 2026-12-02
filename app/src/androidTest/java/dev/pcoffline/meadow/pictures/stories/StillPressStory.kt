@@ -3,12 +3,9 @@ package dev.pcoffline.meadow.pictures.stories
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.ui.limits.BackTopBar
 import dev.pcoffline.meadow.ui.limits.LimitEditor
 import dev.pcoffline.meadow.ui.limits.LimitEditorState
@@ -24,8 +21,8 @@ class StillPressStory : Story("Press and hold with no drag says how to draw") {
     private fun text(id: Int) = compose.activity.getString(id)
     private fun full(day: Int) = DayOfWeek.of(day).getDisplayName(TextStyle.FULL, Locale.getDefault())
 
-    /** [day]'s column in the grid. */
-    private fun column(day: Int) = compose.onNode(hasContentDescription("${full(day)}.", substring = true))
+    // The finger on the grid: it drags by steps, at the story's 30m step (#246).
+    private val touch by lazy { WeekGridTouch(compose, compose.density, 30, compose::waitForIdle) }
 
     @Test
     fun story() {
@@ -40,20 +37,10 @@ class StillPressStory : Story("Press and hold with no drag says how to draw") {
                 }
             }
             step("Press and hold Monday at 10:00, then let go with no drag: nothing is drawn, and a note says to drag.") {
-                column(1).performScrollTo().performTouchInput {
-                    down(Offset(center.x, height * 10f / 24f))
-                    advanceEventTime(800)
-                    up()
-                }
+                touch.hold(1, 10f)
             }
             step("Press and hold again, and drag down to 18:00: Monday gets 10:00 to 18:00.") {
-                column(1).performScrollTo().performTouchInput {
-                    down(Offset(center.x, height * 10f / 24f))
-                    advanceEventTime(800)
-                    moveTo(Offset(center.x, height * 14f / 24f))
-                    moveTo(Offset(center.x, height * 18f / 24f))
-                    up()
-                }
+                touch.draw(1, 10f, 18f)
             }
         } finally {
             AppGraph.store.setDragStep(pkg, 10)
