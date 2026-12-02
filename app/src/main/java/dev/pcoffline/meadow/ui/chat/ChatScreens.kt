@@ -267,7 +267,8 @@ private fun NewLine(modifier: Modifier) {
  * that's already [invited]. [onSendPicture] gets photos or GIFs, picked or from the keyboard, and
  * [uploading] says how many are still on their way;
  * [pictureFile] fetches one to show (null once it's gone). Up top, [onOpenGarden] opens the garden
- * of someone I look after, and a Bumblebee of mine can be removed (or kept, while leaving).
+ * of someone I look after, and a Bumblebee of mine can be removed with [removeBee] (or kept with
+ * [keepBee], while leaving).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -289,6 +290,8 @@ fun ChatContent(
     // A limit card's Copy, or Change on a suggested one: opens my limit editor from it.
     onCopyLimit: (AppLimit) -> Unit = {},
     pictureFile: suspend (path: String) -> File? = { AppGraph.chatMedia.file(it) },
+    removeBee: suspend (uid: String) -> Unit = { AppGraph.social.removeApprover(it) },
+    keepBee: suspend (uid: String) -> Unit = { AppGraph.social.cancelRemoval(it) },
     requestCard: @Composable (requestId: String, mine: Boolean) -> Unit = { id, mine -> RequestMessage(id, profile.uid, mine) },
 ) {
     val draft = rememberTextFieldState()
@@ -357,7 +360,7 @@ fun ChatContent(
         val title = chat?.otherName(profile.uid).orEmpty()
         // With a photo, the emoji follows the name, so it still shows.
         BackTopBar(chat?.otherAvatar(profile.uid)?.nameWithEmoji(title) ?: title, onBack = onBack) {
-            if (chat != null) PersonActions(chat.otherId(profile.uid), title, profile, onOpenGarden)
+            if (chat != null) PersonActions(chat.otherId(profile.uid), title, profile, onOpenGarden, removeBee, keepBee)
         }
         if (chat != null) BeeAsks(chat, profile, invited, onAskBee)
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -687,10 +690,18 @@ private fun BeeAsks(chat: Chat, profile: UserProfile, invited: Boolean, onAsk: s
 
 /**
  * What I can do about [uid] from our chat: see their garden if I look after it, and remove them
- * as my Bumblebee (it takes a day, so until then, keep them).
+ * as my Bumblebee (it takes a day, so until then, keep them). Both wait while one of them runs:
+ * sync can show the removal, and offer Keep, before the removal answers.
  */
 @Composable
-private fun PersonActions(uid: String, name: String, profile: UserProfile, onOpenGarden: (String) -> Unit) {
+private fun PersonActions(
+    uid: String,
+    name: String,
+    profile: UserProfile,
+    onOpenGarden: (String) -> Unit,
+    removeBee: suspend (uid: String) -> Unit,
+    keepBee: suspend (uid: String) -> Unit,
+) {
     if (uid in profile.approveeIds) {
         IconButton(onClick = { onOpenGarden(uid) }) {
             Icon(Icons.Outlined.LocalFlorist, contentDescription = stringResource(R.string.chat_see_garden, name))
@@ -707,12 +718,12 @@ private fun PersonActions(uid: String, name: String, profile: UserProfile, onOpe
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_more)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (leaving) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.chat_keep_bee)) }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.chat_keep_bee)) }, enabled = !action.busy, onClick = {
                     menu = false
-                    action.run(successMessage = kept) { AppGraph.social.cancelRemoval(uid) }
+                    action.run(successMessage = kept) { keepBee(uid) }
                 })
             } else {
-                DropdownMenuItem(text = { Text(stringResource(R.string.chat_remove_bee)) }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.chat_remove_bee)) }, enabled = !action.busy, onClick = {
                     menu = false
                     confirm = true
                 })
@@ -727,7 +738,7 @@ private fun PersonActions(uid: String, name: String, profile: UserProfile, onOpe
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
-                    action.run(successMessage = removing) { AppGraph.social.removeApprover(uid) }
+                    action.run(successMessage = removing) { removeBee(uid) }
                 }) { Text(stringResource(R.string.action_remove)) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.action_keep)) } },
