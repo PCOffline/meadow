@@ -139,6 +139,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   `AppGraph.store`, and put it back at the end of the story.
 - A story that fails partway still lets the Pictures job pass: its table ends early. Read the
   job's log for `failed test(s)` each time.
+- Name no clock time in a story caption. The Pictures emulator says times in its own clock style
+  (6:00 PM), so a caption that says 18:00 doesn't match its picture.
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
