@@ -51,13 +51,15 @@ fun LimitWeek(
     val week by AppGraph.store.weekRule.collectAsStateWithLifecycle()
     val days = weekFrom(week.first)
     val locale = currentLocale()
+    // Named apart from the semantics action `onClick` that it calls.
+    val tap = onClick
     Box(
         modifier.fillMaxWidth().clearAndSetSemantics {
             description?.let { contentDescription = it }
-            if (onClick != null) {
+            if (tap != null) {
                 role = Role.Button
                 onClick(label = clickLabel) {
-                    onClick()
+                    tap()
                     true
                 }
             }
@@ -99,6 +101,6 @@ fun LimitWeek(
             )
         }
         // On top of the grid, which takes each tap for itself.
-        if (onClick != null) Box(Modifier.matchParentSize().clickable(onClick = onClick))
+        if (tap != null) Box(Modifier.matchParentSize().clickable(onClick = tap))
     }
 }
