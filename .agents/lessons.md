@@ -98,6 +98,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
   stay there.
 - Test offline paths with `backend.db.disableNetwork()`. Turn the network on again in a
   `finally` block.
+- Before the next tap, wait until the screen shows each change on the backend, and shows that the
+  action that made it ended (its message, or its button on again). A Cloud Function writes before
+  it answers, so the data can arrive while the action still runs, and `ActionState.run` drops each
+  tap until it ends. The lost tap shows only as a wait that runs out.
 - Test an editor with several edits in a row. A bug that keeps the first state, such as a
   callback that holds the first value, passes each test with one edit (#239).
 
@@ -130,7 +134,6 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Tap with `tapAtRest` where the screen can still move: in a sheet after typing, and in a list
   that news from the backend changes. Compose's idle waits for neither the keyboard nor the
   backend, and a tap on something that moves is lost.
-- After a change on the backend, wait until the screen shows it too, before the next tap.
 
 ### Stories and pictures
 

@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Looper
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -40,6 +41,9 @@ object LocalDocs {
             wait(disableNetwork())
         }.also { db = it }
     }
+
+    /** A new document that holds nothing yet. Writes to it stay in the cache. */
+    fun newRef(app: Application): DocumentReference = db(app).collection("local${++count}").document("doc${++count}")
 
     /** A document with [fields], as a phone reads it. Its id is [id]. */
     fun doc(app: Application, fields: Map<String, Any?>, id: String = "doc${++count}"): DocumentSnapshot {
