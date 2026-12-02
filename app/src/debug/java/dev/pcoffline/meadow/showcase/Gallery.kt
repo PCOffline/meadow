@@ -52,6 +52,8 @@ import dev.pcoffline.meadow.data.ChatMessage
 import androidx.compose.material.icons.outlined.Bedtime
 import dev.pcoffline.meadow.ui.limits.BreaksCard
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.Grant
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.UserProfile
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.RequestType
@@ -390,6 +392,37 @@ private object Demo {
                 outsideHours = true, untilScheduleChangeMs = 3 * 60 * MIN,
             ),
         )
+    /** TikTok's 30m cap from 14:00 to 18:00 is used (#254). */
+    val restCap
+        get() = rest.copy(
+            budget = AppBudget(
+                AppLimit("demo.tiktok", "TikTok", 60, 0), usedTodayMs = 30 * MIN, usedWeekMs = 30 * MIN, bonusTodayMinutes = 0, bonusWeekMinutes = 0,
+                capRemainingMs = 0, untilCapEndsMs = 2 * 60 * MIN,
+            ),
+        )
+
+    /** Today's and this week's time are both used: the week ends last, so the ask is for it (#254). */
+    val restDayAndWeek
+        get() = rest.copy(
+            budget = AppBudget(
+                AppLimit("demo.tiktok", "TikTok", 30, 300), usedTodayMs = 30 * MIN, usedWeekMs = 300 * MIN, bonusTodayMinutes = 0, bonusWeekMinutes = 0,
+                untilDayEndsMs = 10 * 60 * MIN, untilWeekEndsMs = 3 * 24 * 60 * MIN,
+            ),
+        )
+
+    /** After a yes, by the grant's reason (#254). */
+    private fun yes(budget: AppBudget, vararg reasons: RestReason) =
+        rest.copy(budget = budget, grant = Grant("g", "demo.tiktok", 15, "", now, reasons.toList()))
+    val restYesWeek get() = yes(restDayAndWeek.budget!!.copy(bonusTodayMinutes = 15, bonusWeekMinutes = 15), RestReason.WEEK, RestReason.DAY)
+    val restYesHours get() = yes(restHours.budget!!.copy(outsideHoursAllowanceMs = 15 * MIN), RestReason.HOURS)
+    val restYesCap get() = yes(restCap.budget!!.copy(capRemainingMs = 15 * MIN), RestReason.CAP)
+
+    /** Robin asks about TikTok, for each reason it can rest (#254). */
+    fun askFor(reason: RestReason) = DemoGarden.askFromAna.copy(
+        packageName = "demo.tiktok", appName = "TikTok", minutes = 15, reasons = listOf(reason),
+        capFrom = (14 * 60).takeIf { reason == RestReason.CAP }, capTo = (18 * 60).takeIf { reason == RestReason.CAP },
+    )
+
     val restAsked get() = rest.copy(pendingRequest = DemoGarden.waitingAsk)
     val restYes get() = rest.copy(budget = DemoGarden.tiktok.copy(bonusTodayMinutes = 15))
     val restEmergency get() = rest.copy(budget = DemoGarden.tiktok.copy(emergencyUntilMillis = now + 30 * MIN))
@@ -470,6 +503,11 @@ internal object Scenarios {
         Scenario("People", "A change to a limit, with what changes") { ChangeDemo(Demo.changeFromAna) },
         Scenario("People", "A change asked before Meadow kept the old limit") { ChangeDemo(Demo.olderChangeFromAna) },
         Scenario("People", "A change to Breaks") { ChangeDemo(Demo.breaksFromAna) },
+        Scenario("People", "More time today") { ChangeDemo(Demo.askFor(RestReason.DAY)) },
+        Scenario("People", "More time this week") { ChangeDemo(Demo.askFor(RestReason.WEEK)) },
+        Scenario("People", "Open outside its hours") { ChangeDemo(Demo.askFor(RestReason.HOURS)) },
+        Scenario("People", "More time in a cap") { ChangeDemo(Demo.askFor(RestReason.CAP)) },
+        Scenario("People", "An end to a break") { ChangeDemo(Demo.askFor(RestReason.BREAK)) },
         Scenario("Chats", "A shared limit, with its week") {
             Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtubeWithHours, LimitCardMode.SHARED))) }
         },
@@ -537,6 +575,11 @@ internal object Scenarios {
         Scenario("Resting app", "This week's time is used") { RestContent("demo.tiktok", Demo.restWeek) },
         Scenario("Resting app", "Time for a break") { RestContent("demo.tiktok", Demo.restBreak) },
         Scenario("Resting app", "Outside its hours") { RestContent("demo.tiktok", Demo.restHours) },
+        Scenario("Resting app", "A cap is used") { RestContent("demo.tiktok", Demo.restCap) },
+        Scenario("Resting app", "Today's and this week's time are used") { RestContent("demo.tiktok", Demo.restDayAndWeek) },
+        Scenario("Resting app", "A Bumblebee approved more this week") { RestContent("demo.tiktok", Demo.restYesWeek) },
+        Scenario("Resting app", "A Bumblebee approved it outside its hours") { RestContent("demo.tiktok", Demo.restYesHours) },
+        Scenario("Resting app", "A Bumblebee approved more in a cap") { RestContent("demo.tiktok", Demo.restYesCap) },
         Scenario("Resting app", "Asked, waiting") { RestContent("demo.tiktok", Demo.restAsked) },
         Scenario("Resting app", "No Bumblebees") { RestContent("demo.tiktok", d.rest.copy(hasBumblebees = false)) },
         Scenario("Resting app", "Signed out") { RestContent("demo.tiktok", d.rest.copy(signedIn = false)) },

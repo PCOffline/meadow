@@ -4,6 +4,7 @@ import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.Grant
 import dev.pcoffline.meadow.data.LocalStore
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.SiteClock
 import dev.pcoffline.meadow.data.Sites
@@ -46,6 +47,11 @@ data class AppBudget(
     val breakUntilMillis: Long = 0L,
     /** When the use in a row going on started (epoch millis); 0 between uses. */
     val useStartedAt: Long = 0L,
+    /** Until today ends, and until the week of weekly limits ends; null when not known. */
+    val untilDayEndsMs: Long? = null,
+    val untilWeekEndsMs: Long? = null,
+    /** Extra time granted today, whatever it is for. */
+    val grantedTodayMinutes: Int = bonusTodayMinutes,
 ) {
     val emergency: Boolean get() = emergencyUntilMillis > System.currentTimeMillis()
 
@@ -119,6 +125,47 @@ data class AppBudget(
     val weeklyIsTighter: Boolean =
         weeklyRemainingMs != null && (dailyRemainingMs == null || weeklyRemainingMs < dailyRemainingMs)
 
+    /**
+     * Each limit that the app has on now, with its time left before it rests the app (#254). The
+     * hours' time runs to their end, with the extra time to spend outside them.
+     */
+    internal val leftByReason: Map<RestReason, Long>
+        get() = buildMap {
+            dailyRemainingMs?.let { put(RestReason.DAY, it) }
+            weeklyRemainingMs?.let { put(RestReason.WEEK, it) }
+            val allowance = outsideHoursAllowanceMs.coerceAtLeast(0L)
+            if (outsideHours) put(RestReason.HOURS, allowance) else untilScheduleChangeMs?.let { put(RestReason.HOURS, it + allowance) }
+            capRemainingMs?.let { put(RestReason.CAP, it) }
+            breakLeftMs?.let { put(RestReason.BREAK, it) }
+        }
+
+    /** When the rest for [reason] ends, from now. */
+    private fun endsInMs(reason: RestReason): Long = when (reason) {
+        RestReason.DAY -> untilDayEndsMs ?: 0L
+        RestReason.WEEK -> untilWeekEndsMs ?: 0L
+        RestReason.HOURS -> untilScheduleChangeMs ?: 0L
+        RestReason.CAP -> untilCapEndsMs ?: 0L
+        RestReason.BREAK -> breakUntilMillis - System.currentTimeMillis()
+    }
+
+    /**
+     * What to ask a Bumblebee for (#254): each limit that rests the app now, the one that ends last
+     * first. A yes raises each of them, so that it opens the app. An app that isn't resting asks
+     * for the limit that rests it next. Empty when no limit can rest it.
+     */
+    val askReasons: List<RestReason>
+        get() {
+            val left = leftByReason
+            val resting = left.filterValues { it <= 0L }.keys
+            if (resting.isNotEmpty()) {
+                return resting.sortedWith(compareByDescending<RestReason> { endsInMs(it) }.thenBy { TIE_ORDER.indexOf(it) })
+            }
+            val next = left.entries.filter { it.value < Long.MAX_VALUE / 4 }.minWithOrNull(
+                compareBy<Map.Entry<RestReason, Long>> { it.value }.thenBy { TIE_ORDER.indexOf(it.key) },
+            )
+            return listOfNotNull(next?.key)
+        }
+
     /** 0 = untouched, 1 = used up. Drives how bloomed each flower looks. */
     val usedFraction: Float
         get() {
@@ -129,6 +176,9 @@ data class AppBudget(
 
     companion object {
         const val MINUTE = 60_000L
+
+        /** Of two limits whose rests end at the same time, the one to name first. */
+        private val TIE_ORDER = listOf(RestReason.WEEK, RestReason.DAY, RestReason.HOURS, RestReason.CAP, RestReason.BREAK)
     }
 }
 
@@ -221,11 +271,16 @@ class LimitEngine(
         } else {
             emptyMap()
         }
+        val weekStart = week.limitStart(today)
+        val nextWeek = (1L..7L).map(today::plusDays).first { week.limitStart(it) != weekStart }
         return limits.map { limit ->
             val pkg = limit.packageName
             val site = Sites.isSite(pkg)
             val usedToday = if (site) siteToday[pkg].orZero() else (todayUsage[pkg] ?: 0L) + if (pkg == foregroundPackage) extra else 0L
-            val bonusToday = grants.bonus(pkg) { it == key }
+            // Each grant raises only the limits it is for (#254).
+            val todays = grants.filter { it.packageName == pkg && it.dayKey == key }
+            val bonusToday = todays.bonus(RestReason.DAY)
+            val bonusHours = todays.bonus(RestReason.HOURS)
             val schedule = limit.schedule
             val outside = schedule != null && !schedule.allows(now)
             AppBudget(
@@ -233,19 +288,22 @@ class LimitEngine(
                 usedTodayMs = usedToday,
                 usedWeekMs = (if (site) siteEarlier[pkg] else earlierThisWeek[pkg]).orZero() + usedToday,
                 bonusTodayMinutes = bonusToday,
-                bonusWeekMinutes = grants.bonus(pkg) { dayKey ->
-                    Days.parse(dayKey)?.let { week.limitStart(it) == week.limitStart(today) } == true
-                },
+                bonusWeekMinutes = grants.filter { grant ->
+                    grant.packageName == pkg && Days.parse(grant.dayKey)?.let { week.limitStart(it) == weekStart } == true
+                }.bonus(RestReason.WEEK),
                 emergencyUntilMillis = emergency?.takeIf { it.covers(pkg) }?.untilMillis ?: 0L,
                 outsideHours = outside,
                 untilScheduleChangeMs = schedule?.let { it.untilChange(now)?.toMillis() ?: Long.MAX_VALUE / 2 },
-                outsideHoursAllowanceMs = if (schedule == null || bonusToday == 0) 0L else {
+                outsideHoursAllowanceMs = if (schedule == null || bonusHours == 0) 0L else {
                     val outsideUsed = usedToday - insideHoursToday(schedule, pkg) -
                         if (pkg == foregroundPackage && !outside && !site) extra else 0L
-                    bonusToday * AppBudget.MINUTE - outsideUsed.coerceAtLeast(0L)
+                    bonusHours * AppBudget.MINUTE - outsideUsed.coerceAtLeast(0L)
                 },
                 dailyMinutesToday = limit.dailyMinutesOn(dayOfWeek),
-            ).withCaps(limit, dayOfWeek, minuteNow, now, bonusToday, if (pkg == foregroundPackage && !site) extra else 0L)
+                untilDayEndsMs = Days.startMillis(today.plusDays(1)) - nowMillis,
+                untilWeekEndsMs = Days.startMillis(nextWeek) - nowMillis,
+                grantedTodayMinutes = todays.sumOf { it.minutes },
+            ).withCaps(limit, dayOfWeek, minuteNow, now, todays, if (pkg == foregroundPackage && !site) extra else 0L)
                 .withBreaks(limit, grants, nowMillis, todayStart, if (pkg == foregroundPackage && !site) extra else 0L)
         }
     }
@@ -266,8 +324,7 @@ class LimitEngine(
             else if (measured.lastOrNull()?.end == measuredAt) measured.dropLast(1) + measured.last().copy(end = nowMillis)
             else measured + Visit(nowMillis - extra, nowMillis)
         }
-        val granted = grants.filter { it.packageName == pkg && it.atMillis > 0L }.map { it.atMillis to it.minutes * AppBudget.MINUTE }
-        val state = BreakClock.state(breaks, visits, granted, nowMillis)
+        val state = BreakClock.state(breaks, visits, breakGrants(grants, pkg), nowMillis)
         return copy(breakLeftMs = state.leftMs, breakUntilMillis = state.breakUntil, useStartedAt = state.useStartedAt)
     }
 
@@ -284,10 +341,10 @@ class LimitEngine(
     }
 
     /**
-     * The tightest cap on now, with the day's extra time on top; all caps apply, so the tightest
-     * decides. A cap past midnight counts use from its start the day before.
+     * The tightest cap on now, with the day's extra time for it on top ([grants]: today's); all caps
+     * apply, so the tightest decides. A cap past midnight counts use from its start the day before.
      */
-    private fun AppBudget.withCaps(limit: AppLimit, dayOfWeek: Int, minuteNow: Int, now: ZonedDateTime, bonus: Int, extra: Long): AppBudget {
+    private fun AppBudget.withCaps(limit: AppLimit, dayOfWeek: Int, minuteNow: Int, now: ZonedDateTime, grants: List<Grant>, extra: Long): AppBudget {
         val today = now.toLocalDate()
         val on = limit.caps.mapNotNull { cap -> cap.startedDaysBack(dayOfWeek, minuteNow)?.let { cap to today.minusDays(it.toLong()) } }
         if (on.isEmpty()) return this
@@ -296,6 +353,8 @@ class LimitEngine(
             val from = TimeWindow.edge(day, cap.from, now.zone).toInstant().toEpochMilli()
             val to = TimeWindow.edge(day, cap.to, now.zone).toInstant().toEpochMilli()
             val used = usageIn(listOf(from to to), pkg) + extra
+            // A grant for a cap names its hours; one from before reasons is for each cap.
+            val bonus = grants.filter { it.capFrom == null || (it.capFrom == cap.from && it.capTo == cap.to) }.bonus(RestReason.CAP)
             Triple(cap, to, (cap.minutes + bonus) * AppBudget.MINUTE - used)
         }.minBy { it.third }
         val ends = endsAt - now.toInstant().toEpochMilli()
@@ -358,8 +417,8 @@ class LimitEngine(
         return (System.currentTimeMillis() - from).coerceAtLeast(0L)
     }
 
-    private inline fun List<Grant>.bonus(pkg: String, dayMatches: (String) -> Boolean): Int =
-        filter { it.packageName == pkg && dayMatches(it.dayKey) }.sumOf { it.minutes }
+    /** The minutes of these grants that raise the limit that [reason] names. */
+    private fun List<Grant>.bonus(reason: RestReason): Int = filter { it.covers(reason) }.sumOf { it.minutes }
 
     companion object {
         const val REFRESH_MS = 20_000L
@@ -367,6 +426,11 @@ class LimitEngine(
         /** How far before today a website's visits count for its breaks, as an app's do. */
         private const val BREAK_LOOKBACK_MS = 3 * 60 * 60_000L
         const val FORCED_REFRESH_MS = 1_000L
+
+        /** [pkg]'s grants that can end a break (#254), as when each was granted and how long it is. A grant's time is known once stored. */
+        internal fun breakGrants(grants: List<Grant>, pkg: String): List<Pair<Long, Long>> =
+            grants.filter { it.packageName == pkg && it.atMillis > 0L && it.covers(RestReason.BREAK) }
+                .map { it.atMillis to it.minutes * AppBudget.MINUTE }
 
         /**
          * Whether usage measured [ageMs] ago still serves. A forced read is fresh enough for a

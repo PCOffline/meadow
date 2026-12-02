@@ -10,6 +10,13 @@
         <item quantity="one">%1$d more minute on %2$s</item>
         <item quantity="other">%1$d more minutes on %2$s</item>
     </plurals>
+    <!-- Extra time, by why the app rests (#254): %1$s is the time, %2$s the app, %3$s a cap's hours. -->
+    <string name="request_extra_day">%1$s more today on %2$s</string>
+    <string name="request_extra_week">%1$s more this week on %2$s</string>
+    <string name="request_extra_hours">%2$s open for %1$s outside its hours</string>
+    <string name="request_extra_cap">%1$s more in the %3$s cap on %2$s</string>
+    <string name="request_extra_cap_any">%1$s more in a cap on %2$s</string>
+    <string name="request_extra_break">an end to a break on %2$s, for %1$s</string>
     <string name="request_change_limit">a new limit for %1$s: %2$s</string>
     <string name="request_change_limit_title">a new limit for %1$s</string>
     <!-- The rows of a limit in a request: what each part is, and what a change does to it. -->

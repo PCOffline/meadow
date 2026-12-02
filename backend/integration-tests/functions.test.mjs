@@ -642,6 +642,31 @@ describe("requests", () => {
     assert.doesNotMatch(JSON.stringify(theirs), new RegExp(bee.uid));
   });
 
+  test("extra time keeps why the app rests, and its yes raises only those limits (#254)", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const { requestId } = await sam.call("createRequest", {
+      type: "extra_time", packageName: "com.insta", minutes: 15, dayKey: today(), reasons: ["cap", "day", "cap"], capFrom: 840, capTo: 1080,
+    });
+    const asked = await read(`requests/${requestId}`);
+    assert.deepEqual([asked.reasons, asked.capFrom, asked.capTo], [["cap", "day"], 840, 1080]);
+    const copy = await read(`users/${bee.uid}/inbox/${requestId}`);
+    assert.deepEqual([copy.reasons, copy.capFrom, copy.capTo], [["cap", "day"], 840, 1080]);
+    const chatId = [sam.uid, bee.uid].toSorted().join("_");
+    const notes = await admin(async (db) => (await getDocs(collection(db, `chats/${chatId}/messages`))).docs.map((d) => d.get("text")));
+    assert.ok(notes.some((t) => t.includes("asks for 15m more in the 14:00–18:00 cap on Instagram")), notes.join("\n"));
+    await bee.call("decideRequest", { requestId, approve: true });
+    const grant = await read(`users/${sam.uid}/grants/${requestId}`);
+    assert.deepEqual([grant.reasons, grant.capFrom, grant.capTo], [["cap", "day"], 840, 1080]);
+  });
+
+  test("extra time from an older phone names no reason, and its yes raises each limit", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const { requestId } = await sam.call("createRequest", { type: "extra_time", packageName: "com.insta", minutes: 5, dayKey: today() });
+    await bee.call("decideRequest", { requestId, approve: true });
+    const grant = await read(`users/${sam.uid}/grants/${requestId}`);
+    assert.deepEqual([grant.reasons, grant.capFrom, grant.capTo], [null, null, null]);
+  });
+
   test("a request can go to just some Bumblebees", async () => {
     const { sam, bee, other } = await gardenWithLimit();
     const stranger = await person("Stranger");

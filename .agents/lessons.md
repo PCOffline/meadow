@@ -70,6 +70,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## Tests
 
 - See each new test fail: undo the fix, run the test, then put the fix back.
+- When you change the words of a control or a title, search `app/src/test` and `app/src/androidTest`
+  for its string id. Each test that finds the control by its words breaks.
+- Give a list of numbers that you compare one type. Kotlin types `listOf(15, 0L)` as a list of
+  `Long`, so it never equals a list that holds an `Int`, though both print the same.
 - Run each test class of the screen that you change, as well as your new tests.
 - Find a text field again by its node's `id` after you type into it. A matcher on its
   placeholder text stops matching: the typed text takes the placeholder's place.
@@ -136,6 +140,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   `AppGraph.store`, and put it back at the end of the story.
 - A story that fails partway still lets the Pictures job pass: its table ends early. Read the
   job's log for `failed test(s)` each time.
+- Name no clock time in a story caption. The Pictures emulator says times in its own clock style
+  (6:00 PM), so a caption that says 18:00 doesn't match its picture.
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.

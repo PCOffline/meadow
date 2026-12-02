@@ -66,6 +66,9 @@ class RequestRepository(
         breaks: Breaks? = null,
         /** Which Bumblebees to ask; null asks all of them. */
         approverIds: List<String>? = null,
+        /** For extra time (#254): why the app rests, the reason that ends last first, and a cap's hours. */
+        reasons: List<RestReason> = emptyList(),
+        cap: TimeCap? = null,
     ): String {
         val day = packageName?.let { pkg -> withContext(Dispatchers.IO) { runCatching { usage(pkg) }.getOrNull() } }
         val result = backend.call(
@@ -87,6 +90,9 @@ class RequestRepository(
                 "approverIds" to approverIds,
                 "usedMinutes" to day?.usedMinutes,
                 "allowedMinutes" to day?.allowedMinutes,
+                "reasons" to reasons.takeIf { it.isNotEmpty() }?.map(RestReason::wire),
+                "capFrom" to cap?.from?.takeIf { RestReason.CAP in reasons },
+                "capTo" to cap?.to?.takeIf { RestReason.CAP in reasons },
             ),
         )
         return result["requestId"] as? String ?: ""

@@ -1,7 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
-import { appRateKey, isAroundToday, isStale, pickApprovers, previousLimit, REQUEST_TTL_MS, usageLine } from "./requests";
+import { appRateKey, askedReasons, isAroundToday, isStale, pickApprovers, previousLimit, REQUEST_TTL_MS, usageLine } from "./requests";
+
+test("a request keeps each reason once, and a cap's hours only with a cap (#254)", () => {
+  assert.deepEqual(askedReasons({ reasons: ["week", "day", "week"] }), { reasons: ["week", "day"], capFrom: null, capTo: null });
+  assert.deepEqual(askedReasons({ reasons: ["cap"], capFrom: 840, capTo: 1080 }), { reasons: ["cap"], capFrom: 840, capTo: 1080 });
+  assert.deepEqual(askedReasons({ reasons: ["day"], capFrom: 840, capTo: 1080 }), { reasons: ["day"], capFrom: null, capTo: null });
+  assert.deepEqual(askedReasons({ reasons: ["cap"], capFrom: 840 }), { reasons: ["cap"], capFrom: null, capTo: null });
+  assert.deepEqual(askedReasons({ reasons: ["cap"], capFrom: 840, capTo: 840 }), { reasons: ["cap"], capFrom: null, capTo: null });
+  // Older phones send none: a yes then raises each limit.
+  assert.deepEqual(askedReasons({}), { reasons: null, capFrom: null, capTo: null });
+});
 
 test("requests are for today, give or take a time zone", () => {
   const now = Date.parse("2026-10-12T23:30:00Z");

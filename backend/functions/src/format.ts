@@ -1,9 +1,13 @@
 import { randomInt } from "node:crypto";
 import { chatMedia } from "./copy";
-import { type Cap, type DayMinutes, describeBreaks, describeCaps, describeDayMinutes, describeSchedule, type Schedule } from "./schedule";
+import { type Cap, clock, type DayMinutes, describeBreaks, describeCaps, describeDayMinutes, describeSchedule, type Schedule } from "./schedule";
 
 /** "disable_strict_mode" only appears on old requests: strict mode now turns off without asking. */
 export type RequestType = "extra_time" | "change_limit" | "remove_limit" | "disable_strict_mode";
+
+/** Why an app rests (#254). Must match RestReason in the app's Models.kt. */
+export const REST_REASONS = ["day", "week", "hours", "cap", "break"] as const;
+export type RestReason = (typeof REST_REASONS)[number];
 
 /** The parts of a request needed to describe it in words. */
 export interface RequestSummary {
@@ -17,6 +21,11 @@ export interface RequestSummary {
   caps?: Cap[] | null;
   breakAfterMinutes?: number | null;
   breakMinutes?: number | null;
+  /** For extra time (#254): why the app rests, the reason that ends last first. Missing on older requests. */
+  reasons?: RestReason[] | null;
+  /** For extra time in a cap: the cap's hours, in minutes of the day. */
+  capFrom?: number | null;
+  capTo?: number | null;
 }
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -89,13 +98,34 @@ export function summarize(r: RequestSummary): string {
   const app = r.appName ?? "an app";
   switch (r.type) {
     case "extra_time":
-      return `${r.minutes} more minutes on ${app}`;
+      return extraTime(r, app);
     case "change_limit":
       return `a new limit for ${app}: ${limitText(r.dailyMinutes, r.weeklyMinutes, r.schedule, r.dayMinutes, r.caps, r.breakAfterMinutes, r.breakMinutes)}`;
     case "remove_limit":
       return `removing the limit on ${app}`;
     case "disable_strict_mode":
       return "turning off strict mode";
+  }
+}
+
+/** What extra time is for, by the reason the app rests (#254). Matches the app's request_extra_* strings. */
+function extraTime(r: RequestSummary, app: string): string {
+  const time = formatMinutes(r.minutes);
+  switch (r.reasons?.[0]) {
+    case "day":
+      return `${time} more today on ${app}`;
+    case "week":
+      return `${time} more this week on ${app}`;
+    case "hours":
+      return `${app} open for ${time} outside its hours`;
+    case "cap":
+      return r.capFrom != null && r.capTo != null
+        ? `${time} more in the ${clock(r.capFrom)}–${clock(r.capTo % 1440)} cap on ${app}`
+        : `${time} more in a cap on ${app}`;
+    case "break":
+      return `an end to a break on ${app}, for ${time}`;
+    case undefined:
+      return `${r.minutes} more minutes on ${app}`;
   }
 }
 
