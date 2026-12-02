@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow.ui
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,6 +39,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** A chat on screen against the emulators: what is sent arrives, and a Bumblebee can be removed and kept. */
@@ -54,6 +56,17 @@ class ChatScreenTest : EmulatorTest() {
     }
 
     private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
+
+    /** Waits for [condition], turning the main thread, where the app's actions end. */
+    private fun waitOnMain(seen: () -> Any? = { null }, condition: () -> Boolean) {
+        val until = System.currentTimeMillis() + WAIT_MS
+        while (!condition()) {
+            check(System.currentTimeMillis() < until) { "Waited ${WAIT_MS / 1000} s; saw ${seen()}" }
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            Thread.sleep(20)
+        }
+    }
 
     private fun waitForText(value: String) =
         compose.waitUntil(WAIT_MS) { compose.onAllNodes(hasText(value, substring = true)).fetchSemanticsNodes().isNotEmpty() }
@@ -87,7 +100,8 @@ class ChatScreenTest : EmulatorTest() {
         }
         // The function writes the wait before it answers, and the menu takes no tap until it has
         // answered. Its message says that it has.
-        compose.waitUntil(WAIT_MS) { snackbar.currentSnackbarData?.visuals?.message == text(R.string.circle_bee_removing, "Bee") }
+        val removing = text(R.string.circle_bee_removing, "Bee")
+        waitOnMain(seen = { snackbar.currentSnackbarData?.visuals?.message }) { snackbar.currentSnackbarData?.visuals?.message == removing }
 
         compose.runOnIdle { profile = profile.copy(pendingRemovals = mapOf(bee.uid to System.currentTimeMillis())) }
         compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
