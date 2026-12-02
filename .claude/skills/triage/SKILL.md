@@ -109,6 +109,7 @@ state hides the behaviour: earlier mockups did that, and the bugs shipped.
 
 1. Update each issue with its spec, and set its labels.
 2. Close each pull request that you opened only to run tests.
-3. Group the issues that share code into a tracking issue ("Group: …"). List them in the order to
-   build, with what each depends on, the files they share, and what collides with other groups.
+3. Put the issues that share code in a milestone. Add each new issue to the milestone that fits, or
+   make a new one. In its description, list the issues in the order to build, the files they
+   share, and what collides with other milestones.
 4. Tell the person each issue, its state, and what is still open.
