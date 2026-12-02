@@ -69,6 +69,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## Tests
 
 - See each new test fail: undo the fix, run the test, then put the fix back.
+- When you change the words of a control or a title, search `app/src/test` and `app/src/androidTest`
+  for its string id. Each test that finds the control by its words breaks.
+- Give a list of numbers that you compare one type. Kotlin types `listOf(15, 0L)` as a list of
+  `Long`, so it never equals a list that holds an `Int`, though both print the same.
 - Run each test class of the screen that you change, as well as your new tests.
 - Find a text field again by its node's `id` after you type into it. A matcher on its
   placeholder text stops matching: the typed text takes the placeholder's place.
@@ -188,6 +192,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   `dl.google.com`, install the platform that `compileSdk` in `app/build.gradle.kts` names, and
   write `sdk.dir` in `local.properties`.
 - Run the first build in the background. It takes more than 10 minutes.
+- After a restart of the session, `JAVA_TOOL_OPTIONS` can name an old proxy port, and Gradle then
+  can't resolve the plugins. Set `-Dhttps.proxyPort` to the port in `HTTPS_PROXY`.
 - Maven Central sometimes returns 404, or 429 (too many requests), through the proxy for a file
   that exists. `repo1.maven.org` does the same. Run the same Gradle command again with
   `--max-workers=2`. After a 429, wait about three minutes between tries: a run in the background
