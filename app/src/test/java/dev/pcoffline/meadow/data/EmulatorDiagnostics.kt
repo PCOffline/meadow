@@ -33,8 +33,28 @@ class EmulatorDiagnostics : TestRule {
         }
     }
 
+    private var test = ""
+
+    /**
+     * Writes a wait for [what] that started at [startedAt] and took more than [SLOW_MS] to
+     * `build/diag/slow-waits.txt`, with what it saw and the client log since it started.
+     */
+    fun slowWait(what: String, startedAt: Instant, seen: Collection<String>) {
+        val tookMs = java.time.Duration.between(startedAt, Instant.now()).toMillis()
+        if (tookMs < SLOW_MS) return
+        val report = buildString {
+            appendLine("=== SLOW $test: $what took $tookMs ms, from $startedAt")
+            seen.forEach { appendLine("  seen $it") }
+            synchronized(lines) { lines.filter { it.substringBefore(' ') >= startedAt.toString() }.forEach { appendLine("  $it") } }
+        }
+        val file = java.io.File("build/diag/slow-waits.txt")
+        file.parentFile.mkdirs()
+        synchronized(EmulatorDiagnostics::class.java) { file.appendText(report) }
+    }
+
     override fun apply(base: Statement, description: Description): Statement = object : Statement() {
         override fun evaluate() {
+            test = description.displayName
             FirebaseFirestore.setLoggingEnabled(true)
             ShadowLog.stream = PrintStream(sink, true)
             val started = Instant.now()
@@ -67,5 +87,6 @@ class EmulatorDiagnostics : TestRule {
     private companion object {
         const val MAX_LINES = 3_000
         const val MAX_FRAMES = 30
+        const val SLOW_MS = 5_000L
     }
 }

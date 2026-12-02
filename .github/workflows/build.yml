@@ -220,7 +220,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3, 4, 5, 6]
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     permissions:
       contents: read
     timeout-minutes: 30
@@ -265,6 +265,10 @@ jobs:
       - name: Show failed unit tests
         if: failure()
         run: python3 .github/scripts/failed_tests.py app/build/test-results
+      # DIAGNOSIS ONLY: the emulator waits that took more than 5 s.
+      - name: Show the slow emulator waits
+        if: always()
+        run: cat app/build/diag/slow-waits.txt || echo "No slow waits"
       # DIAGNOSIS ONLY: the emulators' own logs.
       - name: Show the emulator logs
         if: failure()

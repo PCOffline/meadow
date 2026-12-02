@@ -145,6 +145,7 @@ abstract class EmulatorTest {
     protected suspend fun <T> Flow<T>.firstWhere(predicate: (T) -> Boolean): T {
         // DIAGNOSIS ONLY: what the flow gave before the wait ran out.
         val seen = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val startedAt = java.time.Instant.now()
         try {
             return withTimeout(WAIT_MS) {
                 first {
@@ -154,6 +155,8 @@ abstract class EmulatorTest {
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             throw AssertionError("firstWhere timed out after ${seen.size} values:\n${seen.joinToString("\n")}", e)
+        } finally {
+            diagnostics.slowWait("firstWhere", startedAt, seen)
         }
     }
 
