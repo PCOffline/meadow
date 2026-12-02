@@ -1,6 +1,8 @@
 package dev.pcoffline.meadow.ui.circle
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +39,7 @@ import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.ui.limits.LimitMenuActions
 import dev.pcoffline.meadow.ui.limits.LimitMenu
+import dev.pcoffline.meadow.ui.limits.LimitSheet
 import dev.pcoffline.meadow.data.ChatRepository
 import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.SharedAppUsage
@@ -196,7 +200,7 @@ fun FriendPage(
         val menuShows = limitMenu != null && (!page.apps.isNullOrEmpty() || !page.limits.isNullOrEmpty())
         if (menuShows) Hint(stringResource(R.string.limit_menu_hint))
         if (page.minutes != null || page.apps != null) TodayCard(page.minutes, page.apps.orEmpty(), page.limits.orEmpty(), limitMenu)
-        page.limits?.takeIf { it.isNotEmpty() }?.let { LimitsCard(it, limitMenu) }
+        page.limits?.takeIf { it.isNotEmpty() }?.let { LimitsCard(it, f.displayName, limitMenu) }
     }
 }
 
@@ -238,13 +242,29 @@ private fun TodayCard(minutes: Int?, apps: List<SharedAppUsage>, limits: List<Ap
     }
 }
 
+/** Their limits. With [limitMenu], a tap on a limit opens it in a sheet, with what can be done with it. */
 @Composable
-private fun LimitsCard(limits: List<AppLimit>, limitMenu: LimitMenuActions?) {
+private fun LimitsCard(limits: List<AppLimit>, owner: String, limitMenu: LimitMenuActions?) {
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     MeadowCard(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.friend_limits), style = MaterialTheme.typography.titleMedium)
         limits.forEach { limit ->
-            WithLimitMenu(limit.packageName, limit.appName, limit, limitMenu) { LimitRow(limit) }
+            if (limitMenu == null) {
+                LimitRow(limit)
+            } else {
+                val more = stringResource(R.string.limit_menu_open, limit.appName)
+                Box(Modifier.fillMaxWidth().clickable(onClickLabel = more, role = Role.Button) { open = limit.packageName }) { LimitRow(limit) }
+            }
         }
+    }
+    val menu = limitMenu ?: return
+    limits.firstOrNull { it.packageName == open }?.let { limit ->
+        LimitSheet(
+            limit, limit.appName, stringResource(R.string.limit_sheet_theirs, owner),
+            onDismiss = { open = null },
+            onSuggest = { menu.onSuggest(limit.packageName, limit.appName, limit) },
+            onCopy = { menu.onCopy(limit) },
+        )
     }
 }
 

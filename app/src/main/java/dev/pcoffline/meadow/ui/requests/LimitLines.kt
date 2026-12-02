@@ -23,16 +23,10 @@ import androidx.compose.ui.geometry.Size
 import dev.pcoffline.meadow.ui.clockText
 import dev.pcoffline.meadow.ui.limits.DayMode
 import dev.pcoffline.meadow.ui.limits.Stretch
+import dev.pcoffline.meadow.ui.limits.LimitWeek
 import dev.pcoffline.meadow.ui.limits.WeekPlan
 import dev.pcoffline.meadow.ui.limits.weekColors
-import dev.pcoffline.meadow.ui.limits.WeekGrid
-import dev.pcoffline.meadow.ui.limits.weekFrom
-import dev.pcoffline.meadow.ui.limits.DEFAULT_DRAG_STEP
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -332,10 +326,9 @@ private fun Badge(@StringRes text: Int, background: Color, content: Color) {
 /** Wide enough for "Other days" and "Hours, Sat" at the usual text size; longer labels wrap. */
 private val LABEL_WIDTH = 96.dp
 
-/** "The week if approved": the whole limit as asked, read only, with no marks for the change. */
+/** "The week if approved": the whole limit as asked, read only ([LimitWeek]), with no marks for the change. */
 @Composable
 fun WeekIfApproved(limit: AppLimit, modifier: Modifier = Modifier) {
-    val week by dev.pcoffline.meadow.AppGraph.store.weekRule.collectAsStateWithLifecycle()
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.EventAvailable, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
@@ -347,28 +340,6 @@ fun WeekIfApproved(limit: AppLimit, modifier: Modifier = Modifier) {
             )
         }
         // Each changed row says the change in words, so the picture is left out for screen readers.
-        Box(Modifier.padding(top = 4.dp).clearAndSetSemantics { }) {
-            WeekGrid(
-                schedule = limit.schedule,
-                caps = limit.caps,
-                days = weekFrom(week.first),
-                step = DEFAULT_DRAG_STEP,
-                hoursShown = 24f,
-                scroll = rememberScrollState(),
-                colors = weekColors(),
-                picked = null,
-                redrawing = null,
-                enabled = false,
-                onZoom = {},
-                onTap = { _, _ -> },
-                onDraw = { _, _, _ -> },
-                onResize = { _, _, _ -> },
-                onStill = {},
-                onEditStart = { _, _ -> },
-                dayDescription = { "" },
-                dayActions = { emptyList() },
-                height = 140.dp,
-            )
-        }
+        LimitWeek(limit, Modifier.padding(top = 4.dp), height = 140.dp)
     }
 }

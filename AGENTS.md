@@ -148,8 +148,8 @@ Each feature and each fix adds tests. Each test fails without the change.
 - Hosted pages, deploy scripts and CI scripts: `backend/hosting-tests`,
   `backend/deploy-tests`, `.github/scripts`.
 
-Before you push, run the checks for your change (`just test`). To fix a red build, fix the
-code. Change a test only when the test itself is wrong. Keep each test on and as strict as
+Before you push, run the checks for your change (`just test`). Coding agents don't build or run
+Gradle: they push, and CI runs the checks. To fix a red build, fix the code. Change a test only when the test itself is wrong. Keep each test on and as strict as
 before.
 
 ## Docs

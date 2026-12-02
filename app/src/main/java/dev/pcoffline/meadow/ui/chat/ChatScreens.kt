@@ -379,7 +379,7 @@ fun ChatContent(
                                 MessageKind.LIMIT -> chat?.let {
                                     LimitCardMessage(
                                         it.id, message, mine = message.senderId == profile.uid,
-                                        fromBumblebee = message.senderId in profile.approverIds, onCopy = onCopyLimit,
+                                        fromBumblebee = message.senderId in profile.approverIds, senderName = title, onCopy = onCopyLimit,
                                     )
                                 }
                             }

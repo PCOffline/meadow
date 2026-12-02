@@ -38,8 +38,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## Plan the work
 
 - Ask when a word in the request has two meanings and each meaning changes different code.
-- Start the slow checks first. Run the unit tests in the background as soon as the code
-  compiles, and write the stories and the pull request while they run.
+- Push as soon as the code and its tests are written, and open the pull request. CI builds the
+  app and runs the tests and stories. Read its results and fix from them. Compile nothing
+  locally: no Gradle, no Android SDK, no Maven. Maven Central refuses these sessions (429).
 - Report each bug that you find, also when you don't fix it on this branch. Name the file and
   what a person sees.
 
@@ -193,27 +194,5 @@ Write the rule that prevents the mistake in each task, not the story of this one
 
 ## Cloud sessions
 
-- Install the Android SDK in your home directory. Get the command-line tools from
-  `dl.google.com`, install the platform that `compileSdk` in `app/build.gradle.kts` names, and
-  write `sdk.dir` in `local.properties`.
-- Run the first build in the background. It takes more than 10 minutes.
-- After a restart of the session, `JAVA_TOOL_OPTIONS` can name an old proxy port, and Gradle then
-  can't resolve the plugins. Set `-Dhttps.proxyPort` to the port in `HTTPS_PROXY`.
-- Maven Central sometimes returns 404, or 429 (too many requests), through the proxy for a file
-  that exists. `repo1.maven.org` does the same. Run the same Gradle command again with
-  `--max-workers=2`. After a 429, wait about three minutes between tries: a run in the background
-  with `sleep` between tries does this.
-- Edit no source file while a Gradle run in the background compiles. The run compiles the half
-  done edit and fails. Start the run after the edits it is to test.
-- The Functions emulator can't register its triggers here, so each `EmulatorTest` skips. CI runs
-  them: say so in the pull request.
-- Run a failing test on `origin/main` in a `git worktree` before you call the failure old.
-- Maven Central can refuse Robolectric's runtime jar (`nativeruntime-dist-compat`) on each try.
-  Then no Robolectric test runs here. Push the tests in a draft pull request, because CI runs only
-  on pull requests. Close it when you have the results.
-- Run pure logic without Robolectric. Compile the app (`:app:compileDebugKotlin`), then run a
-  Java class with `javac` and `java` on the compiled classes
-  (`app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes`) and the Kotlin
-  and serialization jars from `~/.gradle/caches`.
 - Send labels in a JSON file (`gh api --input`) when you create an issue. In a shell loop, a
   label with a space splits, and GitHub creates the broken labels.

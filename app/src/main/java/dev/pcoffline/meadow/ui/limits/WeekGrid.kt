@@ -86,9 +86,9 @@ private val LABEL_SPACE = 36.dp
 /** The hour height from which the grid draws a line at each quarter hour. */
 private val QUARTER_LINES = 64.dp
 
-/** How many hours apart the axis labels are, for hours [hourHeight] high. */
+/** How many hours apart the axis labels are, for hours [hourHeight] high: 1, 2, 3, 6 or 12. */
 internal fun labelEvery(hourHeight: androidx.compose.ui.unit.Dp): Int =
-    listOf(1, 2, 3, 6).first { hourHeight * it >= LABEL_SPACE || it == 6 }
+    listOf(1, 2, 3, 6, 12).first { hourHeight * it >= LABEL_SPACE || it == 12 }
 
 /** What the grid draws in, from the theme. */
 @Immutable

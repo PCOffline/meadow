@@ -108,6 +108,11 @@
     <string name="limit_menu_copy">Copy this limit</string>
     <string name="limit_menu_suggest_change">Suggest a change</string>
     <string name="limit_menu_suggest_new">Suggest a limit</string>
+    <string name="limit_sheet_theirs">%1$s\'s limit</string>
+    <string name="limit_sheet_shared_by">Shared by %1$s</string>
+    <string name="limit_sheet_suggested_by">Suggested by %1$s</string>
+    <string name="limit_week_of">The week of %1$s</string>
+    <string name="limit_week_bigger">Show it bigger</string>
     <string name="limit_copy_replaces">This replaces your limit for %1$s.</string>
     <string name="limit_copy_other_app">Choose another app</string>
     <string name="limit_suggest_title">Suggest a limit</string>
