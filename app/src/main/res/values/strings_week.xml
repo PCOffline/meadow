@@ -101,7 +101,8 @@
     <string name="settings_help_title">Help</string>
 
     <!-- Requests: what a change to a limit looks like. -->
-    <string name="limit_line_now">Now</string>
-    <string name="limit_line_new_bar">New</string>
     <string name="request_week_if_approved">The week if approved</string>
+    <string name="week_legend_added">Added</string>
+    <string name="week_legend_removed">Removed</string>
+    <string name="week_legend_new_cap">New cap</string>
 </resources>

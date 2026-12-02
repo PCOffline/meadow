@@ -9,9 +9,10 @@ import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
+import dev.pcoffline.meadow.ui.limits.WeekMarks
+import dev.pcoffline.meadow.ui.limits.weekMarks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -66,11 +67,11 @@ class LimitLinesTest {
         val new = base.copy(schedule = Schedule((1..7).associateWith { if (it == 6) listOf(TimeWindow(600, 1200)) else if (it == 7) listOf(TimeWindow.ALL_DAY) else listOf(tenToFour) }))
         assertEquals(
             listOf(
-                "Other days | SAME | 10:00–16:00",
+                "Hours, Mon–Fri | SAME | 10:00–16:00",
                 "Hours, Sat | CHANGED | 10:00–16:00 → 10:00–20:00",
                 "Hours, Sun | CHANGED | Not allowed → All day",
             ),
-            rows(new, old).filter { it.startsWith("Hours") || it.startsWith("Other") },
+            rows(new, old).filter { it.startsWith("Hours") },
         )
     }
 
@@ -108,28 +109,84 @@ class LimitLinesTest {
         val old = base.copy(schedule = Schedule(mapOf(5 to listOf(TimeWindow(600, 1320)), 6 to listOf(TimeWindow(360, 1320)))))
         // Fri 22:00–24:00 and Sat 00:00–02:00 are a stretch on each day: each day's row says its own hours.
         val new = base.copy(schedule = Schedule(mapOf(5 to listOf(TimeWindow(600, 1440)), 6 to listOf(TimeWindow(0, 120), TimeWindow(360, 1320)))))
-        val hours = rows(new, old).filter { it.startsWith("Hours") || it.startsWith("Other") }
+        val hours = rows(new, old).filter { it.startsWith("Hours") }
         assertTrue(hours.toString(), "Hours, Fri | CHANGED | 10:00–22:00 → 10:00–00:00" in hours)
         assertTrue(hours.toString(), "Hours, Sat | CHANGED | 06:00–22:00 → 00:00–02:00, 06:00–22:00" in hours)
     }
 
+    /** A row's tokens: struck ones as ~~x~~, bold ones as **x**. */
+    private fun marked(tokens: List<Token>) = tokens.joinToString("") {
+        when (it.kind) {
+            TokenKind.SAME -> it.text
+            TokenKind.OLD -> "~~${it.text}~~"
+            TokenKind.NEW -> "**${it.text}**"
+        }
+    }
+
+    private fun hours(vararg windows: TimeWindow) = base.copy(schedule = Schedule((1..5).associateWith { windows.toList() }))
+
+    private fun hoursRow(new: AppLimit, old: AppLimit) = marked(res.limitLines(new, old).single { it.label == "Hours, Mon–Fri" }.tokens)
+
     @Test
-    fun `a changed day's hours and a new or removed cap have bars of the day now and new`() {
-        val old = base.copy(schedule = Schedule(mapOf(5 to listOf(TimeWindow(600, 1320)))))
-        val new = base.copy(schedule = Schedule(mapOf(5 to listOf(TimeWindow(600, 1440)), 6 to listOf(TimeWindow(0, 120)))), caps = listOf(TimeCap(listOf(5), 840, 1320, 20)))
-        val lines = res.limitLines(new, old)
-        val friday = lines.single { it.label == "Hours, Fri" }
-        assertEquals(LinePart.HOURS, friday.part)
-        assertEquals(DayBar(listOf(600 until 1320), emptyList()), friday.bars!!.now)
-        // Hours past midnight are a stretch on each day: Friday's bar ends at 24:00, with no arrow to Saturday.
-        assertEquals(DayBar(listOf(600 until 1440), listOf(840 until 1320)), friday.bars!!.new)
-        val cap = lines.single { it.change == LineChange.ADDED }
-        assertEquals(LinePart.CAP, cap.part)
-        assertEquals(emptyList<IntRange>(), cap.bars!!.now.caps)
-        assertEquals(listOf(840 until 1320), cap.bars!!.new.caps)
-        // A part that stays has no bars, and each part has its own icon.
-        assertNull(lines.single { it.label == "Daily" }.bars)
+    fun `a changed start strikes only the old start, and the rest stays plain (#250)`() {
+        val old = hours(TimeWindow(540, 600), TimeWindow(660, 720))
+        val new = hours(TimeWindow(480, 600), TimeWindow(660, 720))
+        assertEquals("~~09:00~~**08:00**–10:00, 11:00–12:00", hoursRow(new, old))
+        // Screen readers hear the whole change.
+        assertEquals(
+            "Hours, Mon–Fri: from 09:00–10:00, 11:00–12:00 to 08:00–10:00, 11:00–12:00",
+            res.limitLines(new, old).single { it.label == "Hours, Mon–Fri" }.description,
+        )
+    }
+
+    @Test
+    fun `a changed end strikes only the old end (#250)`() {
+        assertEquals("10:00–~~16:00~~**18:00**", hoursRow(hours(TimeWindow(600, 1080)), hours(tenToFour)))
+    }
+
+    @Test
+    fun `an added stretch is bold with a plus, and a removed one is struck at the end (#250)`() {
+        assertEquals("10:00–16:00, **+18:00–20:00**", hoursRow(hours(tenToFour, TimeWindow(1080, 1200)), hours(tenToFour)))
+        assertEquals("10:00–16:00, ~~18:00–20:00~~", hoursRow(hours(tenToFour), hours(tenToFour, TimeWindow(1080, 1200))))
+    }
+
+    @Test
+    fun `all day or not allowed changes as one word (#250)`() {
+        val old = base.copy(schedule = Schedule(mapOf(7 to emptyList())))
+        val new = base.copy(schedule = Schedule(mapOf(7 to listOf(tenToFour))))
+        assertEquals("~~Not allowed~~**10:00–16:00**", marked(res.limitLines(new, old).single { it.label == "Hours, Sun" }.tokens))
+        assertEquals("~~10:00–16:00~~**All day**", marked(res.limitLines(base.copy(schedule = null), base).single { it.label == "Hours" }.tokens))
+    }
+
+    @Test
+    fun `a changed part that is not hours strikes the old value, and a part that stays has no tokens (#250)`() {
+        val lines = res.limitLines(base.copy(dailyMinutes = 45), base)
+        assertEquals("~~30m~~**45m**", marked(lines.single { it.label == "Daily" }.tokens))
+        assertTrue(lines.single { it.label == "Weekly" }.tokens.isEmpty())
         assertEquals(listOf(LinePart.DAILY, LinePart.WEEKLY), lines.take(2).map { it.part })
+    }
+
+    @Test
+    fun `the week marks the time added and removed on each day, and the days that change (#250)`() {
+        val old = hours(TimeWindow(540, 600))
+        val new = hours(TimeWindow(480, 570))
+        val marks = weekMarks(old, new)
+        assertEquals((1..5).associateWith { listOf(480 until 540) }, marks.added)
+        assertEquals((1..5).associateWith { listOf(570 until 600) }, marks.removed)
+        assertEquals((1..5).toSet(), marks.changedDays)
+        assertTrue(marks.newCaps.isEmpty())
+        // No change: no marks.
+        assertEquals(WeekMarks(emptyMap(), emptyMap(), emptyList(), emptySet()), weekMarks(old, old))
+    }
+
+    @Test
+    fun `a new cap past midnight changes its day and the next, and a removed cap changes its days (#250)`() {
+        val late = TimeCap(listOf(5), 1320, 1500, 30)
+        val gone = TimeCap(listOf(2), 600, 720, 30)
+        val marks = weekMarks(base.copy(caps = listOf(gone)), base.copy(caps = listOf(late)))
+        assertEquals(listOf(late), marks.newCaps)
+        assertEquals(setOf(2, 5, 6), marks.changedDays)
+        assertTrue(marks.added.isEmpty() && marks.removed.isEmpty())
     }
 
     @Test

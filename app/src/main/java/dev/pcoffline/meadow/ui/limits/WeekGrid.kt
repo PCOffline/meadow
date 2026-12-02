@@ -75,7 +75,7 @@ private const val DAY = TimeWindow.MINUTES_IN_DAY
 internal val AXIS_WIDTH = 36.dp
 
 /** The gap between two days. */
-private val DAY_GAP = 3.dp
+internal val DAY_GAP = 3.dp
 
 /** How tall the whole day is, when the grid shows all of it. */
 internal val GRID_HEIGHT = 288.dp

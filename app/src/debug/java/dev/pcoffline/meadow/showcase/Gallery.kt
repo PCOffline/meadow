@@ -348,6 +348,30 @@ private object Demo {
         breaks = Breaks(45, 60), message = "Long calls with family.", previous = AppLimit("demo.instagram", "Instagram", 30, 0, breaks = Breaks(30, 60)),
     )
 
+    /** Ana's weekday hours as they are: 09:00–10:00 and 11:00–12:00, and all day at weekends. */
+    private val anaHours = AppLimit(
+        "demo.instagram", "Instagram", 30, 0,
+        schedule = Schedule((1..5).associateWith { listOf(TimeWindow(9 * 60, 10 * 60), TimeWindow(11 * 60, 12 * 60)) }),
+    )
+
+    /** Ana asks to start an hour earlier on weekdays: only 09:00 changes (#250). */
+    val hoursFromAna = DemoGarden.askFromAna.copy(
+        id = "r7", type = RequestType.CHANGE_LIMIT, minutes = 0, dailyMinutes = 30, weeklyMinutes = 0, message = "",
+        schedule = Schedule((1..5).associateWith { listOf(TimeWindow(8 * 60, 10 * 60), TimeWindow(11 * 60, 12 * 60)) }),
+        previous = anaHours,
+    )
+
+    /**
+     * Ana asks for an evening stretch on weekdays instead of the morning one, no Sunday, and a cap
+     * past midnight on Friday (#250).
+     */
+    val stretchesFromAna = DemoGarden.askFromAna.copy(
+        id = "r8", type = RequestType.CHANGE_LIMIT, minutes = 0, dailyMinutes = 30, weeklyMinutes = 0, message = "",
+        schedule = Schedule((1..5).associateWith { listOf(TimeWindow(11 * 60, 12 * 60), TimeWindow(18 * 60, 20 * 60)) } + mapOf(7 to emptyList())),
+        caps = listOf(TimeCap(listOf(5), 22 * 60, 25 * 60, 30)),
+        previous = anaHours,
+    )
+
     /** In a use with 12m until a break, and on a break for 40m more (#215). */
     val breaksGarden
         get() = DemoGarden.garden.let { g ->
@@ -502,6 +526,8 @@ internal object Scenarios {
         Scenario("Chats", "A change to a limit, with what changes") { Page { ChatDemo(request = Demo.changeFromAna, from = d.ana) } },
         Scenario("People", "A change to a limit, with what changes") { ChangeDemo(Demo.changeFromAna) },
         Scenario("People", "A change asked before Meadow kept the old limit") { ChangeDemo(Demo.olderChangeFromAna) },
+        Scenario("People", "A change to one time, struck and bold") { ChangeDemo(Demo.hoursFromAna) },
+        Scenario("People", "A change that adds and removes hours, and adds a cap past midnight") { ChangeDemo(Demo.stretchesFromAna) },
         Scenario("People", "A change to Breaks") { ChangeDemo(Demo.breaksFromAna) },
         Scenario("People", "More time today") { ChangeDemo(Demo.askFor(RestReason.DAY)) },
         Scenario("People", "More time this week") { ChangeDemo(Demo.askFor(RestReason.WEEK)) },

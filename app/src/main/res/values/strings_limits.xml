@@ -25,7 +25,6 @@
     <string name="limit_line_weekly">Weekly</string>
     <string name="limit_line_hours">Hours</string>
     <string name="limit_line_hours_on">Hours, %1$s</string>
-    <string name="limit_line_other_days">Other days</string>
     <string name="limit_line_cap">Cap</string>
     <string name="limit_line_new">New</string>
     <string name="limit_line_removed">Removed</string>
@@ -34,6 +33,9 @@
     <string name="limit_line_description">%1$s: %2$s</string>
     <string name="limit_line_new_description">New cap: %1$s</string>
     <string name="limit_line_removed_description">Removed cap: %1$s</string>
+    <string name="limit_line_stays">Stays the same: %1$s</string>
+    <string name="limit_line_stays_show">Show what stays the same</string>
+    <string name="limit_line_stays_hide">Hide what stays the same</string>
     <string name="request_remove_limit">removing the limit on %1$s</string>
     <string name="request_disable_strict_mode">turning off strict mode</string>
 

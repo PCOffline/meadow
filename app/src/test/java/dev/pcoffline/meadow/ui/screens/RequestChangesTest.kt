@@ -7,6 +7,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
@@ -46,16 +50,43 @@ class RequestChangesTest : ScreenTest() {
 
     private val before = AppLimit(pkg, "Instagram", 30, 180, caps = listOf(gone))
 
+    private fun hasClickLabel(label: String) = SemanticsMatcher("click label $label") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == label
+    }
+
     @Test
     fun `a Bumblebee sees each part, with what changes said in words`() {
         show { RequestCard(change(before), myUid = "bee") }
         compose.onNodeWithText("A new limit for Instagram").assertExists()
         compose.onNodeWithContentDescription("Daily: from 30m to 45m").assertExists()
+        // The weekly limit stays: it folds into one line, which opens its row.
+        compose.onNodeWithText("Stays the same: Weekly").performClick()
         compose.onNodeWithContentDescription("Weekly: 3h, no change").assertExists()
         compose.onNodeWithContentDescription("New cap: up to 30m 18:00–22:00 on weekdays").assertExists()
         compose.onNodeWithContentDescription("Removed cap: up to 1h 08:00–12:00 on Sun").assertExists()
         node(R.string.request_say_yes).assertExists()
         assertAccessible(requireHeading = false)
+    }
+
+    @Test
+    fun `the parts that stay fold into one line, which a tap opens and closes (#250)`() {
+        show { RequestCard(change(before), myUid = "bee") }
+        compose.onAllNodesWithContentDescription("Weekly:", substring = true).assertCountEquals(0)
+        compose.onNode(hasText("Stays the same: Weekly") and hasClickLabel(text(R.string.limit_line_stays_show))).performClick()
+        compose.onNodeWithContentDescription("Weekly: 3h, no change").assertExists()
+        assertAccessible(requireHeading = false)
+        compose.onNode(hasText("Stays the same: Weekly") and hasClickLabel(text(R.string.limit_line_stays_hide))).performClick()
+        compose.onAllNodesWithContentDescription("Weekly:", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the week comes first, and screen readers hear its name and each change (#250)`() {
+        show { RequestCard(change(before), myUid = "bee") }
+        compose.onNodeWithContentDescription(
+            "The week if approved. Daily: from 30m to 45m. New cap: up to 30m 18:00–22:00 on weekdays. Removed cap: up to 1h 08:00–12:00 on Sun",
+        ).assertExists()
+        // The rows have no bars of the day now and new.
+        compose.onAllNodes(hasText("Now")).assertCountEquals(0)
     }
 
     @Test
@@ -72,6 +103,9 @@ class RequestChangesTest : ScreenTest() {
         compose.onNodeWithContentDescription("Daily: 45m").assertExists()
         compose.onNodeWithContentDescription("Cap: up to 30m 18:00–22:00 on weekdays").assertExists()
         compose.onAllNodesWithContentDescription("New cap", substring = true).assertCountEquals(0)
+        // With nothing to compare, nothing folds.
+        compose.onAllNodes(hasText("Stays the same", substring = true)).assertCountEquals(0)
+        compose.onNodeWithContentDescription(text(R.string.request_week_if_approved)).assertExists()
         assertAccessible(requireHeading = false)
     }
 
