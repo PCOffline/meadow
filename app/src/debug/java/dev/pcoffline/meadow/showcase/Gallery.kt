@@ -283,9 +283,9 @@ private object Demo {
     )
 
     /**
-     * A full week: weekdays 10:00–22:00, Friday also 22:00 to 02:00 on Saturday, weekends
-     * 06:00–22:00 and Sunday resting. Caps at weekends, and one past midnight on Friday. Saturday
-     * has an hour of its own, and Sunday no limit.
+     * A full week: weekdays 10:00–22:00, Friday also to 24:00 and Saturday from 00:00 to 02:00,
+     * weekends 06:00–22:00 and Sunday resting. Caps at weekends, and one past midnight on Friday.
+     * Saturday has an hour of its own, and Sunday no limit.
      */
     val week = WeekLimit(
         schedule = Schedule(
@@ -296,6 +296,19 @@ private object Demo {
         daily = 30,
         weekly = 180,
         dayMinutes = mapOf(6 to 60, 7 to 0),
+    )
+
+    /**
+     * Caps over allowed hours and outside them (#241): weekdays 10:00–18:00 and Sunday resting. A
+     * cap on Monday to Wednesday from 16:00 to 21:00 goes past the end of the hours; Sunday's cap
+     * is on a resting day.
+     */
+    val capsWeek = WeekLimit(
+        schedule = Schedule((1..5).associateWith { listOf(TimeWindow(600, 1080)) } + mapOf(7 to emptyList())),
+        caps = listOf(TimeCap(listOf(1, 2, 3), 960, 1260, 30), TimeCap(listOf(7), 600, 840, 45)),
+        daily = 30,
+        weekly = 0,
+        dayMinutes = emptyMap(),
     )
 
     /** Ana's Instagram limit as it is, and her question to change it. */
@@ -445,7 +458,13 @@ internal object Scenarios {
         },
         Scenario("Limit", "Tending one, with Bumblebees (loosening asks)") { EditorDemo(Demo.editor(bumblebees = 2)) },
         Scenario("Limit", "Your week, with hours, caps and days' own limits") { WeekDemo(Demo.week) },
-        Scenario("Limit", "Your week, a stretch picked") { WeekDemo(Demo.week, Picked.Hours(Stretch(5, 1320, 1560))) },
+        Scenario("Limit", "Your week, a stretch picked") { WeekDemo(Demo.week, Picked.Hours(Stretch(5, 1320, 1440))) },
+        Scenario("Limit", "Your week, caps over allowed and resting hours") { WeekDemo(Demo.capsWeek) },
+        Scenario("Limit", "Your week, caps over allowed and resting hours, at night") {
+            MeadowTheme(GardenTheme.MEADOW, DarkMode.DARK) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { WeekDemo(Demo.capsWeek) }
+            }
+        },
         Scenario("Limit", "Your week, a cap past midnight picked") { WeekDemo(Demo.week, Picked.Cap(1)) },
         Scenario("Limit", "Your week, a day picked") { WeekDemo(Demo.week, Picked.Day(6)) },
         Scenario("Limit", "Your week, nothing drawn yet") { WeekDemo(WeekLimit(null, emptyList(), 30, 0, emptyMap())) },
@@ -459,8 +478,14 @@ internal object Scenarios {
                 ) {}
             }
         },
-        Scenario("Limit", "Fine-tune hours") { Page { FineTuneSheet(FineTune(listOf(5), 1320, 1560), DayOfWeek.MONDAY, onDismiss = {}) {} } },
-        Scenario("Limit", "Fine-tune a cap") { Page { FineTuneSheet(FineTune(listOf(6, 7), 840, 1320, 30), DayOfWeek.MONDAY, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune hours") { Page { FineTuneSheet(FineTune(listOf(1, 2), 600, 1080), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune hours to midnight") { Page { FineTuneSheet(FineTune(listOf(5), 1320, 1440), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune hours that end before they start") { Page { FineTuneSheet(FineTune(listOf(1), 960, 600), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune with no day chosen") { Page { FineTuneSheet(FineTune(emptyList(), 600, 1080), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap") { Page { FineTuneSheet(FineTune(listOf(6, 7), 840, 1320, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap that ends before it starts") { Page { FineTuneSheet(FineTune(listOf(5), 1260, 60, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap that ends the next day") { Page { FineTuneSheet(FineTune(listOf(5), 1260, 1500, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
+        Scenario("Limit", "Fine-tune a cap shorter than its amount") { Page { FineTuneSheet(FineTune(listOf(1), 840, 860, 30), DayOfWeek.MONDAY, 10, onDismiss = {}) {} } },
         Scenario("Limit", "Breaks, off and on") { BreaksDemo() },
         Scenario("Limit", "The keypad for a break, under 6m") {
             Page {
@@ -471,6 +496,7 @@ internal object Scenarios {
             }
         },
         Scenario("Limit", "The guide to the week") { Page { WeekGuide("YouTube", DayOfWeek.MONDAY) {} } },
+        Scenario("Limit", "The guide to the week: tap a day") { Page { WeekGuide("YouTube", DayOfWeek.MONDAY, firstStep = 2) {} } },
         Scenario("Limit", "Waiting on a question") { EditorDemo(Demo.editor(bumblebees = 2, pending = true)) },
         Scenario("Limit", "Waiting on a change, with what changes") {
             EditorDemo(Demo.editor(bumblebees = 2, existing = Demo.waitingChange.previous, waiting = Demo.waitingChange))

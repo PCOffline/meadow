@@ -166,5 +166,45 @@ object WeekPlan {
     }
 }
 
+/**
+ * A part of a cap on one day, as the week card draws it: from [from] to [to], over allowed hours
+ * or not ([allowed]). Only the cap's own ends have an edge at the [top] or the [bottom].
+ */
+data class CapSegment(val from: Int, val to: Int, val allowed: Boolean, val top: Boolean, val bottom: Boolean)
+
+/**
+ * [cap]'s parts on [day], each cut where the day's allowed hours start or end (#241). A day allowed
+ * all day is allowed from 00:00 to 24:00; a resting day has no allowed hours. The early hours of a
+ * cap past midnight from the day before are a part too.
+ */
+fun capSegments(schedule: Schedule?, cap: TimeCap, day: Int): List<CapSegment> {
+    val allowed = when (WeekPlan.modeOf(schedule, day)) {
+        DayMode.ALL_DAY -> listOf(TimeWindow(0, DAY))
+        DayMode.RESTING -> emptyList()
+        DayMode.HOURS -> Schedule.merge(schedule!!.days[day].orEmpty())
+    }
+    // Each part: from, to, whether it starts the cap, whether it ends it.
+    val parts = buildList {
+        if (day in cap.days) add(listOf(cap.from, minOf(cap.to, DAY), 1, if (cap.pastMidnight) 0 else 1))
+        if (cap.pastMidnight && previousDay(day) in cap.days) add(listOf(0, cap.to - DAY, 0, 1))
+    }
+    return parts.flatMap { (from, to, top, bottom) ->
+        val cuts = (listOf(from, to) + allowed.flatMap { listOf(it.from, it.to) }.filter { it in (from + 1) until to }).distinct().sorted()
+        cuts.zipWithNext().map { (a, b) ->
+            val middle = (a + b) / 2.0
+            CapSegment(a, b, allowed.any { middle >= it.from && middle < it.to }, top = top == 1 && a == from, bottom = bottom == 1 && b == to)
+        }
+    }
+}
+
+/**
+ * What a tap picks from [under] the finger, in order, when [picked] is picked now: the one after
+ * it, or the first when it isn't under the finger, or nothing after the last.
+ */
+fun <T> nextPick(under: List<T>, picked: T?): T? {
+    val at = under.indexOf(picked)
+    return if (at < 0) under.firstOrNull() else under.getOrNull(at + 1)
+}
+
 /** A day would have more than [MAX_WINDOWS] stretches. */
 class TooManyStretches : IllegalStateException("A day can have up to $MAX_WINDOWS stretches.")
