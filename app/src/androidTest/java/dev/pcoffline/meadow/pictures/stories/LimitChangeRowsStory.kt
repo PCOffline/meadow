@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
@@ -62,8 +64,13 @@ class LimitChangeRowsStory : Story("See what a limit change changes") {
         previous = AppLimit(pkg, "Instagram", 30, 0, schedule = Schedule((1..5).associateWith { listOf(TimeWindow(9 * 60, 10 * 60), TimeWindow(11 * 60, 12 * 60)) })),
     )
 
-    // The times follow the phone's clock style, so match the start of what a screen reader says.
-    private fun desc(start: String) = compose.onNode(hasContentDescription(start, substring = true))
+    // The times follow the phone's clock style, so match the start of what a screen reader says. The
+    // week's description also names each change, so a row is the node whose description starts so.
+    private fun desc(start: String) = compose.onNode(
+        SemanticsMatcher("description starts with $start") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(start) }
+        },
+    )
 
     @Test
     fun story() {
