@@ -30,6 +30,14 @@
     <string name="ask_no_limits">You have no limits yet.</string>
     <string name="ask_pending">You already asked about %1$s.</string>
     <string name="ask_how_much">How much?</string>
+    <!-- The ask's title and question, by why the app rests (#254). -->
+    <string name="ask_title_day">More time today</string>
+    <string name="ask_title_week">More time this week</string>
+    <string name="ask_title_hours">Open it outside its hours</string>
+    <string name="ask_title_cap">More time in this cap</string>
+    <string name="ask_title_break">End this break</string>
+    <string name="ask_how_long">For how long?</string>
+    <string name="ask_open_for">Open it for</string>
     <string name="ask_why">Why?</string>
     <string name="ask_sending">Sending…</string>
     <string name="ask_sent">Asked your Bumblebees\u00A0💌</string>

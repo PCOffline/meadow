@@ -481,7 +481,8 @@ class MainScreensTest : ScreenTest() {
         show { RestContent("demo.tiktok", DemoGarden.rest, onHome = { home++ }) }
         node(R.string.rest_title, "TikTok").assertExists()
         // Going home is the filled button, above asking for more.
-        assertTrue(node(R.string.rest_home).fetchSemanticsNode().boundsInRoot.top < node(R.string.rest_ask).fetchSemanticsNode().boundsInRoot.top)
+        // TikTok used today's time, so the ask is for more today (#254).
+        assertTrue(node(R.string.rest_home).fetchSemanticsNode().boundsInRoot.top < node(R.string.rest_ask_day).fetchSemanticsNode().boundsInRoot.top)
         node(R.string.rest_emergency).assertExists()
         node(R.string.rest_home).performClick()
         assertEquals(1, home)

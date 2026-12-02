@@ -211,6 +211,9 @@ fun DocumentSnapshot.toGrant() = Grant(
     minutes = int("minutes"),
     dayKey = getString("dayKey") ?: "",
     atMillis = millis("createdAt"),
+    reasons = RestReason.listFromWire(get("reasons")),
+    capFrom = getLong("capFrom")?.toInt(),
+    capTo = getLong("capTo")?.toInt(),
 )
 
 /** A request doc (as its asker) or an inbox copy (as one Bumblebee), keyed by the request's id. */
@@ -242,6 +245,9 @@ fun DocumentSnapshot.toRequest() = LimitRequest(
     allowedMinutes = getLong("allowedMinutes")?.toInt(),
     previous = getString("packageName")?.let { pkg -> limitShapeOrNull(get("previous"), pkg, getString("appName") ?: pkg) },
     breaks = Breaks.fromFirestore(get("breakAfterMinutes"), get("breakMinutes")),
+    reasons = RestReason.listFromWire(get("reasons")),
+    capFrom = getLong("capFrom")?.toInt(),
+    capTo = getLong("capTo")?.toInt(),
 )
 
 fun DocumentSnapshot.toInvite() = Invite(

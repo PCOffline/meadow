@@ -428,9 +428,9 @@ private fun FlowerTile(budget: AppBudget, modifier: Modifier, onAsk: (() -> Unit
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )
-            if (budget.bonusTodayMinutes > 0) {
+            if (budget.grantedTodayMinutes > 0) {
                 Text(
-                    stringResource(R.string.garden_tile_extra, minutesText(budget.bonusTodayMinutes)),
+                    stringResource(R.string.garden_tile_extra, minutesText(budget.grantedTodayMinutes)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.fillMaxWidth(),

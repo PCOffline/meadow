@@ -417,6 +417,14 @@ describe("limits", () => {
     await assertFails(setDoc(doc(as("sam"), "users/sam/grants/mine"), { packageName: "com.insta", minutes: 600, dayKey: "2026-10-12" }));
     await assertFails(setDoc(doc(as("bee"), "users/sam/grants/mine"), { packageName: "com.insta", minutes: 600, dayKey: "2026-10-12" }));
   });
+
+  test("the reasons of a grant are the backend's to write (#254)", async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(as("sam"), "users/sam/grants/g1")));
+    await assertFails(updateDoc(doc(as("sam"), "users/sam/grants/g1"), { reasons: ["day", "week", "hours", "cap", "break"] }));
+    await assertFails(setDoc(doc(as("sam"), "requests/x"), { requesterId: "sam", reasons: ["week"] }));
+    await assertFails(updateDoc(doc(as("bee"), "users/bee/inbox/r1"), { reasons: ["week"] }));
+  });
 });
 
 describe("requests, invites and links", () => {

@@ -109,8 +109,9 @@ class DialogContrastTest {
         // The block screen is reused when another app's time runs out (onNewIntent).
         var pkg by mutableStateOf("demo.tiktok")
         compose.setContent { MeadowTheme { RestContent(pkg, DemoGarden.rest) } }
-        compose.onNodeWithText(text(R.string.rest_ask)).performClick()
-        inDialog(text(R.string.ask_title)).assertExists()
+        // TikTok used today's time: the ask is for more today (#254).
+        compose.onNodeWithText(text(R.string.rest_ask_day)).performClick()
+        inDialog(text(R.string.ask_title_day)).assertExists()
         pkg = "demo.instagram"
         compose.waitForIdle()
         compose.onAllNodes(isDialog()).assertCountEquals(0)
