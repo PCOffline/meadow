@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -127,18 +127,18 @@ class LimitSharingTest : ScreenTest() {
     }
 
     @Test
-    fun `on a person's page, a hint says limits do more, and a limit's menu copies or suggests a change`() {
+    fun `on a person's page, a hint says limits do more, and an app's menu copies or suggests a change`() {
         val copied = mutableListOf<AppLimit>()
         val suggested = mutableListOf<Triple<String, String, AppLimit?>>()
         page(LimitMenuActions(onCopy = { copied += it }, onSuggest = { p, n, c -> suggested += Triple(p, n, c) }))
         node(R.string.limit_menu_hint).assertExists()
-        // On their limits card (the last of YouTube's two rows).
-        // YouTube is in their top apps and in their limits; this is its row in the limits card.
-        compose.onAllNodes(opensMenu("YouTube")).onLast().performClick()
+        // YouTube is in their top apps and in their limits; this is its row in their top apps. Its
+        // row in their limits opens a sheet (LimitSheetTest).
+        compose.onAllNodes(opensMenu("YouTube")).onFirst().performClick()
         assertAccessible()
         node(R.string.limit_menu_copy).performClick()
         assertEquals(listOf(theirLimit), copied)
-        compose.onAllNodes(opensMenu("YouTube")).onLast().performClick()
+        compose.onAllNodes(opensMenu("YouTube")).onFirst().performClick()
         node(R.string.limit_menu_suggest_change).performClick()
         assertEquals(listOf(Triple("demo.youtube", "YouTube", theirLimit)), suggested)
         assertAccessible()

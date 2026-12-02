@@ -45,6 +45,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.ui.limits.LimitSheet
+import dev.pcoffline.meadow.data.MessageKind
+import dev.pcoffline.meadow.data.LimitCardMode
+import dev.pcoffline.meadow.data.ChatMessage
 import androidx.compose.material.icons.outlined.Bedtime
 import dev.pcoffline.meadow.ui.limits.BreaksCard
 import dev.pcoffline.meadow.data.Breaks
@@ -275,6 +279,18 @@ private object Demo {
         get() = DemoGarden.garden.copy(budgets = DemoGarden.garden.budgets.map { it.copy(emergencyUntilMillis = now + 30 * MIN) })
 
     val youtube = AppLimit("demo.youtube", "YouTube", 60, 0)
+
+    /** YouTube with hours on weekdays, all day at weekends with a cap, and a weekly limit. */
+    val youtubeWithHours = AppLimit(
+        "demo.youtube", "YouTube", 60, 300,
+        schedule = Schedule((1..5).associateWith { listOf(TimeWindow(480, 600), TimeWindow(1080, 1320)) }),
+        caps = listOf(TimeCap(listOf(6, 7), 840, 1080, 30)),
+    )
+
+    /** [limit] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
+    fun limitCard(limit: AppLimit, mode: LimitCardMode, mine: Boolean = false) = ChatMessage(
+        "limit", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false, limit = limit, limitMode = mode,
+    )
     private val youtubeBudget get() = AppBudget(youtube, 52 * MIN, 240 * MIN, 0, 0)
 
     fun editor(bumblebees: Int, existing: AppLimit? = youtube, pending: Boolean = false, waiting: LimitRequest? = null) = LimitEditorState(
@@ -441,6 +457,12 @@ internal object Scenarios {
         Scenario("People", "A friend's garden, all shared") { FriendDemo(d.anaPage) },
         Scenario("People", "A friend's garden, nothing shared") { FriendDemo(SharedPage(d.ana, null, null, null, null)) },
         Scenario("People", "A friend's garden, loading") { FriendDemo(d.anaPage, waiting = true) },
+        Scenario("People", "A Bumblebee's limit, with hours and caps") {
+            Page { LimitSheet(Demo.youtubeWithHours, "YouTube", stringResource(R.string.limit_sheet_theirs, d.ana.displayName), onDismiss = {}, onSuggest = {}, onCopy = {}) }
+        },
+        Scenario("People", "A Bumblebee's limit, with no hours or caps") {
+            Page { LimitSheet(Demo.youtube, "YouTube", stringResource(R.string.limit_sheet_theirs, d.ana.displayName), onDismiss = {}, onSuggest = {}, onCopy = {}) }
+        },
 
         Scenario("Chats", "A conversation") { Page { ChatDemo() } },
         Scenario("Chats", "A message that didn't send") { Page { ChatDemo(error = "Something went wrong. Try again.") } },
@@ -448,6 +470,15 @@ internal object Scenarios {
         Scenario("People", "A change to a limit, with what changes") { ChangeDemo(Demo.changeFromAna) },
         Scenario("People", "A change asked before Meadow kept the old limit") { ChangeDemo(Demo.olderChangeFromAna) },
         Scenario("People", "A change to Breaks") { ChangeDemo(Demo.breaksFromAna) },
+        Scenario("Chats", "A shared limit, with its week") {
+            Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtubeWithHours, LimitCardMode.SHARED))) }
+        },
+        Scenario("Chats", "A suggested limit with no hours or caps") {
+            Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtube, LimitCardMode.SUGGESTED))) }
+        },
+        Scenario("Chats", "A limit I shared") {
+            Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtubeWithHours, LimitCardMode.SHARED, mine = true))) }
+        },
         Scenario("Chats", "A closed chat") { Page { ChatContent(d.robin, null, emptyList()) } },
         Scenario("Chats", "Loading") { Page { ChatContent(d.robin, null, emptyList(), loading = true) } },
 

@@ -114,17 +114,18 @@ suspend fun applySuggested(
 fun localName(limit: AppLimit, onPhone: Boolean): String = if (onPhone && !Sites.isSite(limit.packageName)) AppGraph.catalog.label(limit.packageName) else limit.appName
 
 /**
- * A limit card in a chat: which app, the whole limit, and what can be done with it. Only the
+ * A limit card in a chat: which app, a small week, the whole limit, and what can be done with it.
+ * A tap on the week shows it bigger, in a sheet that says who sent it ([senderName]). Only the
  * person it was sent to gets the buttons: [onCopy] for a shared limit, Apply and Change ([onCopy]
  * again, to change it first) for a suggested one.
  */
 @Composable
-fun LimitCardMessage(chatId: String, message: ChatMessage, mine: Boolean, fromBumblebee: Boolean, onCopy: (AppLimit) -> Unit) {
+fun LimitCardMessage(chatId: String, message: ChatMessage, mine: Boolean, fromBumblebee: Boolean, senderName: String, onCopy: (AppLimit) -> Unit) {
     val limit = message.limit ?: return
     val mode = message.limitMode ?: return
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         MeadowCard(Modifier.widthIn(max = 320.dp)) {
-            LimitCardContent(chatId, message, limit, mode, mine, fromBumblebee, onCopy)
+            LimitCardContent(chatId, message, limit, mode, mine, fromBumblebee, senderName, onCopy)
         }
     }
 }
@@ -137,8 +138,10 @@ private fun LimitCardContent(
     mode: LimitCardMode,
     mine: Boolean,
     fromBumblebee: Boolean,
+    senderName: String,
     onCopy: (AppLimit) -> Unit,
 ) {
+    var bigger by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(if (mode == LimitCardMode.SHARED) R.string.limit_card_shared else R.string.limit_card_suggested),
@@ -152,7 +155,26 @@ private fun LimitCardContent(
             Spacer(Modifier.width(10.dp))
             Text(name, style = MaterialTheme.typography.titleMedium)
         }
+        LimitWeek(
+            limit, height = CARD_WEEK_HEIGHT,
+            description = stringResource(R.string.limit_week_of, name),
+            onClick = { bigger = true },
+            clickLabel = stringResource(R.string.limit_week_bigger),
+        )
         Text(limitText(limit), style = MaterialTheme.typography.bodyMedium)
+        if (bigger) {
+            val whose = when {
+                mine && mode == LimitCardMode.SHARED -> stringResource(R.string.limit_card_shared)
+                mine -> stringResource(R.string.limit_card_suggested)
+                mode == LimitCardMode.SHARED -> stringResource(R.string.limit_sheet_shared_by, senderName)
+                else -> stringResource(R.string.limit_sheet_suggested_by, senderName)
+            }
+            // The card keeps Apply and Change: the sheet only copies a shared limit.
+            LimitSheet(
+                limit, name, whose, onDismiss = { bigger = false },
+                onCopy = if (!mine && mode == LimitCardMode.SHARED) ({ onCopy(limit) }) else null,
+            )
+        }
         if (mine) return@Column
         when (mode) {
             LimitCardMode.SHARED -> OutlinedButton(onClick = { onCopy(limit) }, modifier = Modifier.fillMaxWidth()) {
