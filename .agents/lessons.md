@@ -162,6 +162,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - After each merge in a stack, check each pull request above it at once. Deleting a base branch
   closes the pull requests on it. To reopen one, push its old base branch again, reopen it, and
   set its base to `main`.
+- CodeQL runs only on pull requests to `main`, and a ruleset needs its results before a merge.
+  A new base doesn't start it. When you set a pull request's base to `main`, push to it after
+  that: merge `main` into it when `main` has moved.
 - Deliver reads only the pull requests whose commits are on `main`. When a stacked pull request
   merges into its base branch, cover its change in the release note of the pull request that
   brings it to `main`, and name it in `Replaces`.

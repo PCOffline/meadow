@@ -10,20 +10,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
@@ -61,7 +61,7 @@ class WeekCardMidnightTest : ScreenTest() {
                 AppBackground {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            WeekCard(limit, DayOfWeek.MONDAY, 15, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
+                            WeekCard(limit, DayOfWeek.MONDAY, 30, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
                         }
                     }
                 }
@@ -76,36 +76,15 @@ class WeekCardMidnightTest : ScreenTest() {
         },
     )
     private fun desc(d: Int) = day(d).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
-    private fun tap(d: Int, hour: Float) {
-        day(d).performScrollTo().performTouchInput { click(Offset(center.x, height * hour / 24f)) }
-        compose.waitForIdle()
-    }
-    private fun centreX(d: Int) = day(d).fetchSemanticsNode().boundsInRoot.center.x
+    // The finger on the grid: it drags by steps, at the card's 30m step (#246).
+    private val touch by lazy { WeekGridTouch(compose, compose.density, 30, compose::waitForIdle) }
+    private fun tap(d: Int, hour: Float) = touch.tap(d, hour)
 
-    /** A drag on the handle at [at] o'clock on [d], two hours away first, then to [to] o'clock over [toDay]. */
-    private fun dragHandle(d: Int, at: Float, to: Float, toDay: Int = d) {
-        val shift = centreX(toDay) - centreX(d)
-        day(d).performScrollTo().performTouchInput {
-            down(Offset(center.x, height * at / 24f))
-            moveTo(Offset(center.x, height * (at - 2) / 24f))
-            moveTo(Offset(center.x + shift, height * to / 24f))
-            up()
-        }
-        compose.waitForIdle()
-    }
+    /** A drag on the handle at [at] o'clock on [d]: the steps to [to], ending over [toDay]. */
+    private fun dragHandle(d: Int, at: Float, to: Float, toDay: Int = d) = touch.dragHandle(d, at, to, toDay)
 
-    /** A long press at [from] o'clock on [d], then a drag to [to] o'clock over [toDay]. */
-    private fun drawOn(d: Int, toDay: Int, from: Float, to: Float) {
-        val shift = centreX(toDay) - centreX(d)
-        day(d).performScrollTo().performTouchInput {
-            down(Offset(center.x, height * from / 24f))
-            advanceEventTime(1_000)
-            moveTo(Offset(center.x + shift / 2, height * (from + to) / 2 / 24f))
-            moveTo(Offset(center.x + shift, height * to / 24f))
-            up()
-        }
-        compose.waitForIdle()
-    }
+    /** A long press at [from] o'clock on [d], then a drag of the steps to [to], ending over [toDay]. */
+    private fun drawOn(d: Int, toDay: Int, from: Float, to: Float) = touch.draw(d, from, to, toDay)
 
     private fun windows(d: Int) = limit.schedule?.days?.get(d)
 
@@ -128,14 +107,7 @@ class WeekCardMidnightTest : ScreenTest() {
     fun `a start handle stops at 00 00`() {
         card(Schedule(mapOf(1 to listOf(TimeWindow(60, 600)))))
         tap(1, 5f)
-        // Down past the touch slop first, then up above the grid.
-        day(1).performScrollTo().performTouchInput {
-            down(Offset(center.x, height * 1f / 24f))
-            moveTo(Offset(center.x, height * 3f / 24f))
-            moveTo(Offset(center.x, height * -1f / 24f))
-            up()
-        }
-        compose.waitForIdle()
+        dragHandle(1, 1f, -1f)
         assertEquals(listOf(TimeWindow(0, 600)), windows(1))
     }
 
@@ -192,10 +164,14 @@ class WeekCardMidnightTest : ScreenTest() {
         tap(1, 23f)
         node(R.string.week_fine_tune).performScrollTo().performClick()
         node(R.string.fine_tune_ends_midnight).assertExists()
-        compose.onNodeWithText(text(R.string.fine_tune_ends)).performClick()
-        compose.onNodeWithText(clockText(1260)).performScrollTo().performClick()
+        // To 21:00, before 22:00: on a 12-hour phone, 9 with PM.
+        compose.onNodeWithContentDescription(text(R.string.fine_tune_to_hour)).performTextReplacement(if (is24()) "21" else "9")
+        compose.onNodeWithContentDescription(text(R.string.fine_tune_to_minute)).performTextReplacement("00")
+        if (!is24()) compose.onNodeWithText(java.text.DateFormatSymbols.getInstance().amPmStrings[0]).performClick()
         node(R.string.schedule_bad_window).assertExists()
         node(R.string.fine_tune_end_next_day).assertDoesNotExist()
         node(R.string.action_ok).assertIsNotEnabled()
     }
+
+    private fun is24() = android.text.format.DateFormat.is24HourFormat(app)
 }

@@ -3,6 +3,9 @@ package dev.pcoffline.meadow.ui.limits
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 private const val DAY = TimeWindow.MINUTES_IN_DAY
 
@@ -14,6 +17,9 @@ val DRAG_STEPS = listOf(5, 10, 15, 30)
 
 /** The step a drag moves in at first. */
 const val DEFAULT_DRAG_STEP = 10
+
+/** How tall one drag step is while an edit is under the finger, in dp: a finger can hit it. */
+const val EDIT_STEP_DP = 14f
 
 /** The day after [day] (1 = Monday … 7 = Sunday). */
 internal fun nextDay(day: Int) = day % 7 + 1
@@ -124,11 +130,29 @@ object WeekPlan {
     /** [minute] moved onto the nearest [step], from 0 to [max]. */
     fun snap(minute: Int, step: Int, max: Int = 2 * DAY): Int = ((minute + step / 2) / step * step).coerceIn(0, max)
 
+    /**
+     * How many steps an edge moves for a finger [dp] away from where its drag started: a step for
+     * each 12dp near the start, faster further away (#246).
+     */
+    fun fineSteps(dp: Float): Int {
+        val far = abs(dp)
+        val steps = (far / 12f + (far / 80f).pow(2)).roundToInt()
+        return if (dp < 0) -steps else steps
+    }
+
+    /** How many hours the grid shows while an edit is under the finger, for a grid [gridDp] tall: one step is [EDIT_STEP_DP]. */
+    fun editingHours(step: Int, gridDp: Float): Float = gridDp / EDIT_STEP_DP * step / 60f
+
     /** The shortest length of a cap of [minutes] that a drag in steps of [step] can give: a step past its amount. */
     fun shortestCap(minutes: Int, step: Int): Int = (minutes / step + 1) * step
 
-    /** How many hours the grid shows at once for [step]: all day, or half of it for 5 minutes. */
-    fun hoursOnScreen(step: Int): Int = if (step <= 5) 12 else 24
+    /** How many hours the grid shows at once for [step]: a smaller step zooms in, so that it shows. */
+    fun hoursOnScreen(step: Int): Int = when {
+        step <= 5 -> 6
+        step <= 10 -> 12
+        step <= 15 -> 18
+        else -> 24
+    }
 
     /**
      * A cap's parts as the week card draws them on [day]: its own hours, and the early hours of a
@@ -140,6 +164,46 @@ object WeekPlan {
             if (cap.pastMidnight && previousDay(day) in cap.days) add(cap to (0 until cap.to - DAY))
         }
     }
+}
+
+/**
+ * A part of a cap on one day, as the week card draws it: from [from] to [to], over allowed hours
+ * or not ([allowed]). Only the cap's own ends have an edge at the [top] or the [bottom].
+ */
+data class CapSegment(val from: Int, val to: Int, val allowed: Boolean, val top: Boolean, val bottom: Boolean)
+
+/**
+ * [cap]'s parts on [day], each cut where the day's allowed hours start or end (#241). A day allowed
+ * all day is allowed from 00:00 to 24:00; a resting day has no allowed hours. The early hours of a
+ * cap past midnight from the day before are a part too.
+ */
+fun capSegments(schedule: Schedule?, cap: TimeCap, day: Int): List<CapSegment> {
+    val allowed = when (WeekPlan.modeOf(schedule, day)) {
+        DayMode.ALL_DAY -> listOf(TimeWindow(0, DAY))
+        DayMode.RESTING -> emptyList()
+        DayMode.HOURS -> Schedule.merge(schedule!!.days[day].orEmpty())
+    }
+    // Each part: from, to, whether it starts the cap, whether it ends it.
+    val parts = buildList {
+        if (day in cap.days) add(listOf(cap.from, minOf(cap.to, DAY), 1, if (cap.pastMidnight) 0 else 1))
+        if (cap.pastMidnight && previousDay(day) in cap.days) add(listOf(0, cap.to - DAY, 0, 1))
+    }
+    return parts.flatMap { (from, to, top, bottom) ->
+        val cuts = (listOf(from, to) + allowed.flatMap { listOf(it.from, it.to) }.filter { it in (from + 1) until to }).distinct().sorted()
+        cuts.zipWithNext().map { (a, b) ->
+            val middle = (a + b) / 2.0
+            CapSegment(a, b, allowed.any { middle >= it.from && middle < it.to }, top = top == 1 && a == from, bottom = bottom == 1 && b == to)
+        }
+    }
+}
+
+/**
+ * What a tap picks from [under] the finger, in order, when [picked] is picked now: the one after
+ * it, or the first when it isn't under the finger, or nothing after the last.
+ */
+fun <T> nextPick(under: List<T>, picked: T?): T? {
+    val at = under.indexOf(picked)
+    return if (at < 0) under.firstOrNull() else under.getOrNull(at + 1)
 }
 
 /** A day would have more than [MAX_WINDOWS] stretches. */

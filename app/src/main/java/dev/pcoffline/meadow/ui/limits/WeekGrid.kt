@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow.ui.limits
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -32,6 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -58,6 +65,7 @@ import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.ui.minutesText
 import kotlinx.coroutines.launch
+import java.text.DateFormatSymbols
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -89,7 +97,6 @@ data class WeekColors(
     val restingA: Color,
     val restingB: Color,
     val cap: Color,
-    val capDot: Color,
     val onCap: Color,
     val ink: Color,
     val muted: Color,
@@ -105,18 +112,25 @@ sealed interface Picked {
     data class Day(val day: Int) : Picked
 }
 
-/** Something drawn now: a stretch from [from] to [to] (minutes from [firstDay]'s midnight) on [days]. */
+/** Something drawn now: from [anchorMinute] on [anchorDay] to [minute] on [day]. */
 private data class Drawing(val anchorDay: Int, val anchorMinute: Int, val day: Int, val minute: Int)
+
+/** What a handle moves now: what is picked from [from] to [to], at its [start] or its end. */
+private data class Resizing(val from: Int, val to: Int, val start: Boolean)
 
 /**
  * The week's hours as a grid: a column for each of [days] (in the order the week starts), hours
  * from top to bottom. Green is allowed, stripes are resting, dots are a cap.
  *
- * - A long press, then a drag, draws hours on the days it crosses. [onDraw] gets them.
+ * - A long press, then a drag, draws hours on the days it crosses. [onDraw] gets them. A press
+ *   that ends with no drag draws nothing: [onStill] hears it.
  * - With [redrawing], a plain drag draws, without the long press.
  * - A tap picks a stretch, a cap, or nothing ([onTap]).
  * - The ends of what is [picked] have handles, on each of a cap's days: a drag moves that end
  *   ([onResize]). [onResize] hears `tooShort` when the finger went past a cap's shortest length.
+ * - When a drag starts, [onEditStart] hears the minute under the finger and where the finger is in
+ *   what shows, so that the card can zoom in around it. The edge then moves by how far the finger
+ *   goes ([WeekPlan.fineSteps]), and a bubble beside it says the time.
  * - Two fingers zoom the hours ([zoom] is how many hours show at once).
  *
  * Each day is one node for screen readers, with [dayActions] and [dayDescription].
@@ -137,6 +151,8 @@ fun WeekGrid(
     onTap: (day: Int, minute: Int) -> Unit,
     onDraw: (days: List<Int>, from: Int, to: Int) -> Unit,
     onResize: (from: Int, to: Int, tooShort: Boolean) -> Unit,
+    onStill: () -> Unit,
+    onEditStart: (minute: Int, viewY: Float) -> Unit,
     dayDescription: (Int) -> String,
     dayActions: (Int) -> List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
@@ -150,7 +166,9 @@ fun WeekGrid(
     val hourHeight = height / hoursShown
     val contentHeight = hourHeight * 24
     var drawing by remember { mutableStateOf<Drawing?>(null) }
-    var resizing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var resizing by remember { mutableStateOf<Resizing?>(null) }
+    // The phone's clock: the bubble and the hours on the axis follow its 12- or 24-hour setting.
+    val is24 = DateFormat.is24HourFormat(LocalContext.current)
     // The gestures start once; they read the latest caps and callbacks through these.
     val current by rememberUpdatedState(Triple(picked, redrawing, enabled))
     val draw by rememberLatest(onDraw)
@@ -159,6 +177,10 @@ fun WeekGrid(
     val capsNow by rememberUpdatedState(caps)
     val tap by rememberLatest(onTap)
     val zoom by rememberLatest(onZoom)
+    val still by rememberLatest(onStill)
+    val editStart by rememberLatest(onEditStart)
+    // The hours zoom while a gesture goes on: it reads their height through this.
+    val hourHeightNow by rememberUpdatedState(hourHeight)
 
     Box(modifier.fillMaxWidth().height(minOf(height, contentHeight))) {
         Box(
@@ -181,16 +203,27 @@ fun WeekGrid(
         ) {
             Box(
                 Modifier.fillMaxWidth().height(contentHeight)
-                    .pointerInput(days, hoursShown) {
-                        val hourPx = hourHeight.toPx()
+                    // Keyed on the days only: a zoom in the middle of a drag must not end it.
+                    .pointerInput(days) {
                         val axisPx = AXIS_WIDTH.toPx()
                         val gapPx = DAY_GAP.toPx()
                         val colWidth = (size.width - axisPx - gapPx * (days.size - 1)) / days.size
+                        fun hourPx(): Float = hourHeightNow.toPx()
                         fun dayAt(x: Float): Int = days[((x - axisPx) / (colWidth + gapPx)).toInt().coerceIn(0, days.size - 1)]
-                        fun minuteAt(y: Float): Int = (y / hourPx * 60).roundToInt()
-                        fun yOf(minute: Int): Float = minute / 60f * hourPx
+                        fun minuteAt(y: Float): Int = (y / hourPx() * 60).roundToInt()
+                        fun yOf(minute: Int): Float = minute / 60f * hourPx()
                         fun xOf(day: Int): Float = axisPx + days.indexOf(day) * (colWidth + gapPx)
+                        // Where [y] is in what shows: it stays put while the hours zoom and scroll under it.
+                        fun viewY(y: Float): Float = y - scroll.value
+                        // [start] moved by how far the finger went from [fromView] to [y], in steps.
+                        fun moved(start: Int, fromView: Float, y: Float): Int = start + WeekPlan.fineSteps((viewY(y) - fromView).toDp().value) * stepNow
                         val edgePx = 24.dp.toPx()
+                        // Near the top or bottom of what shows, the hours scroll on.
+                        fun scrollNear(y: Float) {
+                            val inView = viewY(y)
+                            if (inView < edgePx) scope.launch { scroll.scrollBy(-hourPx() / 4) }
+                            if (inView > height.toPx() - edgePx) scope.launch { scroll.scrollBy(hourPx() / 4) }
+                        }
 
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -205,18 +238,21 @@ fun WeekGrid(
                                 }.minByOrNull { h -> abs(down.position.y - yOf(h.minute)) }
                             }
                             if (span != null && grabbed != null) {
+                                val startView = viewY(down.position.y)
                                 val slop = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                                editStart(minuteAt(down.position.y), startView)
                                 // A cap stays longer than its amount; hours stay a step long at least.
                                 val shortest = span.minutes?.let { WeekPlan.shortestCap(it, stepNow) } ?: stepNow
                                 var from = span.from
                                 var to = span.to
                                 var tooShort = false
+                                val startValue = if (grabbed.start) span.from else span.to
+                                resizing = Resizing(from, to, grabbed.start)
                                 drag(slop.id) { change ->
                                     change.consume()
                                     // The handle edits its own day: over another column, the finger moves the
-                                    // same edge by its height. Only a cap's end past midnight is on the next day.
-                                    val minute = WeekPlan.snap(minuteAt(change.position.y), stepNow)
-                                    val value = if (grabbed.nextDay) DAY + minute else minute
+                                    // same edge, by how far it goes. Only a cap's end past midnight is on the next day.
+                                    val value = moved(startValue, startView, change.position.y)
                                     if (grabbed.start) {
                                         from = value.coerceAtMost(to - shortest).coerceAtLeast(0)
                                         tooShort = value > to - shortest
@@ -225,7 +261,8 @@ fun WeekGrid(
                                         to = value.coerceAtLeast(from + shortest).coerceAtMost(last)
                                         tooShort = value < from + shortest
                                     }
-                                    resizing = from to to
+                                    resizing = Resizing(from, to, grabbed.start)
+                                    scrollNear(change.position.y)
                                 }
                                 resizing = null
                                 resize(from, to, span.minutes != null && tooShort)
@@ -240,28 +277,30 @@ fun WeekGrid(
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             val anchorDay = dayAt(down.position.x)
                             val anchorMinute = WeekPlan.snap(minuteAt(down.position.y), stepNow, DAY - stepNow)
+                            val startView = viewY(down.position.y)
+                            editStart(anchorMinute, startView)
                             drawing = Drawing(anchorDay, anchorMinute, anchorDay, anchorMinute + stepNow)
                             var lastStep = anchorMinute
+                            // A press that ends where it started draws nothing.
+                            var moved = false
                             drag(start.id) { change ->
                                 change.consume()
-                                val y = change.position.y
-                                val minute = WeekPlan.snap(minuteAt(y), stepNow)
+                                val minute = moved(anchorMinute, startView, change.position.y).coerceIn(0, DAY)
                                 if (minute != lastStep) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     lastStep = minute
                                 }
                                 drawing = Drawing(anchorDay, anchorMinute, dayAt(change.position.x), minute)
-                                // Near the top or bottom of what shows, the hours scroll on.
-                                val inView = y - scroll.value
-                                val viewHeight = height.toPx()
-                                if (inView < edgePx) scope.launch { scroll.scrollBy(-hourPx / 4) }
-                                if (inView > viewHeight - edgePx) scope.launch { scroll.scrollBy(hourPx / 4) }
+                                if (minute != anchorMinute || dayAt(change.position.x) != anchorDay) moved = true
+                                scrollNear(change.position.y)
                             }
-                            drawing?.let { d ->
-                                val (from, to) = span(d, stepNow)
-                                draw(daysBetween(days, d.anchorDay, d.day), from, to)
-                            }
+                            val drawn = drawing
                             drawing = null
+                            when {
+                                drawn == null -> Unit
+                                moved -> span(drawn, stepNow).let { (from, to) -> draw(daysBetween(days, drawn.anchorDay, drawn.day), from, to) }
+                                else -> still()
+                            }
                         }
                     }
                     .pointerInput(days, hoursShown) {
@@ -288,7 +327,7 @@ fun WeekGrid(
                     // Hour labels, as far apart as fits: each hour, or each 2, 3 or 6 hours.
                     val every = labelEvery(hourHeight)
                     for (h in 0..24 step every) {
-                        val label = "%02d".format(h) + if (every == 1) ":00" else ""
+                        val label = axisLabel(h, whole = every == 1, is24 = is24)
                         val text = measurer.measure(label, TextStyle(fontSize = 10.sp, color = colors.muted))
                         val top = (y(h * 60) - text.size.height / 2f).coerceIn(0f, size.height - text.size.height)
                         drawText(text, topLeft = Offset(axisPx - text.size.width - 4.dp.toPx(), top))
@@ -312,7 +351,7 @@ fun WeekGrid(
                     }
 
                     // While a handle moves, what is picked is drawn where the finger takes it.
-                    val live = resizing
+                    val live = resizing?.let { it.from to it.to }
                     val pickedHours = (picked as? Picked.Hours)?.stretch
                     val pickedCap = (picked as? Picked.Cap)?.index
 
@@ -326,39 +365,33 @@ fun WeekGrid(
                         drawPart(x(s.day), y(s.from), colWidth, y(s.to) - y(s.from), fill, radius, squareTop = false, squareBottom = false)
                     }
 
-                    // Caps, with their amount on the first part.
+                    // Caps: a see-through band over allowed hours, fainter where the app rests anyway, so
+                    // the hours under it still show (#241). Its amount is in a chip where it starts.
                     caps.forEachIndexed { i, saved ->
                         val cap = if (live != null && i == pickedCap) saved.movedTo(live) else saved
                         val old = (redrawing as? Picked.Cap)?.index == i
+                        val inset = 3.dp.toPx()
                         for (day in days) {
-                            for ((c, range) in WeekPlan.capPartsOn(listOf(cap), day)) {
-                                val top = y(range.first)
-                                val height = y(range.last + 1) - top
-                                val inset = 3.dp.toPx()
-                                val squareTop = range.first == 0 && c.pastMidnight && day !in c.days
-                                drawPart(x(day) + inset, top, colWidth - 2 * inset, height, if (old) colors.old else colors.cap, CornerRadius(4.dp.toPx()), squareTop, c.pastMidnight && !squareTop)
-                                if (!old) dots(x(day) + inset, top, colWidth - 2 * inset, height, colors.capDot)
-                                if (!squareTop && height > 14.dp.toPx()) {
-                                    val text = measurer.measure(res.minutesText(c.minutes), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.onCap))
-                                    if (text.size.width < colWidth) drawText(text, topLeft = Offset(x(day) + (colWidth - text.size.width) / 2, top + 2.dp.toPx()))
+                            for (segment in capSegments(schedule, cap, day)) {
+                                val top = y(segment.from)
+                                capBand(x(day) + inset, top, colWidth - 2 * inset, y(segment.to) - top, segment, if (old) colors.old else colors.cap, colors.surface, picked = i == pickedCap)
+                                if (segment.top && y(segment.to) - top > 14.dp.toPx()) {
+                                    capChip(res.minutesText(cap.minutes), x(day) + colWidth / 2, top + inset, colWidth, measurer, colors)
                                 }
                             }
                         }
                     }
 
-                    // What is picked: a dark edge.
+                    // What is picked: a dark edge, with a halo in the card's colour so it shows on green. A
+                    // picked cap has a thicker outline instead.
                     val edge = Stroke(2.dp.toPx())
                     when (picked) {
                         is Picked.Hours -> {
                             val s = live?.let { picked.stretch.copy(from = it.first, to = it.second) } ?: picked.stretch
+                            drawRoundRect(colors.surface, Offset(x(s.day), y(s.from)), Size(colWidth, y(s.to) - y(s.from)), radius, style = Stroke(4.dp.toPx()))
                             drawRoundRect(colors.ink, Offset(x(s.day), y(s.from)), Size(colWidth, y(s.to) - y(s.from)), radius, style = edge)
                         }
-                        is Picked.Cap -> caps.getOrNull(picked.index)?.let { saved ->
-                            val cap = live?.let { saved.movedTo(it) } ?: saved
-                            for (day in days) for ((_, range) in WeekPlan.capPartsOn(listOf(cap), day)) {
-                                drawRoundRect(colors.ink, Offset(x(day) + 3.dp.toPx(), y(range.first)), Size(colWidth - 6.dp.toPx(), y(range.last + 1) - y(range.first)), radius, style = edge)
-                            }
-                        }
+                        is Picked.Cap -> Unit
                         is Picked.Day -> drawRoundRect(colors.ink, Offset(x(picked.day), 0f), Size(colWidth, size.height), radius, style = edge)
                         null -> Unit
                     }
@@ -376,12 +409,13 @@ fun WeekGrid(
                             drawPart(x(day), y(from), colWidth, y(to) - y(from), colors.allowed.copy(alpha = 0.6f), radius, false, false)
                             drawRoundRect(colors.ink, Offset(x(day), y(from)), Size(colWidth, y(to) - y(from)), radius, style = Stroke(2.dp.toPx()))
                         }
-                        liveLabel(from, y(from), axisPx, size.width, measurer, colors)
-                        liveLabel(to, y(to), axisPx, size.width, measurer, colors)
+                        // The bubble says the hours drawn, beside the finger's edge.
+                        bubble("${gridClock(from, is24)}–${gridClock(to, is24)}", y(d.minute.coerceIn(from, to)), scroll.value.toFloat(), height.toPx(), measurer, colors)
                     }
-                    resizing?.let { (from, to) ->
-                        liveLabel(from, y(from), axisPx, size.width, measurer, colors)
-                        liveLabel(to, y(if (to > DAY) to - DAY else to), axisPx, size.width, measurer, colors)
+                    resizing?.let { r ->
+                        // The bubble says the time of the edge that moves.
+                        val edge = if (r.start) r.from else r.to
+                        bubble(gridClock(if (edge > DAY) edge - DAY else edge, is24), y(if (edge > DAY) edge - DAY else edge), scroll.value.toFloat(), height.toPx(), measurer, colors)
                     }
                 }
                 // One node for each day, for screen readers, with the day's actions.
@@ -478,6 +512,60 @@ private fun DrawScope.stripes(left: Float, width: Float, height: Float, a: Color
     }
 }
 
+/**
+ * One [segment] of a cap: a band in [color]. Over allowed hours it has a light dotted fill, a solid
+ * outline and a halo in [halo] outside it; elsewhere a fainter fill and a dashed outline. Only the
+ * cap's own ends have an edge and round corners. A [picked] cap's outline is thicker.
+ */
+private fun DrawScope.capBand(left: Float, top: Float, width: Float, height: Float, segment: CapSegment, color: Color, halo: Color, picked: Boolean) {
+    if (height <= 0f) return
+    val r = minOf(6.dp.toPx(), height / 2, width / 2)
+    val right = left + width
+    val bottom = top + height
+    fun corner(on: Boolean) = if (on) CornerRadius(r) else CornerRadius.Zero
+    val shape = Path().apply {
+        addRoundRect(RoundRect(Rect(left, top, right, bottom), corner(segment.top), corner(segment.top), corner(segment.bottom), corner(segment.bottom)))
+    }
+    drawPath(shape, color.copy(alpha = if (segment.allowed) 0.12f else 0.05f))
+    clipPath(shape) { dots(left, top, width, height, color.copy(alpha = if (segment.allowed) 0.6f else 0.22f)) }
+    // The outline: both sides, and the top and bottom only where the cap starts or ends.
+    val outline = Path().apply {
+        moveTo(left, if (segment.bottom) bottom - r else bottom)
+        lineTo(left, if (segment.top) top + r else top)
+        if (segment.top) {
+            arcTo(Rect(left, top, left + 2 * r, top + 2 * r), 180f, 90f, false)
+            lineTo(right - r, top)
+            arcTo(Rect(right - 2 * r, top, right, top + 2 * r), 270f, 90f, false)
+        } else {
+            moveTo(right, top)
+        }
+        lineTo(right, if (segment.bottom) bottom - r else bottom)
+        if (segment.bottom) {
+            arcTo(Rect(right - 2 * r, bottom - 2 * r, right, bottom), 0f, 90f, false)
+            lineTo(left + r, bottom)
+            arcTo(Rect(left, bottom - 2 * r, left + 2 * r, bottom), 90f, 90f, false)
+        }
+    }
+    val line = (if (picked) 3 else 2).dp.toPx()
+    if (segment.allowed) {
+        // A halo in the card's colour, so that the outline shows on allowed green.
+        drawPath(outline, halo, style = Stroke(line + 2.dp.toPx()))
+        drawPath(outline, color, style = Stroke(line))
+    } else {
+        drawPath(outline, color, style = Stroke(line, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+    }
+}
+
+/** A cap's [amount] in a small chip in the cap's colour, centred on [cx], from [top]. */
+private fun DrawScope.capChip(amount: String, cx: Float, top: Float, colWidth: Float, measurer: androidx.compose.ui.text.TextMeasurer, colors: WeekColors) {
+    val text = measurer.measure(amount, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.onCap))
+    val pad = 4.dp.toPx()
+    val w = text.size.width + 2 * pad
+    if (w > colWidth) return
+    drawRoundRect(colors.cap, Offset(cx - w / 2, top), Size(w, text.size.height.toFloat()), CornerRadius(6.dp.toPx()))
+    drawText(text, topLeft = Offset(cx - w / 2 + pad, top))
+}
+
 /** A cap: small dots, so it reads as a cap without its colour. */
 private fun DrawScope.dots(left: Float, top: Float, width: Float, height: Float, color: Color) {
     val gap = 6.dp.toPx()
@@ -501,14 +589,35 @@ private fun DrawScope.handle(cx: Float, cy: Float, colors: WeekColors) {
     drawRoundRect(colors.ink, Offset(cx - w / 2, cy - h / 2), Size(w, h), CornerRadius(h / 2), style = Stroke(2.dp.toPx()))
 }
 
-/** A dark label on the axis with the exact time, and a thin line across the grid. */
-private fun DrawScope.liveLabel(minute: Int, y: Float, axisPx: Float, width: Float, measurer: androidx.compose.ui.text.TextMeasurer, colors: WeekColors) {
-    drawLine(colors.ink, Offset(axisPx, y), Offset(width, y), 1.5.dp.toPx())
-    val text = measurer.measure(dev.pcoffline.meadow.ui.clockText(minute % DAY), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.surface))
-    val pad = 3.dp.toPx()
-    val w = text.size.width + 2 * pad
-    val h = text.size.height.toFloat()
-    val top = (y - h / 2).coerceIn(0f, size.height - h)
-    drawRoundRect(colors.ink, Offset(axisPx - w - 1.dp.toPx(), top), Size(w, h), CornerRadius(5.dp.toPx()))
-    drawText(text, topLeft = Offset(axisPx - w - 1.dp.toPx() + pad, top))
+/**
+ * A dark bubble at the right of the grid with [text], at [y], and a thin line across the grid
+ * there. It stays within what shows: from [viewTop], [viewHeight] tall.
+ */
+private fun DrawScope.bubble(text: String, y: Float, viewTop: Float, viewHeight: Float, measurer: androidx.compose.ui.text.TextMeasurer, colors: WeekColors) {
+    drawLine(colors.ink, Offset(AXIS_WIDTH.toPx(), y), Offset(size.width, y), 1.5.dp.toPx())
+    val laid = measurer.measure(text, TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.surface))
+    val padX = 10.dp.toPx()
+    val padY = 4.dp.toPx()
+    val w = laid.size.width + 2 * padX
+    val h = laid.size.height + 2 * padY
+    val top = (y - h / 2).coerceIn(viewTop, maxOf(viewTop, viewTop + viewHeight - h))
+    val left = size.width - w - 4.dp.toPx()
+    drawRoundRect(colors.ink, Offset(left, top), Size(w, h), CornerRadius(h / 2))
+    drawText(laid, topLeft = Offset(left + padX, top + padY))
+}
+
+/** [minute] of the day as the grid writes it: "08:55" on a 24-hour phone, "8:55 AM" on a 12-hour one. 24:00 is midnight at the end of the day. */
+internal fun gridClock(minute: Int, is24: Boolean): String {
+    val h = minute / 60
+    val m = minute % 60
+    if (is24) return "%02d:%02d".format(h, m)
+    val amPm = DateFormatSymbols.getInstance().amPmStrings
+    return "%d:%02d %s".format(if (h % 12 == 0) 12 else h % 12, m, amPm[if (h % 24 < 12) 0 else 1])
+}
+
+/** The axis label for [hour]: "08" or "08:00" ([whole]) on a 24-hour phone, "8 AM" on a 12-hour one. */
+internal fun axisLabel(hour: Int, whole: Boolean, is24: Boolean): String {
+    if (is24) return "%02d".format(hour) + if (whole) ":00" else ""
+    val amPm = DateFormatSymbols.getInstance().amPmStrings
+    return "%d %s".format(if (hour % 12 == 0) 12 else hour % 12, amPm[if (hour % 24 < 12) 0 else 1])
 }

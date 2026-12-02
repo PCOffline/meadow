@@ -64,6 +64,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +103,8 @@ import dev.pcoffline.meadow.ui.daysText
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.theme.Garden
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
@@ -151,7 +155,6 @@ internal fun weekColors(): WeekColors {
         restingA = scheme.surfaceVariant,
         restingB = scheme.outlineVariant.copy(alpha = 0.6f),
         cap = scheme.secondary,
-        capDot = scheme.secondaryContainer.copy(alpha = 0.7f),
         onCap = scheme.onSecondary,
         ink = scheme.onSurface,
         muted = scheme.onSurfaceVariant,
@@ -194,7 +197,15 @@ fun WeekCard(
     var steps by rememberSaveable { mutableStateOf(false) }
     // A day's stretches from before it was allowed all day or rested, to bring back with Hours.
     val earlierHours = remember { mutableStateMapOf<Int, List<TimeWindow>>() }
-    var hoursShown by rememberSaveable(step) { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
+    var hoursShown by rememberSaveable { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
+    // The step the grid last zoomed for.
+    var zoomedFor by rememberSaveable { mutableIntStateOf(step) }
+    // Where the next zoom puts the hours: an hour to keep at a place in what shows, or a scroll to
+    // go back to. Neither opens at the first stretch.
+    var keep by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var backTo by remember { mutableStateOf<Int?>(null) }
+    // The view before an edit zoomed in (#246): the hours shown and the scroll. Null when not zoomed for an edit.
+    var beforeEdit by remember { mutableStateOf<Pair<Float, Int>?>(null) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val config = LocalConfiguration.current
@@ -202,6 +213,7 @@ fun WeekCard(
     val tooMany = stringResource(R.string.week_too_many, MAX_WINDOWS)
     val allowedAll = stringResource(R.string.week_allow_all_done)
     val undo = stringResource(R.string.week_undo)
+    val dragHint = stringResource(R.string.week_drag_hint)
 
     fun say(message: String, onUndo: (() -> Unit)? = null) {
         scope.launch {
@@ -214,6 +226,26 @@ fun WeekCard(
             onChange(limit.copy(schedule = make()))
         } catch (_: TooManyStretches) {
             say(tooMany)
+        }
+    }
+    // A drag starts: one step becomes a finger's height, with the minute under the finger kept there.
+    fun editStarted(minute: Int, viewY: Float) {
+        val hours = WeekPlan.editingHours(step, GRID_HEIGHT.value)
+        if (beforeEdit == null) beforeEdit = hoursShown to scroll.value
+        if (hoursShown != hours) {
+            keep = minute / 60f to viewY
+            hoursShown = hours
+        }
+    }
+    // Back to the view before the edit zoomed in.
+    fun zoomBack() {
+        val (hours, at) = beforeEdit ?: return
+        beforeEdit = null
+        if (hoursShown != hours) {
+            backTo = at
+            hoursShown = hours
+        } else {
+            scope.launch { scroll.scrollTo(at) }
         }
     }
     fun dayName(day: Int, style: TextStyle = TextStyle.FULL) = DayOfWeek.of(day).getDisplayName(style, locale)
@@ -233,13 +265,12 @@ fun WeekCard(
         if (now == DayMode.HOURS) earlierHours[day] = limit.schedule?.days?.get(day).orEmpty()
         setSchedule { WeekPlan.setMode(limit.schedule, day, mode, earlierHours[day].orEmpty()) }
     }
-    fun pickAt(day: Int, minute: Int): Picked? {
+    // What is under the finger at [minute] of [day], in the order taps pick them: the hours, then each cap.
+    fun underAt(day: Int, minute: Int): List<Picked> = buildList {
+        WeekPlan.stretchesOn(limit.schedule, day).firstOrNull { minute >= it.from && minute < it.to }?.let { add(Picked.Hours(it)) }
         limit.caps.forEachIndexed { i, cap ->
-            if (WeekPlan.capPartsOn(listOf(cap), day).any { (_, r) -> minute in r }) return Picked.Cap(i)
+            if (WeekPlan.capPartsOn(listOf(cap), day).any { (_, r) -> minute in r }) add(Picked.Cap(i))
         }
-        val stretches = WeekPlan.stretches(limit.schedule)
-        stretches.firstOrNull { it.day == day && minute >= it.from && minute < it.to }?.let { return Picked.Hours(it) }
-        return null
     }
     fun drawn(drawDays: List<Int>, from: Int, to: Int) {
         val redraw = redrawing
@@ -314,12 +345,37 @@ fun WeekCard(
         CustomAccessibilityAction(res.getString(R.string.week_zoom_out)) { hoursShown = (hoursShown * 2).coerceAtMost(24f); true },
     )
 
-    // Zoomed in, the hours open at the first stretch.
+    // A new step zooms the grid to its hours, around the hour in the middle of what shows.
+    LaunchedEffect(step) {
+        if (zoomedFor == step) return@LaunchedEffect
+        val viewPx = with(density) { GRID_HEIGHT.toPx() }
+        keep = (scroll.value + viewPx / 2) / (viewPx / hoursShown) to viewPx / 2
+        beforeEdit = null
+        zoomedFor = step
+        hoursShown = WeekPlan.hoursOnScreen(step).toFloat()
+    }
+    // With nothing picked, the grid zooms back to the view before the edit.
+    LaunchedEffect(picked) { if (picked == null) zoomBack() }
+    // Zoomed in by − or +, the hours open at the first stretch.
     LaunchedEffect(hoursShown) {
+        val kept = keep
+        val back = backTo
+        keep = null
+        backTo = null
         if (hoursShown >= 24f) return@LaunchedEffect
-        val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
-        val hourPx = with(density) { (GRID_HEIGHT / hoursShown).toPx() }
-        scroll.scrollTo(((first - 60).coerceAtLeast(0) / 60f * hourPx).toInt())
+        val viewPx = with(density) { GRID_HEIGHT.toPx() }
+        val hourPx = viewPx / hoursShown
+        // Wait for the grid's new height, so that the scroll can reach the hours.
+        withTimeoutOrNull(1_000) { snapshotFlow { scroll.maxValue }.first { it >= (hourPx * 24 - viewPx).toInt() - 1 } }
+        val top = when {
+            back != null -> back.toFloat()
+            kept != null -> kept.first * hourPx - kept.second
+            else -> {
+                val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
+                (first - 60).coerceAtLeast(0) / 60f * hourPx
+            }
+        }
+        scroll.scrollTo(top.toInt().coerceIn(0, scroll.maxValue))
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -356,9 +412,15 @@ fun WeekCard(
                     redrawing = redrawing,
                     enabled = enabled,
                     onZoom = { hoursShown = (hoursShown / it).coerceIn(3f, 24f) },
-                    onTap = { day, minute -> if (redrawing == null) picked = pickAt(day, minute).takeUnless { it == picked } },
+                    // A tap picks the next of what is under the finger, and nothing after the last.
+                    onTap = { day, minute -> if (redrawing == null) picked = nextPick(underAt(day, minute), picked) },
                     onDraw = ::drawn,
                     onResize = ::resized,
+                    onStill = {
+                        if (picked == null) zoomBack()
+                        say(dragHint)
+                    },
+                    onEditStart = { minute, viewY -> editStarted(minute, viewY) },
                     dayDescription = ::dayDescription,
                     dayActions = ::dayActions,
                 )
@@ -413,27 +475,16 @@ fun WeekCard(
                     }
                 }
             }
-            is Picked.Day -> ActionBar(Icons.Outlined.CalendarToday, dayName(p.day), onClose = { picked = null }) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DayModes(WeekPlan.modeOf(limit.schedule, p.day), enabled) { setMode(p.day, it) }
-                    Row {
-                        Tool(Icons.Outlined.MoreTime, R.string.week_add_hours, enabled) { tuning = Tuning(FineTune(listOf(p.day), 600, 960), null) }
-                        Tool(Icons.Outlined.Timer, R.string.week_add_cap, enabled && limit.caps.size < TimeCap.MAX) {
-                            tuning = Tuning(FineTune(listOf(p.day), 600, 960, 30), null)
-                        }
-                        val own = limit.dayMinutes[p.day]
-                        Tool(
-                            Icons.Outlined.Today, R.string.week_day_limit, enabled,
-                            sub = when {
-                                own == 0 -> stringResource(R.string.week_no_limit_day)
-                                (own ?: limit.daily) > 0 -> minutesText(own ?: limit.daily)
-                                else -> stringResource(R.string.week_off)
-                            },
-                        ) { amount = Amount.Day(p.day) }
-                        Tool(Icons.Outlined.ControlPointDuplicate, R.string.week_duplicate, enabled) { copying = Copy.OfDay(p.day) }
-                    }
-                }
-            }
+            is Picked.Day -> DayActionBar(
+                dayName(p.day), WeekPlan.modeOf(limit.schedule, p.day), dayLimitText(limit, p.day), enabled,
+                canAddCap = limit.caps.size < TimeCap.MAX,
+                onClose = { picked = null },
+                onMode = { setMode(p.day, it) },
+                onAddHours = { tuning = Tuning(FineTune(listOf(p.day), 600, 960), null) },
+                onAddCap = { tuning = Tuning(FineTune(listOf(p.day), 600, 960, 30), null) },
+                onDayLimit = { amount = Amount.Day(p.day) },
+                onDuplicate = { copying = Copy.OfDay(p.day) },
+            )
             null -> Unit
         }
     }
@@ -476,8 +527,9 @@ fun WeekCard(
     }
 
     tuning?.let { t ->
-        FineTuneSheet(t.start, firstDay, onDismiss = { tuning = null }) { result ->
+        FineTuneSheet(t.start, firstDay, step, onDismiss = { tuning = null }) { result ->
             tuning = null
+            zoomBack()
             if (result.minutes != null) {
                 val cap = TimeCap(result.days, result.from, result.to, result.minutes)
                 val replacing = t.replacing as? Picked.Cap
@@ -568,7 +620,7 @@ private fun StepsMenu(open: Boolean, step: Int, onDismiss: () -> Unit, onPick: (
 
 /** The names of the days over the grid, with a day's own daily limit under its name. */
 @Composable
-private fun DayNames(days: List<Int>, limit: WeekLimit, picked: Picked?, enabled: Boolean, onPick: (Int) -> Unit) {
+internal fun DayNames(days: List<Int>, limit: WeekLimit, picked: Picked?, enabled: Boolean, onPick: (Int) -> Unit) {
     val locale = currentLocale()
     val scheme = MaterialTheme.colorScheme
     val today = java.time.LocalDate.now().dayOfWeek.value
@@ -728,8 +780,53 @@ private fun Legend(modifier: Modifier = Modifier) {
     FlowRow(modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(R.string.week_allowed to colors.allowed, R.string.week_resting to colors.restingB, R.string.week_cap to colors.cap).forEach { (label, color) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(3.dp)).background(color))
+                val swatch = Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(3.dp))
+                // A cap is an outlined band, as the grid draws it.
+                if (label == R.string.week_cap) {
+                    Box(swatch.background(color.copy(alpha = 0.15f)).border(2.dp, color, RoundedCornerShape(3.dp)))
+                } else {
+                    Box(swatch.background(color))
+                }
                 Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
+/** A picked day's limit, as its bar shows it: its own, the daily limit, no limit or off. */
+@Composable
+internal fun dayLimitText(limit: WeekLimit, day: Int): String {
+    val own = limit.dayMinutes[day]
+    return when {
+        own == 0 -> stringResource(R.string.week_no_limit_day)
+        (own ?: limit.daily) > 0 -> minutesText(own ?: limit.daily)
+        else -> stringResource(R.string.week_off)
+    }
+}
+
+/** A picked day's bar: its name, ✕, the day's mode, then Add hours, Add a cap, Day limit and Duplicate. */
+@Composable
+internal fun DayActionBar(
+    name: String,
+    mode: DayMode,
+    dayLimit: String,
+    enabled: Boolean,
+    canAddCap: Boolean,
+    onClose: () -> Unit,
+    onMode: (DayMode) -> Unit,
+    onAddHours: () -> Unit,
+    onAddCap: () -> Unit,
+    onDayLimit: () -> Unit,
+    onDuplicate: () -> Unit,
+) {
+    ActionBar(Icons.Outlined.CalendarToday, name, onClose = onClose) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayModes(mode, enabled, onMode)
+            Row {
+                Tool(Icons.Outlined.MoreTime, R.string.week_add_hours, enabled, onClick = onAddHours)
+                Tool(Icons.Outlined.Timer, R.string.week_add_cap, enabled && canAddCap, onClick = onAddCap)
+                Tool(Icons.Outlined.Today, R.string.week_day_limit, enabled, sub = dayLimit, onClick = onDayLimit)
+                Tool(Icons.Outlined.ControlPointDuplicate, R.string.week_duplicate, enabled, onClick = onDuplicate)
             }
         }
     }

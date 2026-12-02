@@ -120,9 +120,10 @@ class WeekPlanTest {
         assertEquals(615, WeekPlan.snap(613, 5))
         assertEquals(0, WeekPlan.snap(-20, 15))
         assertEquals(2880, WeekPlan.snap(3000, 15))
-        assertEquals(12, WeekPlan.hoursOnScreen(5))
-        assertEquals(24, WeekPlan.hoursOnScreen(10))
-        assertEquals(24, WeekPlan.hoursOnScreen(15))
+        // Each drag step zooms the grid (#248).
+        assertEquals(6, WeekPlan.hoursOnScreen(5))
+        assertEquals(12, WeekPlan.hoursOnScreen(10))
+        assertEquals(18, WeekPlan.hoursOnScreen(15))
         assertEquals(24, WeekPlan.hoursOnScreen(30))
     }
 
@@ -183,5 +184,83 @@ class WeekPlanTest {
         assertEquals(listOf(Handle(2, 600, true), Handle(2, 720, false)), handlesOf(spanOf(Picked.Hours(Stretch(2, 600, 720)), emptyList())!!, week))
         assertNull(spanOf(Picked.Cap(0), emptyList()))
         assertNull(spanOf(Picked.Day(1), emptyList()))
+    }
+
+    @Test
+    fun `an edge moves a step for each 12dp near the start, and faster further away`() {
+        assertEquals(0, WeekPlan.fineSteps(0f))
+        assertEquals(0, WeekPlan.fineSteps(5f))
+        assertEquals(1, WeekPlan.fineSteps(12f))
+        assertEquals(-1, WeekPlan.fineSteps(-12f))
+        // 80dp: 6.7 steps by distance, and one more for going far: 8.
+        assertEquals(8, WeekPlan.fineSteps(80f))
+        assertEquals(37, WeekPlan.fineSteps(288f))
+        assertEquals(-37, WeekPlan.fineSteps(-288f))
+    }
+
+    @Test
+    fun `while an edit is under the finger, one step is 14dp`() {
+        // A grid 288dp tall: at 5m, 288 / 14 steps of 5 minutes, about 1.7 hours.
+        assertEquals(288f / 14 * 5 / 60, WeekPlan.editingHours(5, 288f), 0.001f)
+        assertEquals(288f / 14 * 30 / 60, WeekPlan.editingHours(30, 288f), 0.001f)
+    }
+
+    @Test
+    fun `the grid's times follow the phone's 12- or 24-hour setting`() {
+        assertEquals("08:55", gridClock(535, is24 = true))
+        assertEquals("24:00", gridClock(1440, is24 = true))
+        assertEquals("8:55 AM", gridClock(535, is24 = false))
+        assertEquals("12:00 PM", gridClock(720, is24 = false))
+        assertEquals("12:00 AM", gridClock(1440, is24 = false))
+        assertEquals("08", axisLabel(8, whole = false, is24 = true))
+        assertEquals("08:00", axisLabel(8, whole = true, is24 = true))
+        assertEquals("8 PM", axisLabel(20, whole = true, is24 = false))
+        assertEquals("12 AM", axisLabel(0, whole = false, is24 = false))
+    }
+
+    @Test
+    fun `a cap fully inside allowed hours is one allowed part`() {
+        val schedule = Schedule(mapOf(1 to listOf(w(600, 1320))))
+        assertEquals(listOf(CapSegment(840, 1260, allowed = true, top = true, bottom = true)), capSegments(schedule, TimeCap(listOf(1), 840, 1260, 30), 1))
+    }
+
+    @Test
+    fun `a cap across the edge of allowed hours is cut there, with its ends only at the cap's own ends`() {
+        val schedule = Schedule(mapOf(1 to listOf(w(600, 1080))))
+        assertEquals(
+            listOf(CapSegment(960, 1080, allowed = true, top = true, bottom = false), CapSegment(1080, 1260, allowed = false, top = false, bottom = true)),
+            capSegments(schedule, TimeCap(listOf(1), 960, 1260, 30), 1),
+        )
+    }
+
+    @Test
+    fun `a cap on a resting day is outside allowed hours, and on a day allowed all day inside them`() {
+        val cap = TimeCap(listOf(1), 600, 900, 30)
+        assertEquals(listOf(CapSegment(600, 900, allowed = false, top = true, bottom = true)), capSegments(Schedule(mapOf(1 to emptyList())), cap, 1))
+        assertEquals(listOf(CapSegment(600, 900, allowed = true, top = true, bottom = true)), capSegments(null, cap, 1))
+        assertEquals(emptyList<CapSegment>(), capSegments(null, cap, 2))
+    }
+
+    @Test
+    fun `a cap past midnight has a part on the next day, cut at that day's allowed hours`() {
+        val schedule = Schedule(mapOf(6 to listOf(w(0, 60), w(600, 1320))))
+        val cap = TimeCap(listOf(5), 1320, 1560, 20)
+        // Friday allows all of it: one part, open at the bottom where it goes on to Saturday.
+        assertEquals(listOf(CapSegment(1320, 1440, allowed = true, top = true, bottom = false)), capSegments(schedule, cap, 5))
+        assertEquals(
+            listOf(CapSegment(0, 60, allowed = true, top = false, bottom = false), CapSegment(60, 120, allowed = false, top = false, bottom = true)),
+            capSegments(schedule, cap, 6),
+        )
+    }
+
+    @Test
+    fun `a tap picks the next of what is under the finger, nothing after the last, and the first when the picked one isn't there`() {
+        val under = listOf("hours", "cap 0", "cap 1")
+        assertEquals("hours", nextPick(under, null))
+        assertEquals("cap 0", nextPick(under, "hours"))
+        assertEquals("cap 1", nextPick(under, "cap 0"))
+        assertNull(nextPick(under, "cap 1"))
+        assertEquals("hours", nextPick(under, "elsewhere"))
+        assertNull(nextPick(emptyList<String>(), "hours"))
     }
 }
