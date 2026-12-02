@@ -38,6 +38,7 @@ import dev.pcoffline.meadow.ui.SnackbarClearance
 import dev.pcoffline.meadow.ui.chat.ChatContent
 import dev.pcoffline.meadow.ui.circle.People
 import dev.pcoffline.meadow.ui.circle.PeopleContent
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -349,6 +350,36 @@ class PeopleTest : ScreenTest() {
         compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
         node(R.string.chat_keep_bee).assertExists()
         node(R.string.chat_remove_bee).assertDoesNotExist()
+    }
+
+    @Test
+    fun `while keeping a Bumblebee runs, the menu's Keep and Remove wait for it`() {
+        val leaving = robin.copy(pendingRemovals = mapOf(DemoGarden.maya.uid to System.currentTimeMillis() + 3_600_000))
+        var profile by mutableStateOf(leaving)
+        val answer = CompletableDeferred<Unit>()
+        val kept = mutableListOf<String>()
+        show {
+            ChatContent(profile, DemoGarden.chat, DemoGarden.messages, keepBee = { kept += it; answer.await() }, requestCard = { _, _ -> })
+        }
+        val more = compose.onNodeWithContentDescription(text(R.string.action_more))
+        more.performClick()
+        node(R.string.chat_keep_bee).assertIsEnabled().performClick()
+        assertEquals(listOf(DemoGarden.maya.uid), kept)
+
+        // Still waiting for the answer: Keep shows, and can't be tapped.
+        more.performClick()
+        node(R.string.chat_keep_bee).assertIsNotEnabled()
+        assertAccessible()
+
+        // Sync shows Maya staying before the answer: Remove can't be tapped yet either.
+        profile = robin
+        compose.waitForIdle()
+        node(R.string.chat_remove_bee).assertIsNotEnabled()
+
+        // The answer comes: Remove works again.
+        answer.complete(Unit)
+        compose.waitForIdle()
+        node(R.string.chat_remove_bee).assertIsEnabled()
     }
 
     // Answering, asking and removing are checked on a phone (DecidingJourneyTest, AskJourneyTest,
