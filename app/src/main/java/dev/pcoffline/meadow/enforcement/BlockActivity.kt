@@ -353,7 +353,7 @@ internal fun RestContent(pkg: String, state: RestState, onHome: () -> Unit = {},
         }
         // Inside the provider, so what the dialogs say when they're done shows on this screen.
         // The ask is for the reason the button names: the budget this screen shows (#254).
-        if (asking) AskForTimeDialog(packageName = pkg, onDismiss = { asking = false }, budgetOf = { state.budget })
+        if (asking) AskForTimeDialog(packageName = pkg, onDismiss = { asking = false }, budget = state.budget)
         if (emergency) EmergencyDialog(packageName = pkg, appName = state.appName, onDismiss = { emergency = false })
     }
 }

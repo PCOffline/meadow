@@ -263,10 +263,10 @@ class AppBudgetTest {
             at(60 * minute, 100 * minute) { copy(outsideHours = true, untilScheduleChangeMs = 15 * 60 * minute) }.askReasons,
         )
         assertEquals(listOf(RestReason.HOURS), at(0, 0) { copy(outsideHours = true, untilScheduleChangeMs = 60 * minute) }.askReasons)
-        // Extra time left for outside the hours: they don't rest it.
+        // Extra time left for outside the hours: they don't rest it, and today's time does.
         assertEquals(
             listOf(RestReason.DAY),
-            at(30 * minute, 30 * minute) { copy(outsideHours = true, untilScheduleChangeMs = 60 * minute, outsideHoursAllowanceMs = minute) }.askReasons,
+            at(60 * minute, 60 * minute) { copy(outsideHours = true, untilScheduleChangeMs = 60 * minute, outsideHoursAllowanceMs = minute) }.askReasons,
         )
         assertEquals(listOf(RestReason.CAP), at(0, 0) { copy(capRemainingMs = 0, untilCapEndsMs = 60 * minute) }.askReasons)
         // A break during today's last minutes: today's rest ends last.

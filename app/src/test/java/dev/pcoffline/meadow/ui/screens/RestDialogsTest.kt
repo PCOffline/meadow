@@ -35,10 +35,11 @@ class RestDialogsTest : ScreenTest() {
     @Test
     fun `more time is asked for in a dialog that closes again`() {
         show { RestContent("demo.tiktok", resting) }
-        node(R.string.rest_ask).performSemanticsAction(SemanticsActions.OnClick)
-        inDialog(R.string.ask_title).assertExists()
+        // Today's time is used: the button and the ask are for more today (#254).
+        node(R.string.rest_ask_day).performSemanticsAction(SemanticsActions.OnClick)
+        inDialog(R.string.ask_title_day).assertExists()
         inDialog(R.string.action_cancel).performSemanticsAction(SemanticsActions.OnClick)
-        inDialog(R.string.ask_title).assertDoesNotExist()
+        inDialog(R.string.ask_title_day).assertDoesNotExist()
     }
 
     @Test

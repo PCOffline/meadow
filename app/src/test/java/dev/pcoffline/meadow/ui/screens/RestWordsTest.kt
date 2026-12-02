@@ -114,7 +114,8 @@ class RestWordsTest : ScreenTest() {
         assertAccessible()
 
         // After a yes, the screen says what it gives, by the grant's reason.
-        val open = AppBudget(limit, 15 * minute, 15 * minute, 15, 15)
+        // 30m used of 30m, with 15m more: 15m left.
+        val open = AppBudget(limit, 30 * minute, 30 * minute, 15, 15)
         fun yes(vararg reasons: RestReason) = resting(open).copy(grant = Grant("g", "demo.tiktok", 15, "2026-12-02", now, reasons.toList()))
         state = yes(RestReason.WEEK, RestReason.DAY)
         assertTrue(says(text(R.string.rest_body_yes_week, "15m")))

@@ -65,7 +65,9 @@ class AskJourneyTest : EndToEndTest() {
         val block = Intent(app, BlockActivity::class.java).putExtra(BlockActivity.EXTRA_PACKAGE, pkg)
         ActivityScenario.launch<BlockActivity>(block).use {
             waitForText(text(R.string.rest_title, "Sketchbook"))
-            node(R.string.rest_ask).performScrollTo().performClick()
+            // It rests outside its hours, so the ask is to open it now (#254).
+            node(R.string.rest_ask_hours).performScrollTo().performClick()
+            inDialog(text(R.string.ask_title_hours)).assertExists()
             compose.onNode(hasText(app.resources.minutesText(15)) and hasAnyAncestor(isDialog())).performClick()
             typeIntoDialog(hasSetTextAction(), "Finishing a drawing for Mum")
             compose.onNode(hasText(text(R.string.action_send)) and hasAnyAncestor(isDialog())).performClick()
@@ -80,6 +82,7 @@ class AskJourneyTest : EndToEndTest() {
             val request = backendDoc("requests/$requestId")!!
             assertEquals("Finishing a drawing for Mum", request.string("message"))
             assertEquals(pkg, request.string("packageName"))
+            assertEquals(listOf("hours"), request.strings("reasons"))
 
             // Sam says yes; the screen opens up without Kai doing anything.
             sam.call("decideRequest", mapOf("requestId" to requestId, "approve" to true))
@@ -105,10 +108,11 @@ class AskJourneyTest : EndToEndTest() {
             runBlocking { AppGraph.limits.save(AppLimit(pebbles, "Pebbles", 30, 0)) }
             eventually("both Bumblebees counted") { AppGraph.store.approverCount.value == 2 }
 
-            // From the app's flower, before it's resting: 30 minutes, asked of Lee only.
+            // From the app's flower, before it's resting: 30 minutes, asked of Lee only. Its daily limit
+            // rests it next, so the ask is for more today (#254).
             waitFor(R.string.garden_tile_ask)
             node(R.string.garden_tile_ask).performScrollTo().performClick()
-            waitFor(R.string.ask_title)
+            waitFor(R.string.ask_title_day)
             compose.onNode(hasText(app.resources.minutesText(30)) and hasAnyAncestor(isDialog())).performClick()
             // The Bumblebees' names load after the dialog opens.
             eventually("Sam among the Bumblebees to ask") { runCatching { inDialog("Sam", substring = true).assertExists() }.isSuccess }
@@ -133,7 +137,7 @@ class AskJourneyTest : EndToEndTest() {
             waitForSnackbarToGo(R.string.ask_sent)
             compose.onNodeWithContentDescription(text(R.string.requests_ask_button)).performClick()
             try {
-                eventually("the ask dialog from People's button") { showing(text(R.string.ask_title)) }
+                eventually("the ask dialog from People's button") { showing(text(R.string.ask_title_day)) }
             } catch (e: AssertionError) {
                 // What the system shows, and what went wrong on the way, beyond Compose's view.
                 val windows = shell("dumpsys window windows").lines().filter { "Window #" in it || "mCurrentFocus" in it }
@@ -147,7 +151,7 @@ class AskJourneyTest : EndToEndTest() {
         // The "ask" on a running-low notification opens the same question for its app.
         val ask = Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROUTE, DeepLinks.ask(pebbles))
         ActivityScenario.launch<MainActivity>(ask).use {
-            waitFor(R.string.ask_title)
+            waitFor(R.string.ask_title_day)
             inDialog(text(R.string.ask_how_much)).assertExists()
             inDialog(text(R.string.action_cancel)).performClick()
         }

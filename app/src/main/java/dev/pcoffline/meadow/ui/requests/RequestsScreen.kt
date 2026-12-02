@@ -246,8 +246,9 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
 
 /**
  * Lets someone ask their Bumblebees for extra minutes on a limited app, starting from
- * [initialMinutes] and [initialMessage]. The ask is for what rests the app ([AppBudget.askReasons],
- * from [budgetOf]), so each place that opens it asks for the same (#254).
+ * [initialMinutes] and [initialMessage]. The ask is for what rests the app ([AppBudget.askReasons]),
+ * so each place that opens it asks for the same (#254). The app's [budget] is read from the
+ * engine unless it is given: the rest screen gives the one that it shows.
  */
 @Composable
 fun AskForTimeDialog(
@@ -255,7 +256,7 @@ fun AskForTimeDialog(
     onDismiss: () -> Unit,
     initialMinutes: Int = 15,
     initialMessage: String = "",
-    budgetOf: (packageName: String) -> AppBudget? = { AppGraph.engine.budget(it) },
+    budget: AppBudget? = null,
 ) {
     val limits by AppGraph.store.limits.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf(packageName ?: limits.firstOrNull()?.packageName) }
@@ -270,10 +271,13 @@ fun AskForTimeDialog(
     val pendingFlow = remember(limit?.packageName) { limit?.packageName?.let(::pendingRequestFor) ?: flowOf(null) }
     val waiting by pendingFlow.collectAsStateWithLifecycle(null)
     // Read off the main thread: a budget can read the usage log.
-    val budget by produceState<AppBudget?>(null, limit?.packageName) {
-        value = limit?.packageName?.let { pkg -> withContext(Dispatchers.IO) { runCatching { budgetOf(pkg) }.getOrNull() } }
+    val read by produceState(budget?.let(::BudgetRead), limit?.packageName, budget) {
+        if (budget == null) {
+            value = null
+            value = BudgetRead(limit?.packageName?.let { pkg -> withContext(Dispatchers.IO) { runCatching { AppGraph.engine.budget(pkg) }.getOrNull() } })
+        }
     }
-    val reasons = budget?.askReasons.orEmpty()
+    val reasons = read?.budget?.askReasons.orEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -314,7 +318,8 @@ fun AskForTimeDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = limit != null && waiting == null && !action.busy,
+                // Sent once the reason is known, so that a yes opens the app.
+                enabled = limit != null && waiting == null && !action.busy && read != null,
                 onClick = {
                     val l = limit ?: return@TextButton
                     action.run(successMessage = asked, onSuccess = onDismiss) {
@@ -326,7 +331,7 @@ fun AskForTimeDialog(
                             minutes = minutes,
                             approverIds = BeePicks.commit(picks.value),
                             reasons = reasons,
-                            cap = budget?.cap,
+                            cap = read?.budget?.cap,
                         )
                     }
                 },
@@ -352,3 +357,6 @@ private fun askHowMuch(reason: RestReason?): Int = when (reason) {
     RestReason.BREAK -> R.string.ask_open_for
     else -> R.string.ask_how_much
 }
+
+/** An app's budget as the ask read it: null when it has none, such as an app that is never limited. */
+private class BudgetRead(val budget: AppBudget?)

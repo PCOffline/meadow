@@ -113,22 +113,23 @@ class EngineBudgetsTest {
         fun grant(minutes: Int, vararg reasons: RestReason, day: String = Days.todayKey(), cap: Pair<Int, Int>? = null) =
             Grant("g$minutes", APP, minutes, day, 0L, reasons.toList(), cap?.first, cap?.second)
 
-        val day = with(grant(15, RestReason.DAY))
-        assertEquals(listOf(15, 0, 0L, 10 * 60_000L, 15), listOf(day.bonusTodayMinutes, day.bonusWeekMinutes, day.outsideHoursAllowanceMs, day.capRemainingMs, day.grantedTodayMinutes))
+        // Today's, this week's, outside the hours, the cap's, and given today.
+        fun AppBudget.row() = listOf(bonusTodayMinutes.toLong(), bonusWeekMinutes.toLong(), outsideHoursAllowanceMs, capRemainingMs, grantedTodayMinutes.toLong())
+        val m = 60_000L
+        assertEquals(listOf(15L, 0L, 0L, 10 * m, 15L), with(grant(15, RestReason.DAY)).row())
         // A week grant from an earlier day of this week still counts.
-        val week = with(grant(15, RestReason.WEEK, day = yesterday))
-        assertEquals(listOf(0, 15, 0L, 10 * 60_000L, 0), listOf(week.bonusTodayMinutes, week.bonusWeekMinutes, week.outsideHoursAllowanceMs, week.capRemainingMs, week.grantedTodayMinutes))
+        assertEquals(listOf(0L, 15L, 0L, 10 * m, 0L), with(grant(15, RestReason.WEEK, day = yesterday)).row())
         val hours = with(grant(15, RestReason.HOURS))
-        assertEquals(listOf(0, 0, 15 * 60_000L, 10 * 60_000L), listOf(hours.bonusTodayMinutes, hours.bonusWeekMinutes, hours.outsideHoursAllowanceMs, hours.capRemainingMs))
-        assertEquals(15 * 60_000L, hours.remainingMs)
-        val cap = with(grant(15, RestReason.CAP, cap = 0 to 1440), grant(5, RestReason.CAP, cap = 600 to 900))
-        assertEquals(listOf(0, 0, 0L, 25 * 60_000L), listOf(cap.bonusTodayMinutes, cap.bonusWeekMinutes, cap.outsideHoursAllowanceMs, cap.capRemainingMs))
-        val both = with(grant(15, RestReason.WEEK, RestReason.DAY))
-        assertEquals(listOf(15, 15, 0L), listOf(both.bonusTodayMinutes, both.bonusWeekMinutes, both.outsideHoursAllowanceMs))
+        assertEquals(listOf(0L, 0L, 15 * m, 10 * m, 15L), hours.row())
+        // Open outside the hours, but its 10m cap still applies.
+        assertEquals(10 * m, hours.remainingMs)
+        // A cap grant raises only the cap with its hours.
+        assertEquals(listOf(0L, 0L, 0L, 25 * m, 20L), with(grant(15, RestReason.CAP, cap = 0 to 1440), grant(5, RestReason.CAP, cap = 600 to 900)).row())
+        assertEquals(listOf(15L, 15L, 0L, 10 * m, 15L), with(grant(15, RestReason.WEEK, RestReason.DAY)).row())
         // Yesterday's day grant is over.
-        assertEquals(0, with(grant(15, RestReason.DAY, day = yesterday)).bonusTodayMinutes)
-        val old = with(Grant("g1", APP, 15, Days.todayKey()))
-        assertEquals(listOf(15, 15, 15 * 60_000L, 25 * 60_000L), listOf(old.bonusTodayMinutes, old.bonusWeekMinutes, old.outsideHoursAllowanceMs, old.capRemainingMs))
+        assertEquals(listOf(0L, 0L, 0L, 10 * m, 0L), with(grant(15, RestReason.DAY, day = yesterday)).row())
+        // A grant from before reasons raises each limit.
+        assertEquals(listOf(15L, 15L, 15 * m, 25 * m, 15L), with(Grant("g1", APP, 15, Days.todayKey())).row())
     }
 
     @Test
