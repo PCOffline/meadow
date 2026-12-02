@@ -10,15 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
@@ -54,7 +52,7 @@ class WeekCardCapHandlesTest : ScreenTest() {
                 AppBackground {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            WeekCard(limit, DayOfWeek.MONDAY, 15, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
+                            WeekCard(limit, DayOfWeek.MONDAY, 30, enabled = true, onChange = { limit = it }, onStep = {}, onHelp = {})
                         }
                     }
                 }
@@ -68,19 +66,12 @@ class WeekCardCapHandlesTest : ScreenTest() {
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith(dayName(day) + ".") } == true
         },
     )
-    private fun tap(day: Int, hour: Float) = day(day).performTouchInput { click(Offset(center.x, height * hour / 24f)) }
+    // The finger on the grid: it drags by steps, at the card's 30m step (#246).
+    private val touch by lazy { WeekGridTouch(compose, compose.density, 30, compose::waitForIdle) }
+    private fun tap(day: Int, hour: Float) = touch.tap(day, hour)
 
-    /** A drag on the handle at [at] o'clock on [d], two hours up first (past the touch slop), then to [to] on [toDay]. */
-    private fun dragHandle(d: Int, at: Float, to: Float, toDay: Int = d) {
-        val shift = day(toDay).fetchSemanticsNode().boundsInRoot.center.x - day(d).fetchSemanticsNode().boundsInRoot.center.x
-        day(d).performTouchInput {
-            down(Offset(center.x, height * at / 24f))
-            moveTo(Offset(center.x, height * (at - 2) / 24f))
-            moveTo(Offset(center.x + shift, height * to / 24f))
-            up()
-        }
-        compose.waitForIdle()
-    }
+    /** A drag on the handle at [at] o'clock on [d]: the steps to [to], ending over [toDay]. */
+    private fun dragHandle(d: Int, at: Float, to: Float, toDay: Int = d) = touch.dragHandle(d, at, to, toDay)
 
     private fun snack(): String? {
         compose.waitForIdle()
@@ -131,9 +122,9 @@ class WeekCardCapHandlesTest : ScreenTest() {
     fun `a cap stops at its shortest length and says so once`() {
         card(listOf(TimeCap(listOf(1), 840, 1320, 30)))
         tap(1, 16f)
-        // To 14:30, past the shortest length: a step longer than 30m, at 15m steps, is 45m.
+        // To 14:30, past the shortest length: a step longer than 30m, at 30m steps, is 60m.
         dragHandle(1, 22f, 14.5f)
-        assertEquals(840 + 45, limit.caps.single().to)
+        assertEquals(840 + 60, limit.caps.single().to)
         assertEquals(text(R.string.limit_editor_cap_too_long), snack())
     }
 

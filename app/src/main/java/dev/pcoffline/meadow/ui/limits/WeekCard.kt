@@ -64,6 +64,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +103,8 @@ import dev.pcoffline.meadow.ui.daysText
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.theme.Garden
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
@@ -194,7 +198,15 @@ fun WeekCard(
     var steps by rememberSaveable { mutableStateOf(false) }
     // A day's stretches from before it was allowed all day or rested, to bring back with Hours.
     val earlierHours = remember { mutableStateMapOf<Int, List<TimeWindow>>() }
-    var hoursShown by rememberSaveable(step) { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
+    var hoursShown by rememberSaveable { mutableFloatStateOf(WeekPlan.hoursOnScreen(step).toFloat()) }
+    // The step the grid last zoomed for.
+    var zoomedFor by rememberSaveable { mutableIntStateOf(step) }
+    // Where the next zoom puts the hours: an hour to keep at a place in what shows, or a scroll to
+    // go back to. Neither opens at the first stretch.
+    var keep by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+    var backTo by remember { mutableStateOf<Int?>(null) }
+    // The view before an edit zoomed in (#246): the hours shown and the scroll. Null when not zoomed for an edit.
+    var beforeEdit by remember { mutableStateOf<Pair<Float, Int>?>(null) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val config = LocalConfiguration.current
@@ -202,6 +214,7 @@ fun WeekCard(
     val tooMany = stringResource(R.string.week_too_many, MAX_WINDOWS)
     val allowedAll = stringResource(R.string.week_allow_all_done)
     val undo = stringResource(R.string.week_undo)
+    val dragHint = stringResource(R.string.week_drag_hint)
 
     fun say(message: String, onUndo: (() -> Unit)? = null) {
         scope.launch {
@@ -214,6 +227,26 @@ fun WeekCard(
             onChange(limit.copy(schedule = make()))
         } catch (_: TooManyStretches) {
             say(tooMany)
+        }
+    }
+    // A drag starts: one step becomes a finger's height, with the minute under the finger kept there.
+    fun editStarted(minute: Int, viewY: Float) {
+        val hours = WeekPlan.editingHours(step, GRID_HEIGHT.value)
+        if (beforeEdit == null) beforeEdit = hoursShown to scroll.value
+        if (hoursShown != hours) {
+            keep = minute / 60f to viewY
+            hoursShown = hours
+        }
+    }
+    // Back to the view before the edit zoomed in.
+    fun zoomBack() {
+        val (hours, at) = beforeEdit ?: return
+        beforeEdit = null
+        if (hoursShown != hours) {
+            backTo = at
+            hoursShown = hours
+        } else {
+            scope.launch { scroll.scrollTo(at) }
         }
     }
     fun dayName(day: Int, style: TextStyle = TextStyle.FULL) = DayOfWeek.of(day).getDisplayName(style, locale)
@@ -314,12 +347,37 @@ fun WeekCard(
         CustomAccessibilityAction(res.getString(R.string.week_zoom_out)) { hoursShown = (hoursShown * 2).coerceAtMost(24f); true },
     )
 
-    // Zoomed in, the hours open at the first stretch.
+    // A new step zooms the grid to its hours, around the hour in the middle of what shows.
+    LaunchedEffect(step) {
+        if (zoomedFor == step) return@LaunchedEffect
+        val viewPx = with(density) { GRID_HEIGHT.toPx() }
+        keep = (scroll.value + viewPx / 2) / (viewPx / hoursShown) to viewPx / 2
+        beforeEdit = null
+        zoomedFor = step
+        hoursShown = WeekPlan.hoursOnScreen(step).toFloat()
+    }
+    // With nothing picked, the grid zooms back to the view before the edit.
+    LaunchedEffect(picked) { if (picked == null) zoomBack() }
+    // Zoomed in by − or +, the hours open at the first stretch.
     LaunchedEffect(hoursShown) {
+        val kept = keep
+        val back = backTo
+        keep = null
+        backTo = null
         if (hoursShown >= 24f) return@LaunchedEffect
-        val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
-        val hourPx = with(density) { (GRID_HEIGHT / hoursShown).toPx() }
-        scroll.scrollTo(((first - 60).coerceAtLeast(0) / 60f * hourPx).toInt())
+        val viewPx = with(density) { GRID_HEIGHT.toPx() }
+        val hourPx = viewPx / hoursShown
+        // Wait for the grid's new height, so that the scroll can reach the hours.
+        withTimeoutOrNull(1_000) { snapshotFlow { scroll.maxValue }.first { it >= (hourPx * 24 - viewPx).toInt() - 1 } }
+        val top = when {
+            back != null -> back.toFloat()
+            kept != null -> kept.first * hourPx - kept.second
+            else -> {
+                val first = WeekPlan.stretches(limit.schedule).minOfOrNull { it.from } ?: (8 * 60)
+                (first - 60).coerceAtLeast(0) / 60f * hourPx
+            }
+        }
+        scroll.scrollTo(top.toInt().coerceIn(0, scroll.maxValue))
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -359,6 +417,11 @@ fun WeekCard(
                     onTap = { day, minute -> if (redrawing == null) picked = pickAt(day, minute).takeUnless { it == picked } },
                     onDraw = ::drawn,
                     onResize = ::resized,
+                    onStill = {
+                        if (picked == null) zoomBack()
+                        say(dragHint)
+                    },
+                    onEditStart = { minute, viewY -> editStarted(minute, viewY) },
                     dayDescription = ::dayDescription,
                     dayActions = ::dayActions,
                 )
@@ -478,6 +541,7 @@ fun WeekCard(
     tuning?.let { t ->
         FineTuneSheet(t.start, firstDay, onDismiss = { tuning = null }) { result ->
             tuning = null
+            zoomBack()
             if (result.minutes != null) {
                 val cap = TimeCap(result.days, result.from, result.to, result.minutes)
                 val replacing = t.replacing as? Picked.Cap

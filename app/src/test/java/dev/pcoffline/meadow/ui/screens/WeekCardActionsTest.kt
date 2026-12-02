@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -27,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.limits.WeekGridTouch
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
@@ -51,7 +51,7 @@ import java.util.Locale
 class WeekCardActionsTest : ScreenTest() {
     private val weekdays = Schedule((1..5).associateWith { listOf(TimeWindow(600, 1320)) })
     private var limit by mutableStateOf(WeekLimit(weekdays, emptyList(), 30, 180, emptyMap()))
-    private var step by mutableIntStateOf(15)
+    private var step by mutableIntStateOf(30)
     private val snackbar = SnackbarHostState()
 
     private fun card() = compose.setContent {
@@ -83,7 +83,9 @@ class WeekCardActionsTest : ScreenTest() {
     }
 
     /** A tap at [hour] o'clock on [day], when the whole day shows. */
-    private fun tap(day: Int, hour: Float) = day(day).performTouchInput { click(Offset(center.x, height * hour / 24f)) }
+    // The finger on the grid: it drags by steps, at the card's 30m step (#246).
+    private val touch by lazy { WeekGridTouch(compose, compose.density, 30, compose::waitForIdle) }
+    private fun tap(day: Int, hour: Float) = touch.tap(day, hour)
 
     private fun type(vararg keys: String) = keys.forEach { compose.onNode(hasText(it)).performClick() }
 
@@ -147,13 +149,7 @@ class WeekCardActionsTest : ScreenTest() {
         tap(1, 14f)
         node(R.string.week_redraw).performClick()
         // While redrawing, a plain drag draws.
-        day(1).performTouchInput {
-            down(Offset(center.x, height * 8f / 24f))
-            moveTo(Offset(center.x, height * 10f / 24f))
-            moveTo(Offset(center.x, height * 12f / 24f))
-            up()
-        }
-        compose.waitForIdle()
+        touch.draw(1, 8f, 12f, holdMs = 0)
         assertEquals(listOf(TimeWindow(480, 720)), limit.schedule!!.days[1])
         node(R.string.week_redraw_bar).assertDoesNotExist()
     }
@@ -162,29 +158,23 @@ class WeekCardActionsTest : ScreenTest() {
     fun `a handle moves the end of a picked stretch`() {
         card()
         tap(1, 14f)
-        // The end handle, at 22:00, two hours up: past Robolectric's touch slop (16dp), then back to 21:00.
-        day(1).performTouchInput {
-            down(Offset(center.x, height * 22f / 24f))
-            moveTo(Offset(center.x, height * 20f / 24f))
-            moveTo(Offset(center.x, height * 20.5f / 24f))
-            moveTo(Offset(center.x, height * 21f / 24f))
-            up()
-        }
-        compose.waitForIdle()
+        // The end handle, at 22:00, two steps up to 21:00.
+        touch.dragHandle(1, 22f, 21f)
         assertEquals(listOf(TimeWindow(600, 1260)), limit.schedule!!.days[1])
     }
 
     @Test
     fun `the ruler picks the drag steps, and small steps zoom the hours in`() {
         card()
-        compose.onNodeWithContentDescription(text(R.string.week_steps_now, "15m")).performClick()
+        compose.onNodeWithContentDescription(text(R.string.week_steps_now, "30m")).performClick()
         compose.onNode(hasText("5m")).performClick()
         assertEquals(5, step)
-        // Zoomed in for 5m, − and + show under the grid.
+        // Zoomed in to 6 hours for 5m, − and + show under the grid.
         compose.onNodeWithContentDescription(text(R.string.week_zoom_in)).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).performClick()
         assertAccessible()
-        // Back out to the whole day, they go away.
+        // Back out to the whole day (6, 12, then 24 hours), they go away.
+        compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_zoom_out)).assertDoesNotExist()
         day(1).act(R.string.week_zoom_in)
@@ -252,13 +242,7 @@ class WeekCardActionsTest : ScreenTest() {
         card()
         tap(1, 16f)
         node(R.string.week_redraw).performClick()
-        day(1).performTouchInput {
-            down(Offset(center.x, height * 15f / 24f))
-            moveTo(Offset(center.x, height * 17f / 24f))
-            moveTo(Offset(center.x, height * 18f / 24f))
-            up()
-        }
-        compose.waitForIdle()
+        touch.draw(1, 15f, 18f, holdMs = 0)
         assertEquals(listOf(TimeCap(listOf(1), 900, 1080, 30)), limit.caps)
     }
 

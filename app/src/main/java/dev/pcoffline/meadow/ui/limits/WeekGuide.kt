@@ -171,6 +171,8 @@ private fun SampleGrid(schedule: Schedule?, caps: List<TimeCap>, days: List<Int>
         onTap = { _, _ -> },
         onDraw = { _, _, _ -> },
         onResize = { _, _, _ -> },
+        onStill = {},
+        onEditStart = { _, _ -> },
         dayDescription = { "" },
         dayActions = { emptyList() },
         height = GUIDE_HEIGHT,
