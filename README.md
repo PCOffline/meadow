@@ -52,8 +52,8 @@ the same way. Share a limit with a friend, from its card in the garden or from t
 
 **Breaks** ask for a rest after some use in a row: for example, a 1-hour break after 30 minutes.
 A use goes on through times away of 5 minutes or less. The break starts when you leave the app.
-Extra time from a Bumblebee during a break opens the app at once; when you use it up or leave,
-a new break starts.
+When a Bumblebee ends a break, the app opens at once; when you use that time up or leave, a new
+break starts.
 
 <p align="center">
   <img src="docs/images/screen-limit.png" alt="The limit for YouTube: one hour each day, with the time used today" width="250">
@@ -63,6 +63,10 @@ a new break starts.
 
 You get a reminder at 15, 10, 5, 2 and 1 minutes, and at 30 seconds. Then the app rests until
 tomorrow. Go do something else, or ask a Bumblebee for more time.
+
+The ask names why the app rests: today's time, this week's time, its hours, a cap or a break.
+When two limits rest it, the ask names the one that ends last. A yes adds time only to the limits
+that rest the app.
 
 In a real emergency, unlock all your apps for up to one hour. You can do this three times in
 30 days. Calls and emergency apps never rest.

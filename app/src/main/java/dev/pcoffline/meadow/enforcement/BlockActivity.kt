@@ -63,6 +63,8 @@ import dev.pcoffline.meadow.data.Sites
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.data.Days
+import dev.pcoffline.meadow.data.Grant
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.ProfileState
 import dev.pcoffline.meadow.data.RequestStatus
@@ -213,6 +215,8 @@ data class RestState(
     val signedIn: Boolean = false,
     val hasBumblebees: Boolean = false,
     val pendingRequest: LimitRequest? = null,
+    /** The latest extra time granted for the app: after a yes, the screen says what it gives (#254). */
+    val grant: Grant? = null,
 ) {
     val unlocked: Boolean get() = budget != null && !budget.exhausted
 }
@@ -253,7 +257,7 @@ class RestViewModel(
         AppGraph.sync.profile,
         pending,
         ticker(15_000L),
-    ) { _, _, profileState, request, _ ->
+    ) { grants, _, profileState, request, _ ->
         val profile = (profileState as? ProfileState.Ready)?.profile
         RestState(
             appName = AppGraph.engine.limitFor(packageName)?.appName ?: AppGraph.catalog.label(packageName),
@@ -262,6 +266,7 @@ class RestViewModel(
             hasBumblebees = profile?.approverIds?.isNotEmpty() == true,
             // Unanswered requests expire; the ticker notices before the backend settles it.
             pendingRequest = request?.takeIf { RequestStatus.effective(it.status, it.createdAtMillis) == RequestStatus.PENDING },
+            grant = grants.filter { it.packageName == packageName }.maxByOrNull { it.atMillis },
         )
     }.flowOn(Dispatchers.IO).stateWhileVisible(this, RestState())
 }
@@ -347,7 +352,8 @@ internal fun RestContent(pkg: String, state: RestState, onHome: () -> Unit = {},
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
         // Inside the provider, so what the dialogs say when they're done shows on this screen.
-        if (asking) AskForTimeDialog(packageName = pkg, onDismiss = { asking = false })
+        // The ask is for the reason the button names: the budget this screen shows (#254).
+        if (asking) AskForTimeDialog(packageName = pkg, onDismiss = { asking = false }, budgetOf = { state.budget })
         if (emergency) EmergencyDialog(packageName = pkg, appName = state.appName, onDismiss = { emergency = false })
     }
 }
@@ -356,11 +362,13 @@ internal fun RestContent(pkg: String, state: RestState, onHome: () -> Unit = {},
 private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Unit, onOpen: () -> Unit, onHome: () -> Unit) {
     val budget = state.budget
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Why it rests: of two or more limits, the one that ends last (#254).
+        val reason = budget?.askReasons?.firstOrNull()
         Text(
             when {
                 state.unlocked && budget?.emergency == true -> stringResource(R.string.rest_title_emergency)
                 state.unlocked -> stringResource(R.string.rest_title_yes)
-                budget?.restingByBreak == true -> stringResource(R.string.rest_title_break)
+                reason == RestReason.BREAK -> stringResource(R.string.rest_title_break)
                 else -> stringResource(R.string.rest_title, state.appName)
             },
             style = MaterialTheme.typography.headlineMedium,
@@ -372,16 +380,19 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                 budget == null -> stringResource(R.string.rest_body_generic)
                 state.unlocked && budget.emergency ->
                     stringResource(R.string.rest_body_emergency, state.appName, durationText(budget.emergencyUntilMillis - System.currentTimeMillis()))
-                state.unlocked -> stringResource(R.string.rest_body_yes, durationText(budget.remainingMs))
-                budget.restingByBreak -> stringResource(
+                state.unlocked -> yesText(budget, state.grant)
+                reason == RestReason.BREAK -> stringResource(
                     R.string.rest_body_break, state.appName, minutesText(budget.limit.breaks?.afterMinutes ?: 0),
-                    opensAtText(budget.wakesInMs ?: 0L),
+                    opensAtText((budget.breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)),
                 )
-                budget.sleeping -> budget.wakesInMs
-                    ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
-                    ?: stringResource(R.string.rest_body_hours_closed, state.appName)
-                budget.weeklyIsTighter -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes))
-                else -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday))
+                reason == RestReason.HOURS || reason == RestReason.CAP ->
+                    (if (reason == RestReason.CAP) budget.untilCapEndsMs else budget.untilScheduleChangeMs)
+                        ?.takeIf { it < Long.MAX_VALUE / 4 }
+                        ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
+                        ?: stringResource(R.string.rest_body_hours_closed, state.appName)
+                reason == RestReason.WEEK -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes))
+                reason == RestReason.DAY -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday))
+                else -> stringResource(R.string.rest_body_generic)
             },
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
@@ -398,10 +409,34 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                 state.pendingRequest != null -> Note(stringResource(R.string.rest_pending, minutesText(state.pendingRequest.minutes)))
                 !state.signedIn -> Note(stringResource(R.string.rest_signed_out))
                 !state.hasBumblebees -> Note(stringResource(R.string.rest_no_bees))
-                else -> OutlinedButton(onClick = onAsk, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.rest_ask)) }
+                else -> OutlinedButton(onClick = onAsk, modifier = Modifier.fillMaxWidth()) { Text(stringResource(askButton(reason))) }
             }
             TextButton(onClick = onEmergency) { Text(stringResource(R.string.rest_emergency), color = MaterialTheme.colorScheme.error) }
         }
+    }
+}
+
+/** What the rest screen's ask is for, by why the app rests (#254). */
+internal fun askButton(reason: RestReason?): Int = when (reason) {
+    RestReason.DAY -> R.string.rest_ask_day
+    RestReason.WEEK -> R.string.rest_ask_week
+    RestReason.HOURS -> R.string.rest_ask_hours
+    RestReason.CAP -> R.string.rest_ask_cap
+    RestReason.BREAK -> R.string.rest_ask_break
+    null -> R.string.rest_ask
+}
+
+/** After a yes, what it gives: by the reason of the latest grant, with the time left (#254). */
+@Composable
+private fun yesText(budget: AppBudget, grant: Grant?): String {
+    val left = durationText(budget.remainingMs)
+    return when (grant?.reasons?.firstOrNull()) {
+        RestReason.DAY -> stringResource(R.string.rest_body_yes_day, left)
+        RestReason.WEEK -> stringResource(R.string.rest_body_yes_week, left)
+        RestReason.HOURS, RestReason.BREAK -> stringResource(R.string.rest_body_yes_open, left)
+        RestReason.CAP -> budget.untilCapEndsMs?.let { stringResource(R.string.rest_body_yes_cap, left, opensAtText(it)) }
+            ?: stringResource(R.string.rest_body_yes, left)
+        null -> stringResource(R.string.rest_body_yes, left)
     }
 }
 

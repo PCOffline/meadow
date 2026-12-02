@@ -13,6 +13,17 @@
     <string name="rest_signed_out">Sign in to ask for more time.</string>
     <string name="rest_no_bees">Invite a Bumblebee to ask for more time.</string>
     <string name="rest_ask">Ask a Bumblebee for more time</string>
+    <!-- What to ask for, by why the app rests (#254). -->
+    <string name="rest_ask_day">Ask for more time today</string>
+    <string name="rest_ask_week">Ask for more time this week</string>
+    <string name="rest_ask_hours">Ask to open it now</string>
+    <string name="rest_ask_cap">Ask for more in this cap</string>
+    <string name="rest_ask_break">Ask to end the break</string>
+    <!-- After a yes, what it gives (#254). -->
+    <string name="rest_body_yes_day">You have %1$s more today.</string>
+    <string name="rest_body_yes_week">You have %1$s more this week.</string>
+    <string name="rest_body_yes_open">It is open for %1$s.</string>
+    <string name="rest_body_yes_cap">You have %1$s more until %2$s.</string>
     <string name="rest_home">Go do something lovely</string>
     <string name="rest_emergency">Emergency? Unlock now</string>
 

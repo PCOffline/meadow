@@ -21,6 +21,11 @@ import dev.pcoffline.meadow.data.RequestStatus
 import dev.pcoffline.meadow.data.RequestType
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.requests.AskForTimeDialog
+import dev.pcoffline.meadow.enforcement.AppBudget
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.pcoffline.meadow.ui.requests.RequestCard
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -117,6 +122,35 @@ class RequestDialogsTest : ScreenTest() {
         chip(60).performClick()
         chip(60).assertIsSelected()
         compose.onNode(hasText(text(R.string.action_send)) and hasClickAction()).assertIsEnabled()
+        assertAccessible(requireHeading = false)
+    }
+
+    @Test
+    fun `the ask's title and question name why the app rests (#254)`() {
+        val limit = AppLimit("demo.tiktok", "TikTok", 30, 0)
+        AppGraph.store.setLimits(listOf(limit))
+        val minute = 60_000L
+        var budget by mutableStateOf<AppBudget?>(null)
+        var shown by mutableStateOf(0)
+        show { key(shown) { AskForTimeDialog(packageName = "demo.tiktok", onDismiss = {}, budgetOf = { budget }) } }
+        // Before the budget is read, the ask is general.
+        node(R.string.ask_title).assertExists()
+        node(R.string.ask_how_much).assertExists()
+
+        val cases = listOf(
+            AppBudget(limit, 30 * minute, 30 * minute, 0, 0) to listOf(R.string.ask_title_day, R.string.ask_how_much),
+            AppBudget(limit.copy(dailyMinutes = 0, weeklyMinutes = 60), 0, 60 * minute, 0, 0) to listOf(R.string.ask_title_week, R.string.ask_how_much),
+            AppBudget(limit, 0, 0, 0, 0, outsideHours = true, untilScheduleChangeMs = 60 * minute) to listOf(R.string.ask_title_hours, R.string.ask_how_long),
+            AppBudget(limit, 0, 0, 0, 0, capRemainingMs = 0, untilCapEndsMs = 60 * minute) to listOf(R.string.ask_title_cap, R.string.ask_how_much),
+            AppBudget(limit, 0, 0, 0, 0, breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 60 * minute) to
+                listOf(R.string.ask_title_break, R.string.ask_open_for),
+        )
+        for ((b, words) in cases) {
+            budget = b
+            shown++
+            compose.waitForIdle()
+            words.forEach { node(it).assertExists() }
+        }
         assertAccessible(requireHeading = false)
     }
 

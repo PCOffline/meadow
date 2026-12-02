@@ -14,12 +14,15 @@ import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.SiteClock
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
+import dev.pcoffline.meadow.data.RestReason
+import dev.pcoffline.meadow.data.WeekRule
 import dev.pcoffline.meadow.usage.AppCatalog
 import dev.pcoffline.meadow.usage.UsageHistory
 import dev.pcoffline.meadow.usage.UsageTracker
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -80,6 +83,75 @@ class EngineBudgetsTest {
         assertEquals(15, budget.bonusWeekMinutes)
         // Measured once a day: a second look reads the same.
         assertEquals(budget.usedWeekMs, engine.budget(APP)!!.usedWeekMs)
+    }
+
+    @Test
+    fun `a Bumblebee's yes to more time this week ends a weekly rest (#254)`() {
+        // A week that started before today, so the days before today can use it up.
+        store.setWeekStart(DayOfWeek.entries.first { it in WeekRule.CHOICES && it != today.dayOfWeek })
+        earlierThisWeek(20)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, (daysSoFar * 20).toInt())))
+        assertTrue(engine().budget(APP, forceRefresh = true)!!.exhausted)
+        store.setGrants(listOf(Grant("g1", APP, 15, Days.todayKey(), System.currentTimeMillis(), listOf(RestReason.WEEK))))
+        val budget = engine.budget(APP)!!
+        assertFalse(budget.exhausted)
+        assertEquals(15 * 60_000L, budget.remainingMs)
+    }
+
+    @Test
+    fun `each reason's grant raises only its own limit, and one without a reason raises each (#254)`() {
+        store.setWeekStart(DayOfWeek.entries.first { it in WeekRule.CHOICES && it != today.dayOfWeek })
+        val never = Schedule((1..7).associateWith { emptyList<TimeWindow>() })
+        val allDay = (1..7).toList()
+        val caps = listOf(TimeCap(allDay, 0, 1440, 10))
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 300, schedule = never, caps = caps)))
+        val yesterday = Days.key(today.minusDays(1))
+        fun with(vararg grants: Grant): AppBudget {
+            store.setGrants(grants.toList())
+            return engine().budget(APP, forceRefresh = true)!!
+        }
+        fun grant(minutes: Int, vararg reasons: RestReason, day: String = Days.todayKey(), cap: Pair<Int, Int>? = null) =
+            Grant("g$minutes", APP, minutes, day, 0L, reasons.toList(), cap?.first, cap?.second)
+
+        val day = with(grant(15, RestReason.DAY))
+        assertEquals(listOf(15, 0, 0L, 10 * 60_000L, 15), listOf(day.bonusTodayMinutes, day.bonusWeekMinutes, day.outsideHoursAllowanceMs, day.capRemainingMs, day.grantedTodayMinutes))
+        // A week grant from an earlier day of this week still counts.
+        val week = with(grant(15, RestReason.WEEK, day = yesterday))
+        assertEquals(listOf(0, 15, 0L, 10 * 60_000L, 0), listOf(week.bonusTodayMinutes, week.bonusWeekMinutes, week.outsideHoursAllowanceMs, week.capRemainingMs, week.grantedTodayMinutes))
+        val hours = with(grant(15, RestReason.HOURS))
+        assertEquals(listOf(0, 0, 15 * 60_000L, 10 * 60_000L), listOf(hours.bonusTodayMinutes, hours.bonusWeekMinutes, hours.outsideHoursAllowanceMs, hours.capRemainingMs))
+        assertEquals(15 * 60_000L, hours.remainingMs)
+        val cap = with(grant(15, RestReason.CAP, cap = 0 to 1440), grant(5, RestReason.CAP, cap = 600 to 900))
+        assertEquals(listOf(0, 0, 0L, 25 * 60_000L), listOf(cap.bonusTodayMinutes, cap.bonusWeekMinutes, cap.outsideHoursAllowanceMs, cap.capRemainingMs))
+        val both = with(grant(15, RestReason.WEEK, RestReason.DAY))
+        assertEquals(listOf(15, 15, 0L), listOf(both.bonusTodayMinutes, both.bonusWeekMinutes, both.outsideHoursAllowanceMs))
+        // Yesterday's day grant is over.
+        assertEquals(0, with(grant(15, RestReason.DAY, day = yesterday)).bonusTodayMinutes)
+        val old = with(Grant("g1", APP, 15, Days.todayKey()))
+        assertEquals(listOf(15, 15, 15 * 60_000L, 25 * 60_000L), listOf(old.bonusTodayMinutes, old.bonusWeekMinutes, old.outsideHoursAllowanceMs, old.capRemainingMs))
+    }
+
+    @Test
+    fun `only a grant for a break, or one without a reason, can end a break (#254)`() {
+        val grants = listOf(
+            Grant("old", APP, 5, Days.todayKey(), 1_000L),
+            Grant("break", APP, 10, Days.todayKey(), 2_000L, listOf(RestReason.BREAK)),
+            Grant("day", APP, 15, Days.todayKey(), 3_000L, listOf(RestReason.DAY)),
+            Grant("both", APP, 20, Days.todayKey(), 4_000L, listOf(RestReason.DAY, RestReason.BREAK)),
+            Grant("unstored", APP, 25, Days.todayKey(), 0L, listOf(RestReason.BREAK)),
+            Grant("other", "com.other", 30, Days.todayKey(), 5_000L, listOf(RestReason.BREAK)),
+        )
+        assertEquals(listOf(1_000L to 5 * 60_000L, 2_000L to 10 * 60_000L, 4_000L to 20 * 60_000L), LimitEngine.breakGrants(grants, APP))
+    }
+
+    @Test
+    fun `a budget knows when today and the week of weekly limits end`() {
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 300)))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        val now = System.currentTimeMillis()
+        assertTrue(budget.untilDayEndsMs!! in 1..24 * 3600_000L)
+        val nextWeek = Days.startMillis(store.weekRule.value.limitStart(today).plusWeeks(1))
+        assertTrue(kotlin.math.abs(nextWeek - now - budget.untilWeekEndsMs!!) < 5_000L)
     }
 
     @Test

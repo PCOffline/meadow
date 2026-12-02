@@ -44,6 +44,11 @@ import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.RequestStatus
 import dev.pcoffline.meadow.data.RequestType
+import dev.pcoffline.meadow.data.RestReason
+import dev.pcoffline.meadow.enforcement.AppBudget
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.pcoffline.meadow.ui.LocalCelebrate
 import dev.pcoffline.meadow.ui.components.AppIcon
 import dev.pcoffline.meadow.ui.components.ErrorNote
@@ -239,9 +244,19 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
     )
 }
 
-/** Lets someone ask their Bumblebees for extra minutes on a limited app, starting from [initialMinutes] and [initialMessage]. */
+/**
+ * Lets someone ask their Bumblebees for extra minutes on a limited app, starting from
+ * [initialMinutes] and [initialMessage]. The ask is for what rests the app ([AppBudget.askReasons],
+ * from [budgetOf]), so each place that opens it asks for the same (#254).
+ */
 @Composable
-fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes: Int = 15, initialMessage: String = "") {
+fun AskForTimeDialog(
+    packageName: String?,
+    onDismiss: () -> Unit,
+    initialMinutes: Int = 15,
+    initialMessage: String = "",
+    budgetOf: (packageName: String) -> AppBudget? = { AppGraph.engine.budget(it) },
+) {
     val limits by AppGraph.store.limits.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf(packageName ?: limits.firstOrNull()?.packageName) }
     var minutes by rememberSaveable { mutableIntStateOf(initialMinutes) }
@@ -254,10 +269,15 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
     // One open question per app: say so now rather than after they've written it.
     val pendingFlow = remember(limit?.packageName) { limit?.packageName?.let(::pendingRequestFor) ?: flowOf(null) }
     val waiting by pendingFlow.collectAsStateWithLifecycle(null)
+    // Read off the main thread: a budget can read the usage log.
+    val budget by produceState<AppBudget?>(null, limit?.packageName) {
+        value = limit?.packageName?.let { pkg -> withContext(Dispatchers.IO) { runCatching { budgetOf(pkg) }.getOrNull() } }
+    }
+    val reasons = budget?.askReasons.orEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ask_title)) },
+        title = { Text(stringResource(askTitle(reasons.firstOrNull()))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (packageName == null) {
@@ -275,7 +295,7 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
-                Text(stringResource(R.string.ask_how_much), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(askHowMuch(reasons.firstOrNull())), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(5, 10, 15, 30, 60).forEach {
                         FilterChip(selected = minutes == it, onClick = { minutes = it }, label = { Text(minutesText(it)) })
@@ -305,6 +325,8 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
                             appName = l.appName,
                             minutes = minutes,
                             approverIds = BeePicks.commit(picks.value),
+                            reasons = reasons,
+                            cap = budget?.cap,
                         )
                     }
                 },
@@ -312,4 +334,21 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
+}
+
+/** The ask's title, by why the app rests (#254). */
+internal fun askTitle(reason: RestReason?): Int = when (reason) {
+    RestReason.DAY -> R.string.ask_title_day
+    RestReason.WEEK -> R.string.ask_title_week
+    RestReason.HOURS -> R.string.ask_title_hours
+    RestReason.CAP -> R.string.ask_title_cap
+    RestReason.BREAK -> R.string.ask_title_break
+    null -> R.string.ask_title
+}
+
+/** The ask's question about the time: an app opened outside its hours or during a break is open for a while. */
+private fun askHowMuch(reason: RestReason?): Int = when (reason) {
+    RestReason.HOURS -> R.string.ask_how_long
+    RestReason.BREAK -> R.string.ask_open_for
+    else -> R.string.ask_how_much
 }
