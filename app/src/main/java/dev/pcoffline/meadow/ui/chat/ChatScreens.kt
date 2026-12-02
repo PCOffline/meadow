@@ -718,12 +718,12 @@ private fun PersonActions(
         IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_more)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (leaving) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.chat_keep_bee)) }, enabled = !action.busy, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.chat_keep_bee)) }, onClick = {
                     menu = false
                     action.run(successMessage = kept) { keepBee(uid) }
                 })
             } else {
-                DropdownMenuItem(text = { Text(stringResource(R.string.chat_remove_bee)) }, enabled = !action.busy, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.chat_remove_bee)) }, onClick = {
                     menu = false
                     confirm = true
                 })
