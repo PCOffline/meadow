@@ -66,8 +66,9 @@ class ChatScreenTest : EmulatorTest() {
         signInAs(robin)
         val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
         var profile by mutableStateOf(DemoGarden.robin.copy(uid = robin.uid, displayName = "Robin", approverIds = listOf(bee.uid)))
+        val snackbar = SnackbarHostState()
         compose.setContent {
-            MeadowTheme { CompositionLocalProvider(LocalSnackbar provides remember { SnackbarHostState() }) { ChatScreen(profile, chatId, onBack = {}) } }
+            MeadowTheme { CompositionLocalProvider(LocalSnackbar provides snackbar) { ChatScreen(profile, chatId, onBack = {}) } }
         }
 
         // The chat loads with the other person's name.
@@ -84,6 +85,9 @@ class ChatScreenTest : EmulatorTest() {
         onBackend {
             backend.account(robin.uid).snapshots().firstWhere { it.get("pendingRemovals.${bee.uid}") != null }
         }
+        // The function writes the wait before it answers, and the menu takes no tap until it has
+        // answered. Its message says that it has.
+        compose.waitUntil(WAIT_MS) { snackbar.currentSnackbarData?.visuals?.message == text(R.string.circle_bee_removing, "Bee") }
 
         compose.runOnIdle { profile = profile.copy(pendingRemovals = mapOf(bee.uid to System.currentTimeMillis())) }
         compose.onNodeWithContentDescription(text(R.string.action_more)).performClick()
