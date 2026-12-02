@@ -20,13 +20,15 @@ class EmulatorDiagnostics : TestRule {
     private val line = StringBuilder()
 
     private val sink = object : OutputStream() {
-        override fun write(b: Int) = synchronized(lines) {
-            if (b == '\n'.code) {
-                lines.addLast("${Instant.now()} $line")
-                if (lines.size > MAX_LINES) lines.removeFirst()
-                line.setLength(0)
-            } else {
-                line.append(b.toChar())
+        override fun write(b: Int) {
+            synchronized(lines) {
+                if (b == '\n'.code) {
+                    lines.addLast("${Instant.now()} $line")
+                    if (lines.size > MAX_LINES) lines.removeFirst()
+                    line.setLength(0)
+                } else {
+                    line.append(b.toChar())
+                }
             }
         }
     }
