@@ -2,7 +2,10 @@ package dev.pcoffline.meadow.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.AppGraph
@@ -10,6 +13,7 @@ import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.ui.limits.LimitEditor
 import dev.pcoffline.meadow.ui.limits.LimitEditorState
+import dev.pcoffline.meadow.ui.limits.TapADay
 import dev.pcoffline.meadow.ui.limits.WeekGuide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,6 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** The guide to the week card: its five steps, once by itself, and again from the ?. */
 @RunWith(AndroidJUnit4::class)
@@ -41,6 +47,27 @@ class WeekGuideTest : ScreenTest() {
         node(R.string.guide_next).performClick()
         node(R.string.guide_done).performClick()
         assertEquals(1, done)
+    }
+
+    @Test
+    fun `Tap a day shows the day names, Saturday picked and its bar open, still with animations off`() {
+        show { Column { TapADay(listOf(1, 2, 3, 4, 5, 6, 7), still = true) } }
+        (1..7).forEach { compose.onNodeWithText(DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, Locale.getDefault())).assertExists() }
+        compose.onNodeWithText(DayOfWeek.SATURDAY.getDisplayName(TextStyle.FULL, Locale.getDefault())).assertExists()
+        listOf(R.string.week_day_all, R.string.week_day_hours, R.string.week_day_resting).forEach { node(it).assertExists() }
+        listOf(R.string.week_add_hours, R.string.week_add_cap, R.string.week_day_limit, R.string.week_duplicate).forEach { node(it).assertExists() }
+        compose.onNode(hasText(text(R.string.week_day_all)) and isSelected()).assertExists()
+    }
+
+    @Test
+    fun `a screen reader reads only the text of Tap a day, not its picture`() {
+        show { WeekGuide("Instagram", DayOfWeek.MONDAY) {} }
+        node(R.string.guide_next).performClick()
+        node(R.string.guide_next).performClick()
+        node(R.string.guide_day_text).assertExists()
+        node(R.string.week_add_hours).assertDoesNotExist()
+        compose.onNodeWithText(DayOfWeek.SATURDAY.getDisplayName(TextStyle.FULL, Locale.getDefault())).assertDoesNotExist()
+        assertAccessible()
     }
 
     @Test

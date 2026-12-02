@@ -475,27 +475,16 @@ fun WeekCard(
                     }
                 }
             }
-            is Picked.Day -> ActionBar(Icons.Outlined.CalendarToday, dayName(p.day), onClose = { picked = null }) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DayModes(WeekPlan.modeOf(limit.schedule, p.day), enabled) { setMode(p.day, it) }
-                    Row {
-                        Tool(Icons.Outlined.MoreTime, R.string.week_add_hours, enabled) { tuning = Tuning(FineTune(listOf(p.day), 600, 960), null) }
-                        Tool(Icons.Outlined.Timer, R.string.week_add_cap, enabled && limit.caps.size < TimeCap.MAX) {
-                            tuning = Tuning(FineTune(listOf(p.day), 600, 960, 30), null)
-                        }
-                        val own = limit.dayMinutes[p.day]
-                        Tool(
-                            Icons.Outlined.Today, R.string.week_day_limit, enabled,
-                            sub = when {
-                                own == 0 -> stringResource(R.string.week_no_limit_day)
-                                (own ?: limit.daily) > 0 -> minutesText(own ?: limit.daily)
-                                else -> stringResource(R.string.week_off)
-                            },
-                        ) { amount = Amount.Day(p.day) }
-                        Tool(Icons.Outlined.ControlPointDuplicate, R.string.week_duplicate, enabled) { copying = Copy.OfDay(p.day) }
-                    }
-                }
-            }
+            is Picked.Day -> DayActionBar(
+                dayName(p.day), WeekPlan.modeOf(limit.schedule, p.day), dayLimitText(limit, p.day), enabled,
+                canAddCap = limit.caps.size < TimeCap.MAX,
+                onClose = { picked = null },
+                onMode = { setMode(p.day, it) },
+                onAddHours = { tuning = Tuning(FineTune(listOf(p.day), 600, 960), null) },
+                onAddCap = { tuning = Tuning(FineTune(listOf(p.day), 600, 960, 30), null) },
+                onDayLimit = { amount = Amount.Day(p.day) },
+                onDuplicate = { copying = Copy.OfDay(p.day) },
+            )
             null -> Unit
         }
     }
@@ -631,7 +620,7 @@ private fun StepsMenu(open: Boolean, step: Int, onDismiss: () -> Unit, onPick: (
 
 /** The names of the days over the grid, with a day's own daily limit under its name. */
 @Composable
-private fun DayNames(days: List<Int>, limit: WeekLimit, picked: Picked?, enabled: Boolean, onPick: (Int) -> Unit) {
+internal fun DayNames(days: List<Int>, limit: WeekLimit, picked: Picked?, enabled: Boolean, onPick: (Int) -> Unit) {
     val locale = currentLocale()
     val scheme = MaterialTheme.colorScheme
     val today = java.time.LocalDate.now().dayOfWeek.value
@@ -799,6 +788,45 @@ private fun Legend(modifier: Modifier = Modifier) {
                     Box(swatch.background(color))
                 }
                 Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
+/** A picked day's limit, as its bar shows it: its own, the daily limit, no limit or off. */
+@Composable
+internal fun dayLimitText(limit: WeekLimit, day: Int): String {
+    val own = limit.dayMinutes[day]
+    return when {
+        own == 0 -> stringResource(R.string.week_no_limit_day)
+        (own ?: limit.daily) > 0 -> minutesText(own ?: limit.daily)
+        else -> stringResource(R.string.week_off)
+    }
+}
+
+/** A picked day's bar: its name, ✕, the day's mode, then Add hours, Add a cap, Day limit and Duplicate. */
+@Composable
+internal fun DayActionBar(
+    name: String,
+    mode: DayMode,
+    dayLimit: String,
+    enabled: Boolean,
+    canAddCap: Boolean,
+    onClose: () -> Unit,
+    onMode: (DayMode) -> Unit,
+    onAddHours: () -> Unit,
+    onAddCap: () -> Unit,
+    onDayLimit: () -> Unit,
+    onDuplicate: () -> Unit,
+) {
+    ActionBar(Icons.Outlined.CalendarToday, name, onClose = onClose) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayModes(mode, enabled, onMode)
+            Row {
+                Tool(Icons.Outlined.MoreTime, R.string.week_add_hours, enabled, onClick = onAddHours)
+                Tool(Icons.Outlined.Timer, R.string.week_add_cap, enabled && canAddCap, onClick = onAddCap)
+                Tool(Icons.Outlined.Today, R.string.week_day_limit, enabled, sub = dayLimit, onClick = onDayLimit)
+                Tool(Icons.Outlined.ControlPointDuplicate, R.string.week_duplicate, enabled, onClick = onDuplicate)
             }
         }
     }
