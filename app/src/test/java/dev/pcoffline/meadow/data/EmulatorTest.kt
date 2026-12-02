@@ -32,6 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.net.HttpURLConnection
@@ -51,6 +52,9 @@ abstract class EmulatorTest {
     private val host: String = System.getProperty("meadow.unitEmulatorHost").orEmpty()
     protected lateinit var backend: Backend
     protected lateinit var store: LocalStore
+
+    // DIAGNOSIS ONLY.
+    @get:Rule val diagnostics = EmulatorDiagnostics()
 
     @Before
     fun connectToEmulators() {
@@ -138,7 +142,27 @@ abstract class EmulatorTest {
     protected suspend fun account(uid: String): DocumentSnapshot = backend.account(uid).get().await()
 
     /** The first value of this flow that matches [predicate]; fails when none comes in time. */
-    protected suspend fun <T> Flow<T>.firstWhere(predicate: (T) -> Boolean): T = withTimeout(WAIT_MS) { first(predicate) }
+    protected suspend fun <T> Flow<T>.firstWhere(predicate: (T) -> Boolean): T {
+        // DIAGNOSIS ONLY: what the flow gave before the wait ran out.
+        val seen = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        try {
+            return withTimeout(WAIT_MS) {
+                first {
+                    seen.add("${java.time.Instant.now()} ${describe(it)}")
+                    predicate(it)
+                }
+            }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError("firstWhere timed out after ${seen.size} values:\n${seen.joinToString("\n")}", e)
+        }
+    }
+
+    private fun describe(value: Any?): String = when (value) {
+        is DocumentSnapshot -> "doc ${value.reference.path} exists=${value.exists()} fromCache=${value.metadata.isFromCache} " +
+            "pending=${value.metadata.hasPendingWrites()} data=${value.data.toString().take(300)}"
+        is com.google.firebase.firestore.QuerySnapshot -> "query size=${value.size()} fromCache=${value.metadata.isFromCache}"
+        else -> value.toString().take(300)
+    }
 
     /** [bee] becomes [owner]'s Bumblebee, by the owner's invite and the bee's yes. [bee] stays signed in. */
     protected fun makeBumblebee(owner: Person, bee: Person) {
