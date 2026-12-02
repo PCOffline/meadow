@@ -69,7 +69,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
 
 ## Tests
 
-- See each new test fail: undo the fix, run the test, then put the fix back.
+- See each new test fail on CI. Push a branch with only the fix undone, and open a draft pull
+  request from it into your branch. Read its test job, then close it. Ask the person to delete
+  that branch: a cloud session can't delete branches.
 - When you change the words of a control or a title, search `app/src/test` and `app/src/androidTest`
   for its string id. Each test that finds the control by its words breaks.
 - Give a list of numbers that you compare one type. Kotlin types `listOf(15, 0L)` as a list of
