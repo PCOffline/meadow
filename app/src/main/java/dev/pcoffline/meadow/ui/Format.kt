@@ -12,6 +12,7 @@ import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.RequestType
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.TimeWindow
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -137,11 +138,28 @@ fun opensAtText(inMillis: Long, now: ZonedDateTime): String {
     else at.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " " + time
 }
 
+/** Extra time, by the reason the app rested (#254): "15m more this week on YouTube". Matches the backend's summarize. */
+private fun Resources.extraTimeSummary(request: LimitRequest, app: String): String {
+    val time = minutesText(request.minutes)
+    val from = request.capFrom
+    val to = request.capTo
+    return when (request.reasons.firstOrNull()) {
+        RestReason.DAY -> getString(R.string.request_extra_day, time, app)
+        RestReason.WEEK -> getString(R.string.request_extra_week, time, app)
+        RestReason.HOURS -> getString(R.string.request_extra_hours, time, app)
+        RestReason.CAP if from != null && to != null ->
+            getString(R.string.request_extra_cap, time, app, getString(R.string.schedule_window, clockText(from), clockText(to)))
+        RestReason.CAP -> getString(R.string.request_extra_cap_any, time, app)
+        RestReason.BREAK -> getString(R.string.request_extra_break, time, app)
+        null -> getQuantityString(R.plurals.request_extra_time, request.minutes, request.minutes, app)
+    }
+}
+
 /** What was asked for, as a phrase: "15 more minutes on Instagram". */
 fun Resources.requestSummary(request: LimitRequest): String {
     val app = request.appName ?: getString(R.string.request_an_app)
     return when (request.type) {
-        RequestType.EXTRA_TIME -> getQuantityString(R.plurals.request_extra_time, request.minutes, request.minutes, app)
+        RequestType.EXTRA_TIME -> extraTimeSummary(request, app)
         RequestType.CHANGE_LIMIT ->
             getString(
                 R.string.request_change_limit, app,

@@ -9,6 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.Grant
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.RestContent
 import dev.pcoffline.meadow.enforcement.RestState
@@ -81,8 +83,56 @@ class RestWordsTest : ScreenTest() {
         node(R.string.rest_home).performClick()
         assertEquals(1, homes)
 
-        node(R.string.rest_ask).assertExists()
+        // Today's time is used, so the ask is for more today (#254).
+        node(R.string.rest_ask_day).assertExists()
         node(R.string.rest_emergency).assertExists()
+    }
+
+    @Test
+    fun `the ask and its yes name why the app rests (#254)`() {
+        val now = System.currentTimeMillis()
+        fun resting(budget: AppBudget) = RestState(appName = "TikTok", budget = budget, signedIn = true, hasBumblebees = true)
+        var state by mutableStateOf(resting(AppBudget(limit, 30 * minute, 30 * minute, 0, 0)))
+        show { RestContent("demo.tiktok", state) }
+        node(R.string.rest_ask_day).assertExists()
+        assertTrue(says(text(R.string.rest_body_today, "30m")))
+
+        // Today and the week are both used: the week ends last, so the ask is for it.
+        val weekly = limit.copy(weeklyMinutes = 120)
+        state = resting(AppBudget(weekly, 30 * minute, 120 * minute, 0, 0, untilDayEndsMs = 60 * minute, untilWeekEndsMs = 3000 * minute))
+        node(R.string.rest_ask_week).assertExists()
+        assertTrue(says(text(R.string.rest_body_week, "2h")))
+
+        state = resting(AppBudget(limit, 0, 0, 0, 0, outsideHours = true, untilScheduleChangeMs = 60 * minute))
+        node(R.string.rest_ask_hours).assertExists()
+
+        state = resting(AppBudget(limit, 10 * minute, 10 * minute, 0, 0, capRemainingMs = 0, untilCapEndsMs = 60 * minute))
+        node(R.string.rest_ask_cap).assertExists()
+
+        state = resting(AppBudget(limit.copy(breaks = Breaks(30, 60)), 10 * minute, 10 * minute, 0, 0, breakLeftMs = 0, breakUntilMillis = now + 60 * minute))
+        node(R.string.rest_ask_break).assertExists()
+        assertAccessible()
+
+        // After a yes, the screen says what it gives, by the grant's reason.
+        // 30m used of 30m, with 15m more: 15m left.
+        val open = AppBudget(limit, 30 * minute, 30 * minute, 15, 15)
+        fun yes(vararg reasons: RestReason) = resting(open).copy(grant = Grant("g", "demo.tiktok", 15, "2026-12-02", now, reasons.toList()))
+        state = yes(RestReason.WEEK, RestReason.DAY)
+        assertTrue(says(text(R.string.rest_body_yes_week, "15m")))
+        state = yes(RestReason.DAY)
+        assertTrue(says(text(R.string.rest_body_yes_day, "15m")))
+        state = yes(RestReason.HOURS)
+        assertTrue(says(text(R.string.rest_body_yes_open, "15m")))
+        state = yes(RestReason.BREAK)
+        assertTrue(says(text(R.string.rest_body_yes_open, "15m")))
+        state = yes(RestReason.CAP).copy(budget = open.copy(untilCapEndsMs = 60 * minute))
+        assertTrue(says(text(R.string.rest_body_yes_cap, "15m", "|").substringBefore("|")))
+        state = yes(RestReason.CAP)
+        assertTrue(says(text(R.string.rest_body_yes, "15m")))
+        // A grant from before reasons.
+        state = yes()
+        assertTrue(says(text(R.string.rest_body_yes, "15m")))
+        assertAccessible()
     }
 
     @Test

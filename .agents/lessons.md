@@ -69,6 +69,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## Tests
 
 - See each new test fail: undo the fix, run the test, then put the fix back.
+- When you change the words of a control or a title, search `app/src/test` and `app/src/androidTest`
+  for its string id. Each test that finds the control by its words breaks.
+- Give a list of numbers that you compare one type. Kotlin types `listOf(15, 0L)` as a list of
+  `Long`, so it never equals a list that holds an `Int`, though both print the same.
 - Run each test class of the screen that you change, as well as your new tests.
 - Find a text field again by its node's `id` after you type into it. A matcher on its
   placeholder text stops matching: the typed text takes the placeholder's place.
@@ -94,6 +98,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
   stay there.
 - Test offline paths with `backend.db.disableNetwork()`. Turn the network on again in a
   `finally` block.
+- Before the next tap, wait until the screen shows each change on the backend, and shows that the
+  action that made it ended (its message, or its button on again). A Cloud Function writes before
+  it answers, so the data can arrive while the action still runs, and `ActionState.run` drops each
+  tap until it ends. The lost tap shows only as a wait that runs out.
 - Test an editor with several edits in a row. A bug that keeps the first state, such as a
   callback that holds the first value, passes each test with one edit (#239).
 
@@ -126,7 +134,6 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Tap with `tapAtRest` where the screen can still move: in a sheet after typing, and in a list
   that news from the backend changes. Compose's idle waits for neither the keyboard nor the
   backend, and a tap on something that moves is lost.
-- After a change on the backend, wait until the screen shows it too, before the next tap.
 
 ### Stories and pictures
 
@@ -135,6 +142,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   `AppGraph.store`, and put it back at the end of the story.
 - A story that fails partway still lets the Pictures job pass: its table ends early. Read the
   job's log for `failed test(s)` each time.
+- Name no clock time in a story caption. The Pictures emulator says times in its own clock style
+  (6:00 PM), so a caption that says 18:00 doesn't match its picture.
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
@@ -188,6 +197,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   `dl.google.com`, install the platform that `compileSdk` in `app/build.gradle.kts` names, and
   write `sdk.dir` in `local.properties`.
 - Run the first build in the background. It takes more than 10 minutes.
+- After a restart of the session, `JAVA_TOOL_OPTIONS` can name an old proxy port, and Gradle then
+  can't resolve the plugins. Set `-Dhttps.proxyPort` to the port in `HTTPS_PROXY`.
 - Maven Central sometimes returns 404, or 429 (too many requests), through the proxy for a file
   that exists. `repo1.maven.org` does the same. Run the same Gradle command again with
   `--max-workers=2`. After a 429, wait about three minutes between tries: a run in the background

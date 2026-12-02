@@ -7,10 +7,12 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.google.firebase.firestore.snapshots
 import dev.pcoffline.meadow.AppGraph
+import dev.pcoffline.meadow.data.AppSync
 import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.EmulatorTest
 import dev.pcoffline.meadow.data.PendingEmergency
 import dev.pcoffline.meadow.data.Privacy
+import dev.pcoffline.meadow.data.ProfileState
 import dev.pcoffline.meadow.data.UsageShareRepository
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
@@ -37,11 +39,18 @@ class SyncWorkerSignedInTest : EmulatorTest() {
 
     @Test
     fun `it shares what is shared, sends a heartbeat at most hourly, and succeeds`() {
+        // The app's profile listener runs, as on a phone. It copies the account's choices to the phone.
+        AppSync.startOnce()
         val robin = person("Robin")
-        // Saved as the app saves it: on the account as well as on the phone. An earlier test in this
-        // JVM can leave the app's profile listener running, and it copies the account's choices to
-        // the phone: with only the phone's copy set, it would turn sharing off again before the sync.
+        // Saved as the app saves it: on the account as well as on the phone.
         onBackend { AppGraph.profiles.setPrivacy(Privacy(shareTime = true)) }
+        // The listener can still be on an older copy of the account, which turns sharing off on the
+        // phone. Sync only once it has the new copy.
+        onBackend {
+            AppGraph.sync.profile.firstWhere { state ->
+                (state as? ProfileState.Ready)?.profile?.let { it.uid == robin.uid && it.privacy.shareTime } == true
+            }
+        }
 
         assertEquals(ListenableWorker.Result.success(), runSync())
 

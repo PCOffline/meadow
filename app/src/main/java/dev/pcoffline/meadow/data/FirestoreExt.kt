@@ -8,10 +8,14 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.tasks.await
@@ -20,14 +24,43 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val TAG = "MeadowFirestore"
 
 /**
- * Live query results via the SDK's own Flow. A failed listener is logged and listens again
+ * Live query results, in order ([liveSnapshots]). A failed listener is logged and listens again
  * ([relisten]). With [metadataChanges] INCLUDE it also hears the server confirm what the cache
  * already showed.
  */
 fun Query.observe(metadataChanges: MetadataChanges = MetadataChanges.EXCLUDE): Flow<QuerySnapshot> =
-    snapshots(metadataChanges).relisten("Query listener")
+    liveSnapshots(metadataChanges).relisten("Query listener")
 
-fun DocumentReference.observe(): Flow<DocumentSnapshot> = snapshots().relisten("Document listener")
+fun DocumentReference.observe(): Flow<DocumentSnapshot> = liveSnapshots().relisten("Document listener")
+
+/**
+ * Each snapshot of this document, in the order that Firestore makes them. Use it in place of the
+ * SDK's `snapshots()`: that hands each snapshot to a pool of threads, so two that come close
+ * together can arrive the wrong way round. A listener then keeps the older one, for example a
+ * profile that is missing after it was made.
+ */
+fun DocumentReference.liveSnapshots(metadataChanges: MetadataChanges = MetadataChanges.EXCLUDE): Flow<DocumentSnapshot> =
+    callbackFlow {
+        val registration = addSnapshotListener(IN_ORDER, metadataChanges) { snapshot, error ->
+            if (error != null) cancel("Document listener failed", error) else if (snapshot != null) trySend(snapshot)
+        }
+        awaitClose { registration.remove() }
+    }.buffer(Channel.UNLIMITED)
+
+/** Each snapshot of this query, in the order that Firestore makes them (see [DocumentReference.liveSnapshots]). */
+fun Query.liveSnapshots(metadataChanges: MetadataChanges = MetadataChanges.EXCLUDE): Flow<QuerySnapshot> =
+    callbackFlow {
+        val registration = addSnapshotListener(IN_ORDER, metadataChanges) { snapshot, error ->
+            if (error != null) cancel("Query listener failed", error) else if (snapshot != null) trySend(snapshot)
+        }
+        awaitClose { registration.remove() }
+    }.buffer(Channel.UNLIMITED)
+
+/**
+ * Runs each listener call on Firestore's own thread, one after the other. The calls only put the
+ * snapshot in the flow's channel, which has no limit, so they never wait.
+ */
+private val IN_ORDER = java.util.concurrent.Executor { it.run() }
 
 /**
  * Listens again whenever this listener fails, so one dropped by the server (offline for too long,
@@ -178,6 +211,9 @@ fun DocumentSnapshot.toGrant() = Grant(
     minutes = int("minutes"),
     dayKey = getString("dayKey") ?: "",
     atMillis = millis("createdAt"),
+    reasons = RestReason.listFromWire(get("reasons")),
+    capFrom = getLong("capFrom")?.toInt(),
+    capTo = getLong("capTo")?.toInt(),
 )
 
 /** A request doc (as its asker) or an inbox copy (as one Bumblebee), keyed by the request's id. */
@@ -209,6 +245,9 @@ fun DocumentSnapshot.toRequest() = LimitRequest(
     allowedMinutes = getLong("allowedMinutes")?.toInt(),
     previous = getString("packageName")?.let { pkg -> limitShapeOrNull(get("previous"), pkg, getString("appName") ?: pkg) },
     breaks = Breaks.fromFirestore(get("breakAfterMinutes"), get("breakMinutes")),
+    reasons = RestReason.listFromWire(get("reasons")),
+    capFrom = getLong("capFrom")?.toInt(),
+    capTo = getLong("capTo")?.toInt(),
 )
 
 fun DocumentSnapshot.toInvite() = Invite(

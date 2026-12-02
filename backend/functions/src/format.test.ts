@@ -30,6 +30,20 @@ test("summarizes each kind of request", () => {
   assert.equal(summarize({ ...base, type: "disable_strict_mode" }), "turning off strict mode");
 });
 
+test("extra time says what it is for, by the reason the app rests (#254)", () => {
+  const ask = { type: "extra_time" as const, appName: "YouTube", minutes: 15, dailyMinutes: 0, weeklyMinutes: 0 };
+  assert.equal(summarize({ ...ask, reasons: ["day"] }), "15m more today on YouTube");
+  assert.equal(summarize({ ...ask, reasons: ["week", "day"] }), "15m more this week on YouTube");
+  assert.equal(summarize({ ...ask, reasons: ["hours"] }), "YouTube open for 15m outside its hours");
+  assert.equal(summarize({ ...ask, reasons: ["cap"], capFrom: 840, capTo: 1080 }), "15m more in the 14:00–18:00 cap on YouTube");
+  assert.equal(summarize({ ...ask, reasons: ["cap"], capFrom: 1320, capTo: 1500 }), "15m more in the 22:00–01:00 cap on YouTube");
+  assert.equal(summarize({ ...ask, reasons: ["cap"] }), "15m more in a cap on YouTube");
+  assert.equal(summarize({ ...ask, reasons: ["break"] }), "an end to a break on YouTube, for 15m");
+  assert.equal(summarize({ ...ask, minutes: 60, reasons: ["day"] }), "1h more today on YouTube");
+  // Older requests name no reason.
+  assert.equal(summarize({ ...ask, reasons: null }), "15 more minutes on YouTube");
+});
+
 test("friend codes avoid look-alike characters", () => {
   for (let i = 0; i < 200; i++) assert.match(randomFriendCode(), /^[A-HJ-NP-Z2-9]{6}$/);
 });

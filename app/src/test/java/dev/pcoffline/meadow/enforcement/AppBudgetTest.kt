@@ -2,6 +2,7 @@ package dev.pcoffline.meadow.enforcement
 
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.RestReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -243,5 +244,54 @@ class AppBudgetTest {
         val capped = AppBudget(alone, 0, 0, 0, 0, capRemainingMs = 0, untilCapEndsMs = 10 * minute, breakLeftMs = 0, breakUntilMillis = now + minute)
         assertFalse(capped.restingByBreak)
         assertTrue(capped.restingByCap)
+    }
+
+    @Test
+    fun `the ask is for each limit that rests the app, the one that ends last first (#254)`() {
+        val now = System.currentTimeMillis()
+        val limit = AppLimit("app", "App", 60, 300)
+        fun at(usedToday: Long, usedWeek: Long, extra: AppBudget.() -> AppBudget = { this }) =
+            AppBudget(limit, usedToday, usedWeek, 0, 0, untilDayEndsMs = 5 * 60 * minute, untilWeekEndsMs = 50 * 60 * minute).extra()
+        assertEquals(listOf(RestReason.DAY), at(60 * minute, 100 * minute).askReasons)
+        assertEquals(listOf(RestReason.WEEK), at(20 * minute, 300 * minute).askReasons)
+        assertEquals(listOf(RestReason.WEEK, RestReason.DAY), at(60 * minute, 300 * minute).askReasons)
+        // On the week's last day, both end at midnight: the week is named first.
+        assertEquals(listOf(RestReason.WEEK, RestReason.DAY), at(60 * minute, 300 * minute) { copy(untilWeekEndsMs = untilDayEndsMs) }.askReasons)
+        // Outside the hours with today's time used: the hours open again tomorrow, after midnight.
+        assertEquals(
+            listOf(RestReason.HOURS, RestReason.DAY),
+            at(60 * minute, 100 * minute) { copy(outsideHours = true, untilScheduleChangeMs = 15 * 60 * minute) }.askReasons,
+        )
+        assertEquals(listOf(RestReason.HOURS), at(0, 0) { copy(outsideHours = true, untilScheduleChangeMs = 60 * minute) }.askReasons)
+        // Extra time left for outside the hours: they don't rest it, and today's time does.
+        assertEquals(
+            listOf(RestReason.DAY),
+            at(60 * minute, 60 * minute) { copy(outsideHours = true, untilScheduleChangeMs = 60 * minute, outsideHoursAllowanceMs = minute) }.askReasons,
+        )
+        assertEquals(listOf(RestReason.CAP), at(0, 0) { copy(capRemainingMs = 0, untilCapEndsMs = 60 * minute) }.askReasons)
+        // A break during today's last minutes: today's rest ends last.
+        assertEquals(
+            listOf(RestReason.DAY, RestReason.BREAK),
+            at(60 * minute, 100 * minute) { copy(breakLeftMs = 0, breakUntilMillis = now + 30 * minute) }.askReasons,
+        )
+        assertEquals(listOf(RestReason.BREAK), at(0, 0) { copy(breakLeftMs = 0, breakUntilMillis = now + 30 * minute) }.askReasons)
+    }
+
+    @Test
+    fun `an app that isn't resting asks for the limit that rests it next, and one with none asks for nothing (#254)`() {
+        assertEquals(listOf(RestReason.DAY), budget(usedToday = 10 * minute).askReasons)
+        assertEquals(listOf(RestReason.WEEK), budget(daily = 60, weekly = 120, usedToday = 10 * minute, usedWeek = 100 * minute).askReasons)
+        // Equal time left: the week is named first.
+        assertEquals(listOf(RestReason.WEEK), budget(daily = 60, weekly = 120, usedToday = 10 * minute, usedWeek = 70 * minute).askReasons)
+        val hoursEndSoon = AppBudget(AppLimit("app", "App", 30, 0), 0, 0, 0, 0, untilScheduleChangeMs = 5 * minute)
+        assertEquals(listOf(RestReason.HOURS), hoursEndSoon.askReasons)
+        val capSoon = AppBudget(AppLimit("app", "App", 30, 0), 0, 0, 0, 0, capRemainingMs = 5 * minute, untilCapEndsMs = 60 * minute)
+        assertEquals(listOf(RestReason.CAP), capSoon.askReasons)
+        val breakSoon = AppBudget(AppLimit("app", "App", 0, 0), 0, 0, 0, 0, breakLeftMs = 5 * minute)
+        assertEquals(listOf(RestReason.BREAK), breakSoon.askReasons)
+        assertEquals(emptyList<RestReason>(), budget(daily = 0, weekly = 0).askReasons)
+        // Hours that never change within a week don't count as a limit to ask about.
+        val neverChanges = AppBudget(AppLimit("app", "App", 0, 0), 0, 0, 0, 0, untilScheduleChangeMs = Long.MAX_VALUE / 2)
+        assertEquals(emptyList<RestReason>(), neverChanges.askReasons)
     }
 }

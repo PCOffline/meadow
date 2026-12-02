@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -130,6 +131,8 @@ class LimitEditorScreenTest : EmulatorTest() {
 
         // The editor shows the question waiting, and takes it back.
         waitOnMain { shows(text(R.string.limit_editor_pending_title)) }
+        // The function writes the request before it answers, and Withdraw stays off until it has.
+        waitOnMain { compose.onAllNodes(hasText(text(R.string.request_withdraw)) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(text(R.string.request_withdraw)).performScrollTo().performClick()
         onBackend {
             requests.outgoing(robin.uid, fresh = true).firstWhere { list -> list.single { it.id == asked.id }.status == RequestStatus.CANCELLED }

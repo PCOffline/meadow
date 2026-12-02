@@ -4,7 +4,7 @@ import { logger } from "firebase-functions/v2";
 import { inChunks } from "./chunks";
 import { chatNotes, errors, pushes } from "./copy";
 import { chats, consumeRates, db, inboxRef, loadPerson, notify, parse, postToChat, requests, requireAuth, users } from "./db";
-import { chatIdFor, formatMinutes, type RequestType, storedAppName, summarize } from "./format";
+import { chatIdFor, formatMinutes, type RequestType, type RestReason, storedAppName, summarize } from "./format";
 import { BREAK_AFTER_MAX, BREAK_AFTER_MIN, BREAK_MAX, BREAK_MIN, type Cap, CapsSchema, type DayMinutes, DayMinutesSchema, isLimitStricter, normalize, normalizeCaps, normalizeDayMinutes, type Schedule, ScheduleSchema } from "./schedule";
 import { ApplySuggestionInput, CreateRequestInput, DecideRequestInput, LimitCardSchema, RequestIdInput, SaveLimitInput } from "./schemas";
 
@@ -51,6 +51,21 @@ export interface RequestDoc {
   /** Time already spent on the app today, and how much today allows, as the phone saw it. */
   usedMinutes: number | null;
   allowedMinutes: number | null;
+  /**
+   * For extra time (#254): why the app rests, the reason that ends last first. A yes raises only
+   * these limits. Null for other requests and older ones, whose yes raises each limit.
+   */
+  reasons?: RestReason[] | null;
+  /** For extra time in a cap: the cap's hours, in minutes of the day. Null otherwise. */
+  capFrom?: number | null;
+  capTo?: number | null;
+}
+
+/** The reasons and cap hours a request for extra time keeps: each reason once, and a cap's hours only with a cap. */
+export function askedReasons(input: { reasons?: RestReason[] | null; capFrom?: number | null; capTo?: number | null }) {
+  const reasons = input.reasons ? [...new Set(input.reasons)] : null;
+  const cap = reasons?.includes("cap") === true && input.capFrom != null && input.capTo != null && input.capTo > input.capFrom;
+  return { reasons, capFrom: cap ? input.capFrom ?? null : null, capTo: cap ? input.capTo ?? null : null };
 }
 
 /** Whether a pending request has outlived [REQUEST_TTL_MS]. One still being written isn't. */
@@ -102,6 +117,9 @@ function inboxCopy(id: string, r: RequestDoc, requesterFlower: string) {
     dayKey: r.dayKey,
     usedMinutes: r.usedMinutes,
     allowedMinutes: r.allowedMinutes,
+    reasons: r.reasons ?? null,
+    capFrom: r.capFrom ?? null,
+    capTo: r.capTo ?? null,
     myDecision: null,
     createdAt: FieldValue.serverTimestamp(),
   };
@@ -187,6 +205,7 @@ export const createRequest = onCall(async (call) => {
       dayKey: input.dayKey,
       usedMinutes: input.usedMinutes ?? null,
       allowedMinutes: input.allowedMinutes ?? null,
+      ...(input.type === "extra_time" ? askedReasons(input) : { reasons: null, capFrom: null, capTo: null }),
     };
     commitRate();
     tx.set(ref, { ...doc, createdAt: FieldValue.serverTimestamp() });
@@ -253,6 +272,10 @@ function applyApproval(tx: Transaction, requestId: string, r: RequestDoc, decide
         packageName: r.packageName,
         minutes: grantedMinutes,
         dayKey: r.dayKey,
+        // The limits this yes raises (#254); none on older requests, whose yes raises each.
+        reasons: r.reasons ?? null,
+        capFrom: r.capFrom ?? null,
+        capTo: r.capTo ?? null,
         requestId,
         grantedBy: deciderUid,
         createdAt: FieldValue.serverTimestamp(),

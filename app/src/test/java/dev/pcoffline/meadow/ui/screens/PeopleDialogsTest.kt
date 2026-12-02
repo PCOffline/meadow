@@ -80,8 +80,9 @@ class PeopleDialogsTest : ScreenTest() {
         AppGraph.store.setLimits(listOf(dev.pcoffline.meadow.data.AppLimit("com.example.pebbles", "Pebbles", 30, 0)))
         show { PeopleContent(robin, DemoGarden.people) }
         compose.onNodeWithContentDescription(text(R.string.requests_ask_button)).performSemanticsAction(SemanticsActions.OnClick)
-        node(R.string.ask_title).assertExists()
+        // Pebbles' daily limit rests it next, so the ask is for more today (#254).
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(text(R.string.ask_title_day))).fetchSemanticsNodes().isNotEmpty() }
         node(R.string.action_cancel).performSemanticsAction(SemanticsActions.OnClick)
-        node(R.string.ask_title).assertDoesNotExist()
+        node(R.string.ask_title_day).assertDoesNotExist()
     }
 }

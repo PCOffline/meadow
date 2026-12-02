@@ -62,7 +62,7 @@ export function normalize(schedule: Schedule | null | undefined): Schedule | nul
   return out;
 }
 
-const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+export const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /** "10:00–16:00", "10:00–16:00 on weekdays", or "at set hours" when days differ. */
 export function describeSchedule(schedule: Schedule | null | undefined): string | null {

@@ -26,7 +26,31 @@ data class AppLimit(
 /** How many plants each theme grows. A limit's [AppLimit.plant] is a place in them. */
 const val PLANTS_PER_THEME = 5
 
-/** Extra minutes a Bumblebee granted for a single day, at [atMillis] (0 when not known yet). */
+/**
+ * Why an app rests (#254): today's time is used, this week's time is used, it is outside its
+ * hours, a cap is used, or it is on a break. A request for more time and its grant name them.
+ */
+enum class RestReason(val wire: String) {
+    DAY("day"),
+    WEEK("week"),
+    HOURS("hours"),
+    CAP("cap"),
+    BREAK("break");
+
+    companion object {
+        fun fromWire(value: Any?): RestReason? = entries.firstOrNull { it.wire == value }
+
+        /** Stored reasons, in their order, without the ones this version doesn't know. */
+        fun listFromWire(value: Any?): List<RestReason> = (value as? List<*>).orEmpty().mapNotNull(::fromWire).distinct()
+    }
+}
+
+/**
+ * Extra minutes a Bumblebee granted on [dayKey], at [atMillis] (0 when not known yet). They raise
+ * only the limits in [reasons] (#254): today's, this week's, the time outside the hours, the
+ * cap from [capFrom] to [capTo] (minutes of the day), or a break. A grant from before reasons has
+ * none, and raises each limit.
+ */
 @Serializable
 data class Grant(
     val id: String,
@@ -34,7 +58,13 @@ data class Grant(
     val minutes: Int,
     val dayKey: String,
     val atMillis: Long = 0L,
-)
+    val reasons: List<RestReason> = emptyList(),
+    val capFrom: Int? = null,
+    val capTo: Int? = null,
+) {
+    /** Whether this grant raises the limit that [reason] names. */
+    fun covers(reason: RestReason): Boolean = reasons.isEmpty() || reason in reasons
+}
 
 /** How someone looks: an emoji on a soft coloured circle, or their photo. */
 data class Avatar(val emoji: String, val color: String, val photoUrl: String?) {
@@ -207,6 +237,11 @@ data class LimitRequest(
     val previous: AppLimit? = null,
     /** For a change: the breaks asked for. */
     val breaks: Breaks? = null,
+    /** For extra time (#254): why the app rests, the reason that ends last first. Empty on older requests. */
+    val reasons: List<RestReason> = emptyList(),
+    /** For extra time in a cap: the cap's hours, in minutes of the day. */
+    val capFrom: Int? = null,
+    val capTo: Int? = null,
 ) {
     /** For a change: the limit asked for. */
     val proposed: AppLimit
