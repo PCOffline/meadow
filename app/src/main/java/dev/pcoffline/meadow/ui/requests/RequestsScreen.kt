@@ -44,6 +44,11 @@ import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.RequestStatus
 import dev.pcoffline.meadow.data.RequestType
+import dev.pcoffline.meadow.data.RestReason
+import dev.pcoffline.meadow.enforcement.AppBudget
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.pcoffline.meadow.ui.LocalCelebrate
 import dev.pcoffline.meadow.ui.components.AppIcon
 import dev.pcoffline.meadow.ui.components.ErrorNote
@@ -239,9 +244,20 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
     )
 }
 
-/** Lets someone ask their Bumblebees for extra minutes on a limited app, starting from [initialMinutes] and [initialMessage]. */
+/**
+ * Lets someone ask their Bumblebees for extra minutes on a limited app, starting from
+ * [initialMinutes] and [initialMessage]. The ask is for what rests the app ([AppBudget.askReasons]),
+ * so each place that opens it asks for the same (#254). The app's [budget] is read from the
+ * engine unless it is given: the rest screen gives the one that it shows.
+ */
 @Composable
-fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes: Int = 15, initialMessage: String = "") {
+fun AskForTimeDialog(
+    packageName: String?,
+    onDismiss: () -> Unit,
+    initialMinutes: Int = 15,
+    initialMessage: String = "",
+    budget: AppBudget? = null,
+) {
     val limits by AppGraph.store.limits.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf(packageName ?: limits.firstOrNull()?.packageName) }
     var minutes by rememberSaveable { mutableIntStateOf(initialMinutes) }
@@ -254,10 +270,18 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
     // One open question per app: say so now rather than after they've written it.
     val pendingFlow = remember(limit?.packageName) { limit?.packageName?.let(::pendingRequestFor) ?: flowOf(null) }
     val waiting by pendingFlow.collectAsStateWithLifecycle(null)
+    // Read off the main thread: a budget can read the usage log.
+    val read by produceState(budget?.let(::BudgetRead), limit?.packageName, budget) {
+        if (budget == null) {
+            value = null
+            value = BudgetRead(limit?.packageName?.let { pkg -> withContext(Dispatchers.IO) { runCatching { AppGraph.engine.budget(pkg) }.getOrNull() } })
+        }
+    }
+    val reasons = read?.budget?.askReasons.orEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ask_title)) },
+        title = { Text(stringResource(askTitle(reasons.firstOrNull()))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (packageName == null) {
@@ -275,7 +299,7 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
-                Text(stringResource(R.string.ask_how_much), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(askHowMuch(reasons.firstOrNull())), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(5, 10, 15, 30, 60).forEach {
                         FilterChip(selected = minutes == it, onClick = { minutes = it }, label = { Text(minutesText(it)) })
@@ -294,7 +318,8 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
         },
         confirmButton = {
             TextButton(
-                enabled = limit != null && waiting == null && !action.busy,
+                // Sent once the reason is known, so that a yes opens the app.
+                enabled = limit != null && waiting == null && !action.busy && read != null,
                 onClick = {
                     val l = limit ?: return@TextButton
                     action.run(successMessage = asked, onSuccess = onDismiss) {
@@ -305,6 +330,8 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
                             appName = l.appName,
                             minutes = minutes,
                             approverIds = BeePicks.commit(picks.value),
+                            reasons = reasons,
+                            cap = read?.budget?.cap,
                         )
                     }
                 },
@@ -313,3 +340,23 @@ fun AskForTimeDialog(packageName: String?, onDismiss: () -> Unit, initialMinutes
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
+
+/** The ask's title, by why the app rests (#254). */
+internal fun askTitle(reason: RestReason?): Int = when (reason) {
+    RestReason.DAY -> R.string.ask_title_day
+    RestReason.WEEK -> R.string.ask_title_week
+    RestReason.HOURS -> R.string.ask_title_hours
+    RestReason.CAP -> R.string.ask_title_cap
+    RestReason.BREAK -> R.string.ask_title_break
+    null -> R.string.ask_title
+}
+
+/** The ask's question about the time: an app opened outside its hours or during a break is open for a while. */
+private fun askHowMuch(reason: RestReason?): Int = when (reason) {
+    RestReason.HOURS -> R.string.ask_how_long
+    RestReason.BREAK -> R.string.ask_open_for
+    else -> R.string.ask_how_much
+}
+
+/** An app's budget as the ask read it: null when it has none, such as an app that is never limited. */
+private class BudgetRead(val budget: AppBudget?)

@@ -86,6 +86,19 @@ test("a request can say how the day stands", () => {
   assert.ok(!CreateRequestInput.safeParse({ ...ask, usedMinutes: 2000 }).success);
 });
 
+test("a request for extra time can say why the app rests (#254)", () => {
+  const ask = { type: "extra_time", packageName: "a.b", minutes: 15, dayKey: "2026-10-12" };
+  const parsed = CreateRequestInput.parse({ ...ask, reasons: ["cap", "day"], capFrom: 840, capTo: 1080 });
+  assert.ok(parsed.type === "extra_time");
+  assert.deepEqual(parsed.reasons, ["cap", "day"]);
+  assert.equal(parsed.capFrom, 840);
+  assert.ok(CreateRequestInput.safeParse({ ...ask, capFrom: 1320, capTo: 1500 }).success, "a cap past midnight ends after 1440");
+  assert.ok(!CreateRequestInput.safeParse({ ...ask, reasons: [] }).success);
+  assert.ok(!CreateRequestInput.safeParse({ ...ask, reasons: ["lunch"] }).success);
+  assert.ok(!CreateRequestInput.safeParse({ ...ask, capFrom: 1440 }).success);
+  assert.ok(!CreateRequestInput.safeParse({ ...ask, capTo: 0 }).success);
+});
+
 test("decisions accept an optional smaller amount", () => {
   assert.equal(DecideRequestInput.parse({ requestId: "r1", approve: true }).note, "");
   assert.equal(DecideRequestInput.parse({ requestId: "r1", approve: true, minutes: null }).minutes, null);

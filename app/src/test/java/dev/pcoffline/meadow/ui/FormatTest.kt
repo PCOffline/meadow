@@ -11,6 +11,7 @@ import dev.pcoffline.meadow.data.InviteLinks
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.RequestStatus
 import dev.pcoffline.meadow.data.RequestType
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.ProfileRepository
 import dev.pcoffline.meadow.data.TimeCap
 import org.junit.Assert.assertEquals
@@ -78,6 +79,21 @@ class FormatTest {
         assertEquals(true, res.requestSummary(request(RequestType.REMOVE_LIMIT)).contains("Instagram"))
         assertEquals(true, res.requestSummary(request(RequestType.REMOVE_LIMIT, app = null)).isNotBlank())
         assertEquals(true, res.requestSummary(request(RequestType.DISABLE_STRICT_MODE)).isNotBlank())
+    }
+
+    @Test
+    fun `extra time says what it is for, by why the app rested (#254)`() {
+        fun ask(vararg reasons: RestReason, from: Int? = null, to: Int? = null) =
+            res.requestSummary(request(RequestType.EXTRA_TIME, 15).copy(appName = "YouTube", reasons = reasons.toList(), capFrom = from, capTo = to))
+        assertEquals("15m more today on YouTube", ask(RestReason.DAY))
+        assertEquals("15m more this week on YouTube", ask(RestReason.WEEK, RestReason.DAY))
+        assertEquals("YouTube open for 15m outside its hours", ask(RestReason.HOURS))
+        assertEquals("15m more in the ${clockText(840)}–${clockText(1080)} cap on YouTube", ask(RestReason.CAP, from = 840, to = 1080))
+        assertEquals("15m more in a cap on YouTube", ask(RestReason.CAP))
+        assertEquals("15m more in a cap on YouTube", ask(RestReason.CAP, from = 840))
+        assertEquals("an end to a break on YouTube, for 15m", ask(RestReason.BREAK))
+        // Older requests name no reason.
+        assertEquals("15 more minutes on YouTube", ask())
     }
 
     @Test

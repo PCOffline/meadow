@@ -1,7 +1,7 @@
 /** Input schemas for every callable function. Pure, so they can be unit-tested. */
 import { z } from "zod";
 import { errors } from "./copy";
-import { INVITE_TOKEN_LENGTH } from "./format";
+import { INVITE_TOKEN_LENGTH, REST_REASONS } from "./format";
 import { BREAK_AFTER_MAX, BREAK_AFTER_MIN, BREAK_MAX, BREAK_MIN, CapsSchema, DayMinutesSchema, ScheduleSchema } from "./schedule";
 
 /** Must match FlowerAvatars in the app's Models.kt. */
@@ -76,8 +76,18 @@ const hasALimit = (r: Holds) =>
 type Breaks = { breakAfterMinutes?: number | null; breakMinutes?: number | null };
 const breaksPaired = (r: Breaks) => (r.breakAfterMinutes == null) === (r.breakMinutes == null);
 
+/**
+ * Why the app rests (#254), the reason that ends last first; older phones send none. A cap's hours
+ * come with a cap, in minutes of the day; a cap past midnight ends after 1440.
+ */
+const reasons = {
+  reasons: z.array(z.enum(REST_REASONS)).min(1).max(REST_REASONS.length).nullish(),
+  capFrom: z.number().int().min(0).max(1439).nullish(),
+  capTo: z.number().int().min(1).max(2880).nullish(),
+};
+
 export const CreateRequestInput = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("extra_time"), packageName, appName, minutes: z.number().int().min(1).max(240), message: note, dayKey, approverIds: askWho, ...usage }),
+  z.object({ type: z.literal("extra_time"), packageName, appName, minutes: z.number().int().min(1).max(240), message: note, dayKey, approverIds: askWho, ...usage, ...reasons }),
   z.object({ type: z.literal("change_limit"), ...limitShape, message: note, dayKey, approverIds: askWho, ...usage })
     .refine(hasALimit, errors.setALimit).refine(breaksPaired, errors.breakBoth),
   z.object({ type: z.literal("remove_limit"), packageName, appName, message: note, dayKey, approverIds: askWho, ...usage }),
