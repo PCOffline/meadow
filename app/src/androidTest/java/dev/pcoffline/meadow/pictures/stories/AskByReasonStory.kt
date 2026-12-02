@@ -56,7 +56,8 @@ class AskByReasonStory : Story("Ask for more by why the app rests") {
     fun story() {
         // Times to come count from the real clock; the screens say them from the story's clock.
         val now = System.currentTimeMillis()
-        // The story's clock says 09:41 (Device.now): the cap ends at 18:00, that much later.
+        // The story's clock says 09:41 (Device.now): the cap ends at 18:00, that much later. The
+        // captions name no time: the phone says it in its own clock style.
         val untilCapEnds = (18 * 60 - (9 * 60 + 41)) * minute
         val day = 5 * 60 * minute
         val week = 50 * 60 * minute
@@ -97,7 +98,7 @@ class AskByReasonStory : Story("Ask for more by why the app rests") {
             val captions = mapOf(
                 RestReason.WEEK to "The week's 5h are used: Ask for more time this week.",
                 RestReason.HOURS to "Outside its hours: Ask to open it now.",
-                RestReason.CAP to "The 14:00–18:00 cap is used: Ask for more in this cap.",
+                RestReason.CAP to "The afternoon cap is used: Ask for more in this cap.",
                 RestReason.BREAK to "On a break: Ask to end the break.",
             )
             val buttons = mapOf(
@@ -145,7 +146,7 @@ class AskByReasonStory : Story("Ask for more by why the app rests") {
                     shown++
                 }
             }
-            step("A yes in the cap: You have 15m more until 18:00.") {
+            step("A yes in the cap: You have 15m more until the cap ends.") {
                 compose.runOnIdle {
                     rest = yes(RestReason.CAP, budget(40 * minute, 140 * minute) { copy(capRemainingMs = 15 * minute) })
                     shown++
