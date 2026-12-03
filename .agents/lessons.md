@@ -167,6 +167,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   URL. Search the log for `FAILED`, `error` and `✖` (a failed end-to-end test): its tail is the
   clean-up. A long log comes back as a file of JSON: read its `logs_content` with Python and
   search its lines.
+- Find the failed tests of a job by `failed test(s):`, which `failed_tests.py` writes at the end.
+  The logcat that an end-to-end job prints keeps only its last lines, so it often misses the
+  failed journey. The proxy blocks the download of the job's reports.
 - A test that waits on the emulators (`EmulatorTest`) can time out on CI in one run and pass in
   the next. Re-run the failed job once, after the whole run ends: GitHub refuses a re-run while
   other jobs of the run go on. When it fails again, find the cause. Look for the same failure in
