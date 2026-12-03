@@ -94,6 +94,26 @@ class LocalStore(context: Context) {
         _autoUpdate.value = enabled
     }
 
+    private val _updateEvery = MutableStateFlow(prefs.getInt(KEY_UPDATE_EVERY, UPDATE_EVERY_DEFAULT_MINUTES))
+
+    /** How often Meadow checks for new versions on its own, in minutes. */
+    val updateEveryMinutes: StateFlow<Int> = _updateEvery.asStateFlow()
+
+    fun setUpdateEvery(minutes: Int) {
+        prefs.edit { putInt(KEY_UPDATE_EVERY, minutes) }
+        _updateEvery.value = minutes
+    }
+
+    private val _updateOnMobile = MutableStateFlow(prefs.getBoolean(KEY_UPDATE_ON_MOBILE, false))
+
+    /** Whether Meadow's own checks for new versions may use mobile data. Wi-Fi only unless turned on. */
+    val updateOnMobile: StateFlow<Boolean> = _updateOnMobile.asStateFlow()
+
+    fun setUpdateOnMobile(on: Boolean) {
+        prefs.edit { putBoolean(KEY_UPDATE_ON_MOBILE, on) }
+        _updateOnMobile.value = on
+    }
+
     private val _weatherOn = MutableStateFlow(prefs.getBoolean(KEY_WEATHER_ON, false))
 
     /** Whether the sky shows the weather, from the phone's rough location. Off unless turned on. */
@@ -208,7 +228,7 @@ class LocalStore(context: Context) {
         get() = prefs.getLong(KEY_UPDATE_PROMPT_SHOWN, 0)
         set(value) = prefs.edit { putLong(KEY_UPDATE_PROMPT_SHOWN, value) }
 
-    /** When Meadow last asked GitHub for a release as it opened, in epoch milliseconds (0 = never). */
+    /** When Meadow last asked GitHub for a release on its own, in epoch milliseconds (0 = never). */
     var updateCheckedAt: Long
         get() = prefs.getLong(KEY_UPDATE_CHECKED, 0)
         set(value) = prefs.edit { putLong(KEY_UPDATE_CHECKED, value) }
@@ -259,6 +279,8 @@ class LocalStore(context: Context) {
         _darkMode.value = null
         _iconColours.value = emptyMap()
         _autoUpdate.value = true
+        _updateEvery.value = UPDATE_EVERY_DEFAULT_MINUTES
+        _updateOnMobile.value = false
         _weatherOn.value = false
         _weather.value = null
         _weekRule.value = WeekRule()
@@ -360,6 +382,11 @@ class LocalStore(context: Context) {
         const val KEY_THEME = "theme"
         const val KEY_DARK_MODE = "dark_mode"
         const val KEY_AUTO_UPDATE = "auto_update"
+        const val KEY_UPDATE_EVERY = "update_every_minutes"
+        const val KEY_UPDATE_ON_MOBILE = "update_on_mobile"
+
+        /** The checks for new versions come every 12 hours unless the person chooses otherwise. */
+        const val UPDATE_EVERY_DEFAULT_MINUTES = 12 * 60
         const val KEY_WEATHER_ON = "weather_on"
         const val KEY_WEATHER = "weather"
         const val KEY_ICON_COLOURS = "icon_colours"

@@ -1,0 +1,82 @@
+package dev.pcoffline.meadow.update
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.NetworkType
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.pcoffline.meadow.AppGraph
+import dev.pcoffline.meadow.data.LocalStore
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
+
+/** The background check for updates: at the chosen interval, on Wi-Fi or on any network (#253). */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class UpdateCheckWorkerTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+
+    @Before
+    fun setUp() {
+        AppGraph.init(app)
+        AppGraph.store.clearAll()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+    }
+
+    private fun scheduled(): WorkInfo = WorkManager.getInstance(app).getWorkInfosForUniqueWork(UpdateCheckWorker.NAME).get().single()
+
+    @Test
+    fun `at first it checks every 12 hours, on Wi-Fi only`() {
+        UpdateCheckWorker.schedule(app)
+        val work = scheduled()
+        assertEquals(TimeUnit.HOURS.toMillis(12), work.periodicityInfo?.repeatIntervalMillis)
+        assertEquals(NetworkType.UNMETERED, work.constraints.requiredNetworkType)
+    }
+
+    @Test
+    fun `each interval and network choice makes its own work`() {
+        for (minutes in UpdateCheckWorker.EVERY_MINUTES) {
+            for (mobile in listOf(false, true)) {
+                val work = UpdateCheckWorker.request(minutes, mobile).workSpec
+                assertEquals("$minutes", TimeUnit.MINUTES.toMillis(minutes.toLong()), work.intervalDuration)
+                assertEquals("$minutes $mobile", if (mobile) NetworkType.CONNECTED else NetworkType.UNMETERED, work.constraints.requiredNetworkType)
+            }
+        }
+        assertEquals(listOf(4, 12, 24, 7 * 24).map { it * 60 }, UpdateCheckWorker.EVERY_MINUTES)
+    }
+
+    @Test
+    fun `a change to a setting updates the one scheduled check`() {
+        UpdateCheckWorker.schedule(app)
+        AppGraph.store.setUpdateEvery(4 * 60)
+        AppGraph.store.setUpdateOnMobile(true)
+        UpdateCheckWorker.schedule(app)
+
+        val works = WorkManager.getInstance(app).getWorkInfosForUniqueWork(UpdateCheckWorker.NAME).get()
+        assertEquals(1, works.size)
+        assertEquals(WorkInfo.State.ENQUEUED, works.single().state)
+        assertEquals(TimeUnit.HOURS.toMillis(4), works.single().periodicityInfo?.repeatIntervalMillis)
+        assertEquals(NetworkType.CONNECTED, works.single().constraints.requiredNetworkType)
+    }
+
+    @Test
+    fun `the settings are kept, and a fresh install has them as at first`() {
+        AppGraph.store.setUpdateEvery(7 * 24 * 60)
+        AppGraph.store.setUpdateOnMobile(true)
+        assertEquals(7 * 24 * 60, AppGraph.store.updateEveryMinutes.value)
+        assertEquals(true, AppGraph.store.updateOnMobile.value)
+        // Read again, as after a restart.
+        val again = LocalStore(app)
+        assertEquals(7 * 24 * 60, again.updateEveryMinutes.value)
+        assertEquals(true, again.updateOnMobile.value)
+        AppGraph.store.clearAll()
+        assertEquals(12 * 60, AppGraph.store.updateEveryMinutes.value)
+        assertEquals(false, AppGraph.store.updateOnMobile.value)
+    }
+}

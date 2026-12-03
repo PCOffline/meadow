@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +62,7 @@ import dev.pcoffline.meadow.ui.emergency.EmergencyDialog
 import dev.pcoffline.meadow.ui.legal.LegalDoc
 import dev.pcoffline.meadow.ui.limits.BackTopBar
 import dev.pcoffline.meadow.ui.rememberAction
+import dev.pcoffline.meadow.update.UpdateCheckWorker
 import dev.pcoffline.meadow.update.UpdateState
 import dev.pcoffline.meadow.update.Updater
 
@@ -228,7 +232,14 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
     val context = LocalContext.current
     val state by updater.state.collectAsStateWithLifecycle()
     val auto by AppGraph.store.autoUpdate.collectAsStateWithLifecycle()
+    val every by AppGraph.store.updateEveryMinutes.collectAsStateWithLifecycle()
+    val mobile by AppGraph.store.updateOnMobile.collectAsStateWithLifecycle()
     var needsPermission by remember { mutableStateOf(false) }
+    // Each change takes effect in the background check at once.
+    fun changed(change: () -> Unit) {
+        change()
+        UpdateCheckWorker.schedule(context)
+    }
 
     MeadowCard(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.settings_updates_title), style = MaterialTheme.typography.titleMedium)
@@ -241,7 +252,14 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
         SwitchRow(
             title = stringResource(R.string.settings_updates_auto),
             checked = auto,
-            onChange = AppGraph.store::setAutoUpdate,
+            onChange = { on -> changed { AppGraph.store.setAutoUpdate(on) } },
+        )
+        HowOften(every, enabled = auto) { minutes -> changed { AppGraph.store.setUpdateEvery(minutes) } }
+        SwitchRow(
+            title = stringResource(R.string.settings_updates_mobile),
+            checked = mobile,
+            enabled = auto,
+            onChange = { on -> changed { AppGraph.store.setUpdateOnMobile(on) } },
         )
         Spacer(Modifier.height(8.dp))
         when (val s = state) {
@@ -289,6 +307,40 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
         }
     }
 }
+
+/** How often Meadow checks for updates on its own: one of [UpdateCheckWorker.EVERY_MINUTES]. */
+@Composable
+private fun HowOften(every: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+    val ink = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+    Text(
+        stringResource(R.string.settings_updates_how_often),
+        style = MaterialTheme.typography.titleSmall,
+        color = ink,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        UpdateCheckWorker.EVERY_MINUTES.forEach { minutes ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(selected = minutes == every, enabled = enabled, role = Role.RadioButton) { onPick(minutes) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = minutes == every, onClick = null, enabled = enabled)
+                Text(stringResource(everyLabel(minutes)), style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.padding(start = 12.dp))
+            }
+        }
+    }
+}
+
+private fun everyLabel(minutes: Int): Int = when (minutes) {
+    4 * 60 -> R.string.settings_updates_every_4h
+    12 * 60 -> R.string.settings_updates_every_12h
+    24 * 60 -> R.string.settings_updates_daily
+    else -> R.string.settings_updates_weekly
+}
+
+/** How faint a control's words are while it is off, as Material draws them. */
+private const val DISABLED_ALPHA = 0.38f
 
 /** Help: the guide to the week card, over a sample week. */
 @Composable
