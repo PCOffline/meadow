@@ -1122,6 +1122,7 @@ describe("your data", () => {
     await admin(async (db) => {
       await updateDoc(doc(db, `users/${sam.uid}/private/account`), { pushIds: arrayUnion("secret-phone-id"), fcmTokens: ["secret-old-token"] });
       await setDoc(doc(db, `users/${sam.uid}/limits/com.insta`), { packageName: "com.insta", appName: "Instagram", dailyMinutes: 30, weeklyMinutes: 0 });
+      await setDoc(doc(db, `users/${sam.uid}/presets/p0`), { name: "No nights", limit: { dailyMinutes: 60, weeklyMinutes: 0 } });
       await setDoc(doc(db, `users/${sam.uid}/usage/today`), { dayKey: "2026-10-27", totalMinutes: 42 });
       await setDoc(doc(db, `users/${sam.uid}/appUsage/today`), { dayKey: "2026-10-27", apps: [] });
       await setDoc(doc(db, `users/${sam.uid}/progress/current`), { weekChange: -12, calmerWeeks: 2, keptDays: 6, limitDays: 7 });
@@ -1132,6 +1133,7 @@ describe("your data", () => {
     assert.equal(data.profile.displayName, "Sam");
     assert.deepEqual(data.account.approverIds, [bee.uid]);
     assert.equal(data.limits[0].id, "com.insta");
+    assert.equal(data.limitPresets[0].name, "No nights");
     // Everything shared with Bumblebees, part by part.
     assert.equal(data.sharedUsage[0].totalMinutes, 42);
     assert.equal(data.sharedTopApps.length, 1);
@@ -1151,6 +1153,7 @@ describe("your data", () => {
     await admin(async (db) => {
       await setDoc(doc(db, `users/${sam.uid}/appUsage/today`), { dayKey: "2026-10-27", apps: [] });
       await setDoc(doc(db, `users/${sam.uid}/progress/current`), { weekChange: null, calmerWeeks: 0, keptDays: 0, limitDays: 0 });
+      await setDoc(doc(db, `users/${sam.uid}/presets/p0`), { name: "No nights", limit: { dailyMinutes: 60, weeklyMinutes: 0 } });
     });
 
     await sam.call("deleteAccount");
@@ -1161,6 +1164,7 @@ describe("your data", () => {
     assert.equal(await read(`heartbeats/${sam.uid}`), undefined);
     assert.equal(await read(`users/${sam.uid}/appUsage/today`), undefined);
     assert.equal(await read(`users/${sam.uid}/progress/current`), undefined);
+    assert.equal(await read(`users/${sam.uid}/presets/p0`), undefined);
     assert.equal(await read(`chats/${[sam.uid, bee.uid].toSorted().join("_")}`), undefined);
     assert.deepEqual((await read(`users/${bee.uid}/private/account`)).approveeIds, []);
     assert.deepEqual((await read(`users/${friend.uid}/private/account`)).approverIds, [bystander.uid]);

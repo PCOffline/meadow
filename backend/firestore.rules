@@ -41,16 +41,21 @@ service cloud.firestore {
         && pkg.matches('^([A-Za-z0-9_]+([.][A-Za-z0-9_]+)*|site:[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+)$');
     }
 
-    function validLimit(d, pkg) {
-      return validLimitId(pkg) && d.keys().hasOnly(['packageName', 'appName', 'dailyMinutes', 'weeklyMinutes', 'schedule', 'dayMinutes', 'caps', 'breakAfterMinutes', 'breakMinutes', 'plant', 'createdAt', 'updatedAt'])
-        && d.packageName == pkg
-        && isString(d.appName, 100)
-        && d.dailyMinutes is int && d.dailyMinutes >= 0 && d.dailyMinutes <= 1440
+    // What a limit holds back, with no app: on a limit, and on a preset.
+    function validLimitParts(d) {
+      return d.dailyMinutes is int && d.dailyMinutes >= 0 && d.dailyMinutes <= 1440
         && d.weeklyMinutes is int && d.weeklyMinutes >= 0 && d.weeklyMinutes <= 10080
         && (!('schedule' in d) || d.schedule == null || validSchedule(d.schedule))
         && (!('dayMinutes' in d) || d.dayMinutes == null || validDayMinutes(d.dayMinutes))
         && (!('caps' in d) || d.caps == null || validCaps(d.caps))
-        && validBreaks(d)
+        && validBreaks(d);
+    }
+
+    function validLimit(d, pkg) {
+      return validLimitId(pkg) && d.keys().hasOnly(['packageName', 'appName', 'dailyMinutes', 'weeklyMinutes', 'schedule', 'dayMinutes', 'caps', 'breakAfterMinutes', 'breakMinutes', 'plant', 'createdAt', 'updatedAt'])
+        && d.packageName == pkg
+        && isString(d.appName, 100)
+        && validLimitParts(d)
         // The plant the person chose: its place in each theme's five (the app's PLANTS_PER_THEME).
         && (!('plant' in d) || (d.plant is int && d.plant >= 0 && d.plant <= 4))
         && (d.dailyMinutes > 0 || d.weeklyMinutes > 0 || d.get('schedule', null) != null
@@ -121,6 +126,35 @@ service cloud.firestore {
         && breaksStricter(old, next);
     }
 
+    // A day's allowed hours on a card or a preset: a short list (rules can't look inside each window).
+    function shortDay(s, day) {
+      return !(day in s) || (s[day] is list && s[day].size() <= 6);
+    }
+    function boundedSchedule(s) {
+      return s == null || (shortDay(s, '1') && shortDay(s, '2') && shortDay(s, '3') && shortDay(s, '4')
+        && shortDay(s, '5') && shortDay(s, '6') && shortDay(s, '7'));
+    }
+    function someDayLimit(m) {
+      return m != null && (m.get('1', 0) > 0 || m.get('2', 0) > 0 || m.get('3', 0) > 0 || m.get('4', 0) > 0
+        || m.get('5', 0) > 0 || m.get('6', 0) > 0 || m.get('7', 0) > 0);
+    }
+    // A card's or a preset's limit holds something back, as the backend's check does.
+    function cardHoldsALimit(l) {
+      return l.dailyMinutes > 0 || l.weeklyMinutes > 0 || l.get('schedule', null) != null
+        || someDayLimit(l.get('dayMinutes', null)) || l.get('caps', []).size() > 0
+        || l.get('breakAfterMinutes', null) != null;
+    }
+
+    // A limit preset (#255): a name of 1 to 30 letters (the app's LimitPreset.NAME_MAX), and the
+    // parts of a limit with no app and no plant.
+    function validPresetName(n) {
+      return n is string && n.size() >= 1 && n.size() <= 30;
+    }
+    function validPresetLimit(l) {
+      return l is map && l.keys().hasOnly(['dailyMinutes', 'weeklyMinutes', 'schedule', 'dayMinutes', 'caps', 'breakAfterMinutes', 'breakMinutes'])
+        && validLimitParts(l) && boundedSchedule(l.get('schedule', null)) && cardHoldsALimit(l);
+    }
+
     // A photo is only ever your own upload in Meadow's Storage (or the emulators'). A link to
     // anywhere else, another project's bucket included, would tell that server whenever someone
     // in your circle saw it. The sign-in token's audience is this project's ID, which names its
@@ -184,6 +218,18 @@ service cloud.firestore {
               || (isStricter(resource.data, request.resource.data) && sameSchedule(resource.data, request.resource.data)
                   && request.resource.data.appName == resource.data.appName));
         allow delete: if signedIn() && me() == uid && hasNoApprovers(uid);
+      }
+
+      // Limit presets (#255): the owner's alone. Each takes one of 20 places, p0 to p19 (the app's
+      // LimitPreset.MAX), so there are never more. A preset doesn't change: it's deleted and saved again.
+      match /presets/{presetId} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create: if signedIn() && me() == uid && presetId.matches('^p([0-9]|1[0-9])$')
+          && request.resource.data.keys().hasOnly(['name', 'limit', 'createdAt'])
+          && validPresetName(request.resource.data.name)
+          && validPresetLimit(request.resource.data.limit)
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
       }
 
       // Owner-only: a grant names the Bumblebee who gave it.
@@ -346,24 +392,6 @@ service cloud.firestore {
             && request.resource.data.height is int && request.resource.data.height > 0 && request.resource.data.height <= 8192
             && request.resource.data.gif is bool;
         }
-        // A day's allowed hours on a card: a short list (rules can't look inside each window).
-        function shortDay(s, day) {
-          return !(day in s) || (s[day] is list && s[day].size() <= 6);
-        }
-        function boundedSchedule(s) {
-          return s == null || (shortDay(s, '1') && shortDay(s, '2') && shortDay(s, '3') && shortDay(s, '4')
-            && shortDay(s, '5') && shortDay(s, '6') && shortDay(s, '7'));
-        }
-        function someDayLimit(m) {
-          return m != null && (m.get('1', 0) > 0 || m.get('2', 0) > 0 || m.get('3', 0) > 0 || m.get('4', 0) > 0
-            || m.get('5', 0) > 0 || m.get('6', 0) > 0 || m.get('7', 0) > 0);
-        }
-        // A card's limit holds something back, as the backend's check does.
-        function cardHoldsALimit(l) {
-          return l.dailyMinutes > 0 || l.weeklyMinutes > 0 || l.get('schedule', null) != null
-            || someDayLimit(l.get('dayMinutes', null)) || l.get('caps', []).size() > 0
-            || l.get('breakAfterMinutes', null) != null;
-        }
         // A limit card: a limit shared as it is, or one suggested to the other person. Its words
         // ("Shared a limit for Instagram") are for app versions that can't show a card.
         function limitMessage() {
@@ -378,10 +406,20 @@ service cloud.firestore {
             && boundedSchedule(request.resource.data.limit.get('schedule', null))
             && cardHoldsALimit(request.resource.data.limit);
         }
+        // A preset card: a preset shared as it is, with its name. Its words ("Shared a limit preset:
+        // No nights") are for app versions that can't show it.
+        function presetMessage() {
+          return request.resource.data.keys().hasOnly(['senderId', 'kind', 'createdAt', 'mode', 'name', 'limit', 'text'])
+            && request.resource.data.kind == 'limit'
+            && request.resource.data.mode == 'preset'
+            && validPresetName(request.resource.data.name)
+            && isString(request.resource.data.get('text', ''), 200)
+            && validPresetLimit(request.resource.data.limit);
+        }
         allow create: if participant() && isOpen()
           && request.resource.data.senderId == me()
           && request.resource.data.createdAt == request.time
-          && (textMessage() || imageMessage() || limitMessage());
+          && (textMessage() || imageMessage() || limitMessage() || presetMessage());
         allow update, delete: if false;
       }
     }

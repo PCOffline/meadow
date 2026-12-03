@@ -170,6 +170,18 @@ class FirestoreReadsTest {
         assertEquals(MessageKind.LIMIT, kind(mapOf("kind" to "limit", "mode" to "shared", "limit" to card)))
         assertEquals(MessageKind.TEXT, kind(mapOf("kind" to "limit", "mode" to "someday", "limit" to card)))
         assertEquals(MessageKind.TEXT, kind(mapOf("kind" to "limit", "mode" to "shared", "limit" to "junk")))
+        // A preset card (#255) names no app, but needs its name.
+        val parts = mapOf("dailyMinutes" to 60L)
+        assertEquals(MessageKind.LIMIT, kind(mapOf("kind" to "limit", "mode" to "preset", "name" to "No nights", "limit" to parts)))
+        assertEquals(MessageKind.TEXT, kind(mapOf("kind" to "limit", "mode" to "preset", "limit" to parts)))
+        assertEquals(MessageKind.TEXT, kind(mapOf("kind" to "limit", "mode" to "preset", "name" to " ", "limit" to parts)))
+        assertEquals(MessageKind.TEXT, kind(mapOf("kind" to "limit", "mode" to "preset", "name" to "No nights", "limit" to "junk")))
+        val preset = doc(mapOf("kind" to "limit", "mode" to "preset", "name" to "No nights", "limit" to parts)).toMessage()
+        assertEquals("No nights", preset.presetName)
+        assertEquals(60, preset.limit?.dailyMinutes)
+        assertEquals("", preset.limit?.packageName)
+        // Only a preset card has a preset name.
+        assertNull(doc(mapOf("kind" to "limit", "mode" to "shared", "name" to "x", "limit" to card)).toMessage().presetName)
 
         val empty = doc(emptyMap()).toMessage()
         assertEquals("", empty.senderId)
@@ -182,6 +194,16 @@ class FirestoreReadsTest {
         val sized = doc(mapOf("kind" to "image", "path" to "p.gif", "width" to 0L, "height" to 300L, "gif" to true)).toMessage().picture!!
         assertEquals(1 to 300, sized.width to sized.height)
         assertTrue(sized.gif)
+    }
+
+    @Test
+    fun `a preset needs a name and a limit`() {
+        val preset = doc(mapOf("name" to "No nights", "limit" to mapOf("dailyMinutes" to 60L, "weeklyMinutes" to 0L))).toPreset()!!
+        assertEquals("No nights", preset.name)
+        assertEquals(60, preset.limit.dailyMinutes)
+        assertNull(doc(mapOf("limit" to mapOf("dailyMinutes" to 60L))).toPreset())
+        assertNull(doc(mapOf("name" to "", "limit" to mapOf("dailyMinutes" to 60L))).toPreset())
+        assertNull(doc(mapOf("name" to "No nights", "limit" to "junk")).toPreset())
     }
 
     @Test

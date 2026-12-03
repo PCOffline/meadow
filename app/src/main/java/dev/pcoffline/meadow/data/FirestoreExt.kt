@@ -294,7 +294,7 @@ fun DocumentSnapshot.toMessage() = ChatMessage(
         "system" -> MessageKind.SYSTEM
         "image" -> MessageKind.IMAGE
         // A card this version can't read shows its words ("Shared a limit for …"), not a broken card.
-        "limit" -> if (LimitCardMode.fromWire(getString("mode")) != null && limitOrNull(get("limit")) != null) MessageKind.LIMIT else MessageKind.TEXT
+        "limit" -> if (cardLimit() != null) MessageKind.LIMIT else MessageKind.TEXT
         else -> MessageKind.TEXT
     },
     requestId = getString("requestId"),
@@ -308,9 +308,24 @@ fun DocumentSnapshot.toMessage() = ChatMessage(
             gif = getBoolean("gif") == true,
         )
     },
-    limit = limitOrNull(get("limit")),
+    limit = cardLimit(),
     limitMode = LimitCardMode.fromWire(getString("mode")),
+    presetName = getString("name").takeIf { LimitCardMode.fromWire(getString("mode")) == LimitCardMode.PRESET },
 )
+
+/** The limit on a limit card, or null when this version can't read the card. A preset's names no app. */
+private fun DocumentSnapshot.cardLimit(): AppLimit? = when (LimitCardMode.fromWire(getString("mode"))) {
+    null -> null
+    LimitCardMode.PRESET -> getString("name")?.takeIf { it.isNotBlank() }?.let { limitShapeOrNull(get("limit"), "", "") }
+    else -> limitOrNull(get("limit"))
+}
+
+/** A limit preset (#255), or null when the document isn't one. */
+fun DocumentSnapshot.toPreset(): LimitPreset? {
+    val name = getString("name")?.takeIf { it.isNotBlank() } ?: return null
+    val limit = limitShapeOrNull(get("limit"), "", "") ?: return null
+    return LimitPreset(id, name, limit)
+}
 
 /** A limit stored as a map (on a chat's limit card), or null when it isn't one. */
 fun limitOrNull(raw: Any?): AppLimit? {

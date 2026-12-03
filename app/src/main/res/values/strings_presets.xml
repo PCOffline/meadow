@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Limit presets (#255) -->
+    <string name="presets_title">Limit presets</string>
+    <string name="settings_limits_title">Limits</string>
+    <string name="preset_start_from">Start from a preset</string>
+    <string name="preset_picked">Picked</string>
+    <string name="preset_stop_using">Stop using %1$s</string>
+    <string name="preset_save_as">Save as a preset</string>
+    <string name="preset_name">Name</string>
+    <string name="preset_name_needed">Give the preset a name.</string>
+    <string name="preset_name_long">Up to 30 letters.</string>
+    <string name="preset_name_taken">A preset has this name.</string>
+    <string name="presets_full">You have 20 presets. Delete one to save another.</string>
+    <string name="preset_saved">Preset saved 🌱</string>
+    <string name="presets_empty">You have no presets yet. To make one, open a limit and choose Save as a preset in its menu.</string>
+    <string name="preset_share">Share</string>
+    <string name="preset_share_named">Share %1$s</string>
+    <string name="preset_delete">Delete %1$s</string>
+    <string name="preset_deleted">Preset deleted</string>
+    <string name="preset_card">Shared preset</string>
+    <string name="preset_card_save">Save this preset</string>
+    <string name="preset_card_words">Shared a limit preset: %1$s</string>
+    <string name="preset_week_of">The week of the preset %1$s</string>
+    <string name="share_preset">My limit preset “%1$s”: %2$s</string>
+</resources>

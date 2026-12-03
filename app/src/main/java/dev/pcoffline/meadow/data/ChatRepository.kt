@@ -74,6 +74,23 @@ class ChatRepository(private val backend: Backend) {
      * server refuses it.
      */
     suspend fun sendLimit(chatId: String, limit: AppLimit, mode: LimitCardMode, words: String) {
+        sendCard(chatId, mapOf("mode" to mode.wire, "limit" to LimitsRepository.limitFields(limit)), words)
+    }
+
+    /**
+     * Sends [preset] as a preset card (#255), which the other person can save as a preset of
+     * their own. [words] ("Shared a limit preset: No nights") show in app versions that can't show
+     * it. Throws if the server refuses it.
+     */
+    suspend fun sendPreset(chatId: String, preset: LimitPreset, words: String) {
+        sendCard(
+            chatId,
+            mapOf("mode" to LimitCardMode.PRESET.wire, "name" to preset.name, "limit" to Presets.fields(preset.limit)),
+            words,
+        )
+    }
+
+    private suspend fun sendCard(chatId: String, card: Map<String, Any>, words: String) {
         val uid = backend.requireUid()
         val chatRef = chats.document(chatId)
         val batch = backend.db.batch()
@@ -82,11 +99,9 @@ class ChatRepository(private val backend: Backend) {
             mapOf(
                 "senderId" to uid,
                 "kind" to "limit",
-                "mode" to mode.wire,
-                "limit" to LimitsRepository.limitFields(limit),
                 "text" to words.take(200),
                 "createdAt" to FieldValue.serverTimestamp(),
-            ),
+            ) + card,
         )
         batch.update(chatRef, summaryOf(uid))
         batch.commit().awaitWrite()

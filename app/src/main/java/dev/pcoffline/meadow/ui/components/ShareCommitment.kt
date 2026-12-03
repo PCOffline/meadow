@@ -43,6 +43,7 @@ import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.ChatRepository
 import dev.pcoffline.meadow.data.LimitCardMode
+import dev.pcoffline.meadow.data.LimitPreset
 import dev.pcoffline.meadow.data.ProfileState
 import dev.pcoffline.meadow.data.UserProfile
 import dev.pcoffline.meadow.ui.limitText
@@ -64,14 +65,22 @@ import kotlinx.coroutines.flow.mapNotNull
  * it outlives the screen that made the commitment.
  */
 object ShareCommitment {
-    /** The words to share, and the limit they describe: sent as a limit card in a Meadow chat. */
-    data class Pending(val text: String, val limit: AppLimit?)
+    /**
+     * The words to share, and the limit or preset they describe: sent as a limit card or a preset
+     * card in a Meadow chat.
+     */
+    data class Pending(val text: String, val limit: AppLimit?, val preset: LimitPreset? = null)
 
     private val pending = MutableStateFlow<Pending?>(null)
     val shared: StateFlow<Pending?> = pending.asStateFlow()
 
     fun open(text: String, limit: AppLimit? = null) {
         pending.value = Pending(text, limit)
+    }
+
+    /** Opens the share sheet for [preset] (#255): a preset card in Meadow, its words in other apps. */
+    fun openPreset(res: Resources, preset: LimitPreset) {
+        pending.value = Pending(res.getString(R.string.share_preset, preset.name, res.limitText(preset.limit)), limit = null, preset = preset)
     }
 
     /** Opens the share sheet for [limit], as saved: the same words and card as after Save. */
@@ -103,11 +112,11 @@ class ShareTargetsViewModel : ViewModel() {
 @Composable
 fun ShareCommitmentHost() {
     val shared by ShareCommitment.shared.collectAsStateWithLifecycle()
-    shared?.let { ShareCommitmentSheet(it.text, it.limit, onDismiss = ShareCommitment::close) }
+    shared?.let { ShareCommitmentSheet(it.text, it.limit, it.preset, onDismiss = ShareCommitment::close) }
 }
 
 @Composable
-private fun ShareCommitmentSheet(text: String, limit: AppLimit?, onDismiss: () -> Unit, viewModel: ShareTargetsViewModel = viewModel { ShareTargetsViewModel() }) {
+private fun ShareCommitmentSheet(text: String, limit: AppLimit?, preset: LimitPreset?, onDismiss: () -> Unit, viewModel: ShareTargetsViewModel = viewModel { ShareTargetsViewModel() }) {
     val people by viewModel.people.collectAsStateWithLifecycle()
     val me by viewModel.me.collectAsStateWithLifecycle()
     val action = rememberAction()
@@ -123,8 +132,11 @@ private fun ShareCommitmentSheet(text: String, limit: AppLimit?, onDismiss: () -
                 val uid = me ?: return@ShareCommitmentContent
                 action.run(successMessage = sent, onSuccess = onDismiss) {
                     val chatId = ChatRepository.chatIdFor(uid, person.uid)
-                    // In Meadow, a limit goes as a card they can copy; other apps get the words.
-                    if (limit != null) {
+                    // In Meadow, a limit goes as a card they can copy, and a preset as a card they
+                    // can save; other apps get the words.
+                    if (preset != null) {
+                        AppGraph.chats.sendPreset(chatId, preset, res.getString(R.string.preset_card_words, preset.name))
+                    } else if (limit != null) {
                         AppGraph.chats.sendLimit(chatId, limit, LimitCardMode.SHARED, res.getString(R.string.limit_card_shared_words, limit.appName))
                     } else {
                         AppGraph.chats.send(chatId, text)

@@ -50,6 +50,10 @@ the hours an app can open, add caps within those hours, and give some days a lim
 Hours stay within their day. A cap can go past midnight, with **Past midnight**. Limit websites
 the same way. Share a limit with a friend, from its card in the garden or from the editor.
 
+**Limit presets** are limits with a name, kept on your account. Save one from the editor's menu,
+and start a limit from it with one tap. You can keep up to 20. Find them in the editor's menu and
+in Settings, and share one in a chat. A Bumblebee's yes is still needed to make a limit looser.
+
 **Breaks** ask for a rest after some use in a row: for example, a 1-hour break after 30 minutes.
 A use goes on through times away of 5 minutes or less. The break starts when you leave the app.
 When a Bumblebee ends a break, the app opens at once; when you use that time up or leave, a new

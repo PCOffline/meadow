@@ -57,6 +57,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +88,7 @@ import dev.pcoffline.meadow.data.Sites
 import dev.pcoffline.meadow.data.ChangeOutcome
 import dev.pcoffline.meadow.data.LimitCardMode
 import dev.pcoffline.meadow.data.Connectivity
+import dev.pcoffline.meadow.data.LimitPreset
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.LimitsRepository
 import dev.pcoffline.meadow.enforcement.AppBudget
@@ -242,6 +244,8 @@ data class LimitEditorState(
     /** Whether [pending] is known yet: the server is asked, since the phone's copy may be out of date. */
     val pendingKnown: Boolean = true,
     val loaded: Boolean = false,
+    /** My limit presets, to start from (#255). */
+    val presets: List<LimitPreset> = emptyList(),
 )
 
 /** What's known of my open question about an app: [request] is null when there's none. */
@@ -253,7 +257,8 @@ class LimitEditorViewModel(private val packageName: String) : ViewModel() {
         AppGraph.store.approverCount,
         // The editor shows at once; only asking waits until it's known whether a question is open.
         pendingRequestFor(packageName).map<LimitRequest?, Known?> { Known(it) }.onStart { emit(null) },
-    ) { limits, bees, known ->
+        myPresets().onStart { emit(emptyList()) },
+    ) { limits, bees, known, presets ->
         val existing = limits.firstOrNull { it.packageName == packageName }
         LimitEditorState(
             existing = existing,
@@ -263,6 +268,7 @@ class LimitEditorViewModel(private val packageName: String) : ViewModel() {
             pending = known?.request,
             pendingKnown = known != null,
             loaded = true,
+            presets = presets,
         )
     }.flowOn(Dispatchers.IO).stateWhileVisible(this, LimitEditorState())
 }
@@ -274,6 +280,7 @@ fun LimitEditorScreen(
     // A copied limit to start from, and a way to pick another app for it.
     start: AppLimit? = null,
     onChangeApp: (() -> Unit)? = null,
+    onOpenPresets: () -> Unit = {},
     viewModel: LimitEditorViewModel = viewModel(key = "limit-$packageName") { LimitEditorViewModel(packageName) },
 ) {
     val loaded by viewModel.state.collectAsStateWithLifecycle()
@@ -282,13 +289,20 @@ fun LimitEditorScreen(
     val notHere = start != null && remember(packageName) { !onThisPhone(packageName, AppGraph.catalog.launchablePackages()) }
     val state = start?.takeIf { notHere }?.let { loaded.copy(appName = it.appName) } ?: loaded
     var unsaved by remember { mutableStateOf(false) }
+    var savingPreset by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         BackTopBar(
             stringResource(if (state.existing == null) R.string.limit_editor_new else R.string.limit_editor_existing),
             onBack = onDone,
-        ) { if (start == null) ShareLimitButton(state.existing, unsaved) }
+        ) {
+            if (start == null) ShareLimitButton(state.existing, unsaved)
+            if (state.loaded) LimitEditorMenu(onSave = { savingPreset = true }, onOpenPresets = onOpenPresets)
+        }
         if (state.loaded) {
-            LimitEditor(packageName, state, onDone, start = start, onChangeApp = onChangeApp, notHere = notHere, onUnsaved = { unsaved = it }, firstTimeGuide = true)
+            LimitEditor(
+                packageName, state, onDone, start = start, onChangeApp = onChangeApp, notHere = notHere, onUnsaved = { unsaved = it }, firstTimeGuide = true,
+                savingPreset = savingPreset, onSavingPresetDone = { savingPreset = false },
+            )
         } else {
             Loading()
         }
@@ -315,11 +329,12 @@ internal fun ShareLimitButton(saved: AppLimit?, unsaved: Boolean) {
 @Composable
 fun SuggestLimitScreen(chatId: String, packageName: String, appName: String, start: AppLimit?, onDone: () -> Unit) {
     val res = LocalResources.current
+    val presets by remember { myPresets() }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
         BackTopBar(stringResource(R.string.limit_suggest_title), onBack = onDone)
         LimitEditor(
             packageName,
-            LimitEditorState(appName = appName, loaded = true),
+            LimitEditorState(appName = appName, loaded = true, presets = presets),
             onDone,
             start = start,
             sendTo = { AppGraph.chats.sendLimit(chatId, it, LimitCardMode.SUGGESTED, res.getString(R.string.limit_card_suggested_words, it.appName)) },
@@ -345,6 +360,10 @@ internal fun LimitEditor(
     onUnsaved: (Boolean) -> Unit = {},
     // The editor screen shows the guide to the week by itself, once on each phone.
     firstTimeGuide: Boolean = false,
+    // Asked from the editor screen's menu: the name dialog for Save as a preset, and its end.
+    savingPreset: Boolean = false,
+    onSavingPresetDone: () -> Unit = {},
+    savePreset: suspend (name: String, limit: AppLimit, current: List<LimitPreset>) -> Unit = { n, l, c -> AppGraph.presets.save(n, l, c) },
 ) {
     val existing = state.existing
     val from = start ?: existing
@@ -357,6 +376,11 @@ internal fun LimitEditor(
             ),
         )
     }
+    // The preset copied into the fields, and the fields from before any preset, for its ×. Each
+    // copy draws the week afresh, so that nothing picked in the old week stays.
+    var pickedPreset by rememberSaveable { mutableStateOf<String?>(null) }
+    var beforePreset by rememberSaveable { mutableStateOf<String?>(null) }
+    var copies by rememberSaveable { mutableIntStateOf(0) }
     val week = ScheduleJson.decodeFromString(WeekLimitSerializer, weekJson)
     val schedule = week.schedule
     val caps = week.caps
@@ -442,25 +466,43 @@ internal fun LimitEditor(
         // A change waiting for an answer shows on the card; the week stays as it is until then.
         val changeWaiting = waitingHere && waiting?.type == RequestType.CHANGE_LIMIT
         if (waitingHere) PendingCard(waiting!!, action)
+        PresetChips(
+            state.presets, pickedPreset, enabled = editable && !changeWaiting,
+            onPick = { preset ->
+                if (beforePreset == null) beforePreset = weekJson
+                val l = preset.limit
+                weekJson = ScheduleJson.encodeToString(WeekLimitSerializer, WeekLimitState(l.dailyMinutes, l.weeklyMinutes, l.schedule, l.dayMinutes, l.caps, l.breaks))
+                pickedPreset = preset.id
+                copies++
+            },
+            onClear = {
+                beforePreset?.let { weekJson = it }
+                beforePreset = null
+                pickedPreset = null
+                copies++
+            },
+        )
         MeadowCard(Modifier.fillMaxWidth()) {
-            WeekCard(
-                limit = WeekLimit(schedule, caps, week.daily, week.weekly, week.dayMinutes),
-                firstDay = weekRule.first,
-                step = step,
-                enabled = editable && !changeWaiting,
-                waiting = changeWaiting,
-                onChange = {
-                    weekJson = ScheduleJson.encodeToString(
-                        WeekLimitSerializer,
-                        week.copy(daily = it.daily, weekly = it.weekly, schedule = it.schedule, dayMinutes = it.dayMinutes, caps = it.caps),
-                    )
-                },
-                onStep = {
-                    step = it
-                    AppGraph.store.setDragStep(packageName, it)
-                },
-                onHelp = { guide = true },
-            )
+            key(copies) {
+                WeekCard(
+                    limit = WeekLimit(schedule, caps, week.daily, week.weekly, week.dayMinutes),
+                    firstDay = weekRule.first,
+                    step = step,
+                    enabled = editable && !changeWaiting,
+                    waiting = changeWaiting,
+                    onChange = {
+                        weekJson = ScheduleJson.encodeToString(
+                            WeekLimitSerializer,
+                            week.copy(daily = it.daily, weekly = it.weekly, schedule = it.schedule, dayMinutes = it.dayMinutes, caps = it.caps),
+                        )
+                    },
+                    onStep = {
+                        step = it
+                        AppGraph.store.setDragStep(packageName, it)
+                    },
+                    onHelp = { guide = true },
+                )
+            }
             if (changeWaiting) AsNowNote()
         }
         MeadowCard(Modifier.fillMaxWidth()) {
@@ -546,6 +588,8 @@ internal fun LimitEditor(
         }
         Spacer(Modifier.height(24.dp))
     }
+
+    if (savingPreset) SavePresetDialog(proposed, state.presets, onDismiss = onSavingPresetDone, save = savePreset)
 
     if (confirmRemove && existing != null) {
         AlertDialog(
