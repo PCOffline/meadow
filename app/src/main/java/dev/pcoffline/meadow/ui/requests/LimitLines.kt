@@ -1,52 +1,48 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package dev.pcoffline.meadow.ui.requests
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import dev.pcoffline.meadow.ui.clockText
-import dev.pcoffline.meadow.ui.limits.DayMode
-import dev.pcoffline.meadow.ui.limits.Stretch
-import dev.pcoffline.meadow.ui.limits.LimitWeek
-import dev.pcoffline.meadow.ui.limits.WeekPlan
-import dev.pcoffline.meadow.ui.limits.weekColors
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
@@ -55,7 +51,13 @@ import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.data.dailyMinutesOn
 import dev.pcoffline.meadow.ui.capHoursText
+import dev.pcoffline.meadow.ui.clockText
 import dev.pcoffline.meadow.ui.daysText
+import dev.pcoffline.meadow.ui.limits.DayMode
+import dev.pcoffline.meadow.ui.limits.LimitWeek
+import dev.pcoffline.meadow.ui.limits.Stretch
+import dev.pcoffline.meadow.ui.limits.WeekPlan
+import dev.pcoffline.meadow.ui.limits.weekMarks
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.shortDay
 import dev.pcoffline.meadow.ui.windowsText
@@ -66,16 +68,16 @@ enum class LineChange { SAME, CHANGED, ADDED, REMOVED }
 /** Which part of a limit a row is about; it sets the row's icon. */
 enum class LinePart { DAILY, DAILY_ON, WEEKLY, HOURS, CAP, BREAKS }
 
-/** One day from 00:00 to 24:00 as a bar: the [allowed] stretches and the [caps] in it, in minutes. */
-data class DayBar(val allowed: List<IntRange>, val caps: List<IntRange>)
+/** How a piece of a changed row reads: as it stays, as it was (struck), or as it will be (bold). */
+enum class TokenKind { SAME, OLD, NEW }
 
-/** A day before and after a change, to compare at a glance. */
-data class Bars(val now: DayBar, val new: DayBar)
+/** A piece of a changed row's value. */
+data class Token(val text: String, val kind: TokenKind)
 
 /**
  * One row of a limit: its part ([label]) and its [value]. A changed part also has the value it
- * [was]. A removed cap's [value] is the cap that goes. [description] is what a screen reader says.
- * A changed day's hours, and a new or removed cap, have [bars].
+ * [was], and [tokens]: its value piece by piece, where only what changes is struck or bold. A
+ * removed cap's [value] is the cap that goes. [description] is what a screen reader says.
  */
 data class LimitLine(
     val label: String,
@@ -84,26 +86,28 @@ data class LimitLine(
     val change: LineChange,
     val description: String,
     val part: LinePart = LinePart.HOURS,
-    val bars: Bars? = null,
+    val tokens: List<Token> = emptyList(),
 )
 
 /**
  * The rows of [new], each with what changes from [old]. Without [old], the rows of [new] alone.
  * Each part shows: the daily limit, days with their own, the weekly limit, the allowed hours and
- * each cap. Hours that differ by day show one row for each set of days with the same change;
- * the days that don't change share one "Other days" row.
+ * each cap. Hours that differ by day show one row for each set of days with the same change.
  */
 fun Resources.limitLines(new: AppLimit, old: AppLimit?): List<LimitLine> {
     val was = old ?: new
     val diff = old != null
     val lines = mutableListOf<LimitLine>()
 
-    fun line(label: String, before: String, after: String, part: LinePart, bars: Bars? = null) {
+    fun line(label: String, before: String, after: String, part: LinePart, tokens: List<Token>? = null) {
         lines += if (before == after) {
             val description = if (diff) R.string.limit_line_same_description else R.string.limit_line_description
             LimitLine(label, after, null, LineChange.SAME, getString(description, label, after), part)
         } else {
-            LimitLine(label, after, before, LineChange.CHANGED, getString(R.string.limit_line_changed_description, label, before, after), part, bars)
+            LimitLine(
+                label, after, before, LineChange.CHANGED, getString(R.string.limit_line_changed_description, label, before, after), part,
+                tokens ?: listOf(Token(before, TokenKind.OLD), Token(after, TokenKind.NEW)),
+            )
         }
     }
     fun minutes(m: Int) = if (m > 0) minutesText(m) else getString(R.string.limit_no_limit).capitalized()
@@ -119,26 +123,15 @@ fun Resources.limitLines(new: AppLimit, old: AppLimit?): List<LimitLine> {
         line(getString(R.string.limit_line_weekly), minutes(was.weeklyMinutes), minutes(new.weeklyMinutes), LinePart.WEEKLY)
     }
     if (new.schedule != null || was.schedule != null) {
-        // A day's hours as the week card shows them: a stretch past midnight on the day it starts.
-        fun on(limit: AppLimit, day: Int): Pair<DayMode, List<Stretch>> {
-            val stretches = WeekPlan.stretchesOn(limit.schedule, day)
-            val mode = WeekPlan.modeOf(limit.schedule, day)
-            // A day whose only hours go on from the day before has none of its own.
-            return (if (mode == DayMode.HOURS && stretches.isEmpty()) DayMode.RESTING else mode) to stretches
-        }
         // Days with the same hours share a row: the key leaves out which day a stretch is on.
-        fun key(day: Pair<DayMode, List<Stretch>>) = day.first to day.second.map { it.from to it.to }
-        val groups = groupDays((1..7).toList()) { key(on(was, it)) to key(on(new, it)) }
-        val someChange = groups.any { (_, pair) -> pair.first != pair.second }
-        val sameGroups = groups.count { (_, pair) -> pair.first == pair.second }
-        for ((days, pair) in groups) {
-            val label = when {
-                groups.size == 1 -> getString(R.string.limit_line_hours)
-                pair.first == pair.second && someChange && sameGroups == 1 -> getString(R.string.limit_line_other_days)
-                else -> getString(R.string.limit_line_hours_on, dayNames(days))
-            }
+        fun key(day: DayHours) = day.first to day.second.map { it.from to it.to }
+        val groups = groupDays((1..7).toList()) { key(hoursOn(was, it)) to key(hoursOn(new, it)) }
+        for ((days, _) in groups) {
+            val label = if (groups.size == 1) getString(R.string.limit_line_hours) else getString(R.string.limit_line_hours_on, dayNames(days))
             val day = days.first()
-            line(label, hoursText(on(was, day)).capitalized(), hoursText(on(new, day)).capitalized(), LinePart.HOURS, Bars(bar(was, day), bar(new, day)))
+            val before = hoursOn(was, day)
+            val after = hoursOn(new, day)
+            line(label, hoursText(before).capitalized(), hoursText(after).capitalized(), LinePart.HOURS, hoursTokens(before, after))
         }
     }
     val cap = getString(R.string.limit_line_cap)
@@ -150,15 +143,13 @@ fun Resources.limitLines(new: AppLimit, old: AppLimit?): List<LimitLine> {
             val description = if (diff) R.string.limit_line_same_description else R.string.limit_line_description
             LimitLine(cap, text, null, LineChange.SAME, getString(description, cap, text), LinePart.CAP)
         } else {
-            val day = c.days.first()
-            LimitLine(cap, text, null, LineChange.ADDED, getString(R.string.limit_line_new_description, text), LinePart.CAP, Bars(bar(was, day, null), bar(new, day, c)))
+            LimitLine(cap, text, null, LineChange.ADDED, getString(R.string.limit_line_new_description, text), LinePart.CAP)
         }
     }
     if (diff) {
         for (c in was.caps.filter { it !in new.caps }) {
             val text = capText(c)
-            val day = c.days.first()
-            lines += LimitLine(cap, text, null, LineChange.REMOVED, getString(R.string.limit_line_removed_description, text), LinePart.CAP, Bars(bar(was, day, c), bar(new, day, null)))
+            lines += LimitLine(cap, text, null, LineChange.REMOVED, getString(R.string.limit_line_removed_description, text), LinePart.CAP)
         }
     }
     if (new.breaks != null || was.breaks != null) {
@@ -169,45 +160,112 @@ fun Resources.limitLines(new: AppLimit, old: AppLimit?): List<LimitLine> {
     return lines
 }
 
+/** A day's hours as the week view shows them: its mode, and its stretches (one past midnight on the day it starts). */
+internal typealias DayHours = Pair<DayMode, List<Stretch>>
+
+private fun hoursOn(limit: AppLimit, day: Int): DayHours {
+    val stretches = WeekPlan.stretchesOn(limit.schedule, day)
+    val mode = WeekPlan.modeOf(limit.schedule, day)
+    // A day whose only hours go on from the day before has none of its own.
+    return (if (mode == DayMode.HOURS && stretches.isEmpty()) DayMode.RESTING else mode) to stretches
+}
+
+/**
+ * A day's new hours, piece by piece, with only the times that change struck (the old time) and
+ * bold (the new one): "~~09:00~~ 08:00–10:00, 11:00–12:00". Each new stretch is matched with the
+ * first old one that it overlaps. A new stretch with no match is "+08:00–10:00"; an old one with
+ * no match is struck at the end. All day and not allowed change as one word.
+ */
+internal fun Resources.hoursTokens(old: DayHours, new: DayHours): List<Token> {
+    if (old.first != DayMode.HOURS || new.first != DayMode.HOURS) {
+        return listOf(Token(hoursText(old).capitalized(), TokenKind.OLD), Token(hoursText(new).capitalized(), TokenKind.NEW))
+    }
+    val dash = getString(R.string.schedule_window, "", "")
+    fun clock(minute: Int) = clockText(minute % TimeWindow.MINUTES_IN_DAY)
+    val olds = old.second
+    val used = mutableSetOf<Int>()
+    val out = mutableListOf<Token>()
+    new.second.forEachIndexed { i, s ->
+        if (i > 0) out += Token(", ", TokenKind.SAME)
+        val match = olds.indices.firstOrNull { it !in used && olds[it].from < s.to && s.from < olds[it].to }
+        if (match == null) {
+            out += Token("+" + clock(s.from) + dash + clock(s.to), TokenKind.NEW)
+            return@forEachIndexed
+        }
+        used += match
+        val o = olds[match]
+        if (o.from != s.from) out += Token(clock(o.from), TokenKind.OLD)
+        out += Token(clock(s.from), if (o.from != s.from) TokenKind.NEW else TokenKind.SAME)
+        out += Token(dash, TokenKind.SAME)
+        if (o.to != s.to) out += Token(clock(o.to), TokenKind.OLD)
+        out += Token(clock(s.to), if (o.to != s.to) TokenKind.NEW else TokenKind.SAME)
+    }
+    for (k in olds.indices.filter { it !in used }) {
+        out += Token(", ", TokenKind.SAME)
+        out += Token(clock(olds[k].from) + dash + clock(olds[k].to), TokenKind.OLD)
+    }
+    return out
+}
+
 /** A day's hours in words: "10:00–02:00", "all day" or "not allowed". */
-private fun Resources.hoursText(day: Pair<DayMode, List<Stretch>>): String = when (day.first) {
+private fun Resources.hoursText(day: DayHours): String = when (day.first) {
     DayMode.ALL_DAY -> windowsText(listOf(TimeWindow.ALL_DAY))
     DayMode.RESTING -> windowsText(emptyList())
     DayMode.HOURS -> day.second.joinToString(", ") { getString(R.string.schedule_window, clockText(it.from), clockText(it.to % TimeWindow.MINUTES_IN_DAY)) }
-}
-
-/** [day] of [limit] as a bar: its stretches, and [cap] (or each cap that day when not given). */
-private fun bar(limit: AppLimit, day: Int, cap: TimeCap? = null, allCaps: Boolean = cap == null): DayBar {
-    val stretches = when (WeekPlan.modeOf(limit.schedule, day)) {
-        DayMode.ALL_DAY -> listOf(Stretch(day, 0, TimeWindow.MINUTES_IN_DAY))
-        DayMode.RESTING -> emptyList()
-        DayMode.HOURS -> WeekPlan.stretchesOn(limit.schedule, day)
-    }
-    val capsOn = (if (allCaps) limit.caps else listOfNotNull(cap)).filter { day in it.days }
-    return DayBar(
-        allowed = stretches.map { it.from until it.to },
-        caps = capsOn.map { it.from until minOf(it.to, TimeWindow.MINUTES_IN_DAY) },
-    )
 }
 
 /** [days] in order, grouped by [key], each group in the order of its first day. */
 private fun <K> groupDays(days: List<Int>, key: (Int) -> K): List<Pair<List<Int>, K>> =
     days.groupBy(key).map { (k, ds) -> ds to k }
 
-private fun dayNames(days: List<Int>): String = days.joinToString(", ") { shortDay(it) }
+/** [days] by name, with three or more days in a row as one span: "Mon–Fri", "Sat, Sun". */
+private fun Resources.dayNames(days: List<Int>): String {
+    val runs = mutableListOf<MutableList<Int>>()
+    for (day in days.sorted()) if (runs.lastOrNull()?.last() == day - 1) runs.last() += day else runs += mutableListOf(day)
+    return runs.flatMap { run ->
+        if (run.size >= 3) listOf(getString(R.string.schedule_window, shortDay(run.first()), shortDay(run.last()))) else run.map { shortDay(it) }
+    }.joinToString(", ")
+}
 
 private fun String.capitalized() = replaceFirstChar { it.uppercase() }
 
 /**
  * The rows of a limit, as [limitLines] makes them, each with the icon of its part. A part that
- * changes has a tint (none when not [tinted]) and its old value struck through. A new or removed
- * cap says so in words, not only in colour. A changed day's hours, and a new or removed cap, have
- * Now and New bars under the row.
+ * changes has a tint (none when not [tinted]), and only what changes in it is struck or bold. A
+ * new or removed cap says so in words, not only in colour. With [foldSame], the parts that stay
+ * fold into one line, "Stays the same: …", that a tap opens.
  */
 @Composable
-fun LimitLines(lines: List<LimitLine>, modifier: Modifier = Modifier, tinted: Boolean = true) {
+fun LimitLines(lines: List<LimitLine>, modifier: Modifier = Modifier, tinted: Boolean = true, foldSame: Boolean = false) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val same = lines.filter { it.change == LineChange.SAME }
+    val fold = foldSame && same.isNotEmpty() && same.size < lines.size
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        lines.forEach { LimitLineRow(it, tinted) }
+        lines.filter { !fold || it.change != LineChange.SAME }.forEach { LimitLineRow(it, tinted) }
+        if (fold) {
+            StaysTheSame(same.map { it.label }, open) { open = !open }
+            if (open) same.forEach { LimitLineRow(it, tinted) }
+        }
+    }
+}
+
+/** One line that names the parts that stay, and opens or closes their rows. */
+@Composable
+private fun StaysTheSame(labels: List<String>, open: Boolean, onToggle: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = stringResource(if (open) R.string.limit_line_stays_hide else R.string.limit_line_stays_show), role = Role.Button, onClick = onToggle)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            contentDescription = null,
+            tint = muted,
+            modifier = Modifier.padding(end = 8.dp).size(20.dp),
+        )
+        Text(stringResource(R.string.limit_line_stays, labels.joinToString(" · ")), style = MaterialTheme.typography.bodyMedium, color = muted)
     }
 }
 
@@ -231,84 +289,57 @@ private fun LimitLineRow(line: LimitLine, tinted: Boolean) {
         else -> colors.primary
     }
     val body = MaterialTheme.typography.bodyMedium
-    Column(
+    Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(tint)
             .clearAndSetSemantics { contentDescription = line.description }
             .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(
-                when (line.part) {
-                    LinePart.DAILY -> Icons.Outlined.Today
-                    LinePart.DAILY_ON -> Icons.Outlined.CalendarToday
-                    LinePart.WEEKLY -> Icons.Outlined.DateRange
-                    LinePart.HOURS -> Icons.Outlined.Schedule
-                    LinePart.CAP -> Icons.Outlined.Timer
-                    LinePart.BREAKS -> Icons.Outlined.LocalCafe
-                },
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.padding(end = 8.dp).size(20.dp),
-            )
-            Text(
-                line.label,
-                style = MaterialTheme.typography.labelLarge,
-                color = onTint,
-                modifier = Modifier.width(LABEL_WIDTH).padding(end = 10.dp),
-            )
-            FlowRow(
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                when (line.change) {
-                    LineChange.SAME -> Text(line.value, style = body, color = onTint)
-                    LineChange.CHANGED -> {
-                        Text(line.was.orEmpty(), style = body.copy(textDecoration = TextDecoration.LineThrough), color = onTint)
-                        Text("→", style = body, color = onTint, fontWeight = FontWeight.ExtraBold)
-                        Text(line.value, style = body, color = onTint, fontWeight = FontWeight.ExtraBold)
-                    }
-                    LineChange.ADDED -> {
-                        Badge(R.string.limit_line_new, colors.primary, colors.onPrimary)
-                        Text(line.value, style = body, color = onTint, fontWeight = FontWeight.ExtraBold)
-                    }
-                    LineChange.REMOVED -> {
-                        Badge(R.string.limit_line_removed, colors.error, colors.onError)
-                        Text(line.value, style = body.copy(textDecoration = TextDecoration.LineThrough), color = onTint)
-                    }
+        Icon(
+            when (line.part) {
+                LinePart.DAILY -> Icons.Outlined.Today
+                LinePart.DAILY_ON -> Icons.Outlined.CalendarToday
+                LinePart.WEEKLY -> Icons.Outlined.DateRange
+                LinePart.HOURS -> Icons.Outlined.Schedule
+                LinePart.CAP -> Icons.Outlined.Timer
+                LinePart.BREAKS -> Icons.Outlined.LocalCafe
+            },
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.padding(end = 8.dp).size(20.dp),
+        )
+        Text(
+            line.label,
+            style = MaterialTheme.typography.labelLarge,
+            color = onTint,
+            modifier = Modifier.width(LABEL_WIDTH).padding(end = 10.dp),
+        )
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            when (line.change) {
+                LineChange.SAME -> Text(line.value, style = body, color = onTint)
+                LineChange.CHANGED -> Text(tokensText(line.tokens, onTint.copy(alpha = 0.75f)), style = body, color = onTint)
+                LineChange.ADDED -> {
+                    Badge(R.string.limit_line_new, colors.primary, colors.onPrimary)
+                    Text(line.value, style = body, color = onTint, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+                }
+                LineChange.REMOVED -> {
+                    Badge(R.string.limit_line_removed, colors.error, colors.onError)
+                    Text(line.value, style = body.copy(textDecoration = TextDecoration.LineThrough), color = onTint, modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
-        if (line.change != LineChange.SAME) line.bars?.let { NowAndNew(it, Modifier.padding(start = 28.dp, top = 6.dp)) }
     }
 }
 
-/** Two bars of the same day from 00 to 24: now, faded, above the new one. */
-@Composable
-private fun NowAndNew(bars: Bars, modifier: Modifier = Modifier) {
-    val colors = weekColors()
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        listOf(R.string.limit_line_now to bars.now, R.string.limit_line_new_bar to bars.new).forEachIndexed { i, (label, bar) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (i == 0) muted else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.width(36.dp),
-                )
-                Canvas(Modifier.weight(1f).height(12.dp).alpha(if (i == 0) 0.6f else 1f)) {
-                    val radius = CornerRadius(4.dp.toPx())
-                    fun x(minute: Int) = minute / TimeWindow.MINUTES_IN_DAY.toFloat() * size.width
-                    drawRoundRect(colors.restingA, size = size, cornerRadius = radius)
-                    bar.allowed.forEach { drawRect(colors.allowed, Offset(x(it.first), 0f), Size(x(it.last + 1) - x(it.first), size.height)) }
-                    bar.caps.forEach { drawRect(colors.cap, Offset(x(it.first), 2.dp.toPx()), Size(x(it.last + 1) - x(it.first), size.height - 4.dp.toPx())) }
-                }
-            }
+/** [tokens] as one text: what was struck in [struck], what will be in bold, a space after each struck piece. */
+private fun tokensText(tokens: List<Token>, struck: Color) = buildAnnotatedString {
+    tokens.forEachIndexed { i, token ->
+        when (token.kind) {
+            TokenKind.SAME -> append(token.text)
+            TokenKind.OLD -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = struck)) { append(token.text) }
+            TokenKind.NEW -> withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(token.text) }
         }
-        Row(Modifier.padding(start = 36.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf(0, 6, 12, 18, 24).forEach { Text("%02d".format(it), style = MaterialTheme.typography.labelSmall, color = muted) }
-        }
+        if (token.kind == TokenKind.OLD && i < tokens.lastIndex && tokens[i + 1].text != ", ") append(" ")
     }
 }
 
@@ -323,23 +354,21 @@ private fun Badge(@StringRes text: Int, background: Color, content: Color) {
     )
 }
 
-/** Wide enough for "Other days" and "Hours, Sat" at the usual text size; longer labels wrap. */
+/** Wide enough for "Hours, Sat" at the usual text size; longer labels wrap. */
 private val LABEL_WIDTH = 96.dp
 
-/** "The week if approved": the whole limit as asked, read only ([LimitWeek]), with no marks for the change. */
+/** The height of the week in a request. */
+private val REQUEST_WEEK_HEIGHT = 150.dp
+
+/**
+ * "The week if approved": the whole limit as asked, read only ([LimitWeek]). With the limit it
+ * replaces ([previous]), it marks what changes. Screen readers hear its name, then each change
+ * in [lines].
+ */
 @Composable
-fun WeekIfApproved(limit: AppLimit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.EventAvailable, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            Text(
-                stringResource(R.string.request_week_if_approved),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp),
-            )
-        }
-        // Each changed row says the change in words, so the picture is left out for screen readers.
-        LimitWeek(limit, Modifier.padding(top = 4.dp), height = 140.dp)
-    }
+fun WeekIfApproved(limit: AppLimit, previous: AppLimit?, lines: List<LimitLine>, modifier: Modifier = Modifier) {
+    val marks = remember(limit, previous) { previous?.let { weekMarks(it, limit) } }
+    val title = stringResource(R.string.request_week_if_approved)
+    val description = (listOf(title) + lines.filter { it.change != LineChange.SAME }.map { it.description }).joinToString(". ")
+    LimitWeek(limit, modifier, height = REQUEST_WEEK_HEIGHT, description = description, marks = marks)
 }

@@ -10,7 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -32,7 +36,7 @@ import org.junit.Test
 
 /** A question to change a limit shows the whole limit, and what changes in it, wherever it shows. */
 class LimitChangeRowsStory : Story("See what a limit change changes") {
-    private enum class Where { CARD, CHAT, EDITOR, OLDER }
+    private enum class Where { CARD, HOURS, CHAT, EDITOR, OLDER }
 
     private var where by mutableStateOf(Where.CARD)
 
@@ -53,16 +57,31 @@ class LimitChangeRowsStory : Story("See what a limit change changes") {
         usedMinutes = 25, allowedMinutes = 30, previous = before,
     )
 
-    // The times follow the phone's clock style, so match the start of what a screen reader says.
-    private fun desc(start: String) = compose.onNode(hasContentDescription(start, substring = true))
+    /** A change to one time on weekdays: from 09:00–10:00, 11:00–12:00 to 08:00–10:00, 11:00–12:00. */
+    private val hoursChange = change.copy(
+        id = "r2", dailyMinutes = 30, weeklyMinutes = 0, message = "", caps = emptyList(),
+        schedule = Schedule((1..5).associateWith { listOf(TimeWindow(8 * 60, 10 * 60), TimeWindow(11 * 60, 12 * 60)) }),
+        previous = AppLimit(pkg, "Instagram", 30, 0, schedule = Schedule((1..5).associateWith { listOf(TimeWindow(9 * 60, 10 * 60), TimeWindow(11 * 60, 12 * 60)) })),
+    )
+
+    // The times follow the phone's clock style, so match the start of what a screen reader says. The
+    // week's description also names each change, so a row is the node whose description starts so.
+    private fun desc(start: String) = compose.onNode(
+        SemanticsMatcher("description starts with $start") { node ->
+            node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(start) }
+        },
+    )
 
     @Test
     fun story() {
-        show(firstCaption = "Ana asks Robin, her Bumblebee, for a new Instagram limit. Each part that changes shows what it was.") {
+        show(firstCaption = "Ana asks Robin, her Bumblebee, for a new Instagram limit. The week comes first, and marks what changes.") {
             Box(Modifier.statusBarsPadding()) {
                 when (where) {
                     Where.CARD, Where.OLDER -> Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
                         RequestCard(if (where == Where.OLDER) change.copy(previous = null) else change, DemoGarden.robin.uid)
+                    }
+                    Where.HOURS -> Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                        RequestCard(hoursChange, DemoGarden.robin.uid)
                     }
                     Where.CHAT -> ChatContent(DemoGarden.ana, DemoGarden.chat, DemoGarden.messages, requestCard = { _, _ ->
                         RequestCard(change, DemoGarden.robin.uid, Modifier.padding(horizontal = 12.dp), compact = true)
@@ -74,8 +93,17 @@ class LimitChangeRowsStory : Story("See what a limit change changes") {
                 }
             }
         }
-        step("Robin scrolls to the caps. A new cap and a removed one say so in words, not only in colour.") {
+        step("Robin scrolls to the rows. Only the old time is struck, and the new time is bold.") {
+            desc("Hours, Sat:").performScrollTo()
+        }
+        step("A new cap and a removed one say so in words, not only in colour.") {
             desc("Removed cap:").performScrollTo()
+        }
+        step("What stays the same is one line. Robin taps it to see those rows.") {
+            compose.onNode(hasText("Stays the same", substring = true)).performScrollTo().performClick()
+        }
+        step("When only one time changes, only that time is struck.") {
+            compose.runOnIdle { where = Where.HOURS }
         }
         step("Robin opens their chat with Ana. The question shows the same rows there.") {
             compose.runOnIdle { where = Where.CHAT }
