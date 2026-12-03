@@ -104,5 +104,4 @@
     <string name="request_week_if_approved">The week if approved</string>
     <string name="week_legend_added">Added</string>
     <string name="week_legend_removed">Removed</string>
-    <string name="week_legend_new_cap">New cap</string>
 </resources>

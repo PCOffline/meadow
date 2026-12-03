@@ -9,7 +9,9 @@ import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
+import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.limits.WeekMarks
+import dev.pcoffline.meadow.ui.limits.legendItems
 import dev.pcoffline.meadow.ui.limits.weekMarks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -187,6 +189,15 @@ class LimitLinesTest {
         assertEquals(listOf(late), marks.newCaps)
         assertEquals(setOf(2, 5, 6), marks.changedDays)
         assertTrue(marks.added.isEmpty() && marks.removed.isEmpty())
+    }
+
+    @Test
+    fun `the legend names new time and new caps as one item, Added (#250)`() {
+        val cap = TimeCap(listOf(5), 1320, 1500, 30)
+        assertEquals(listOf(R.string.week_legend_added), legendItems(weekMarks(base, base.copy(caps = listOf(cap)))))
+        val both = weekMarks(hours(TimeWindow(540, 600)), hours(TimeWindow(480, 570)).copy(caps = listOf(cap)))
+        assertEquals(listOf(R.string.week_legend_added, R.string.week_legend_removed), legendItems(both))
+        assertEquals(emptyList<Int>(), legendItems(weekMarks(base, base)))
     }
 
     @Test

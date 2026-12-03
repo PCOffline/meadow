@@ -116,7 +116,8 @@ private fun runs(minutes: BooleanArray): List<IntRange> {
  * 00 to 24, with its caps. Screen readers hear [description] for the whole week, or nothing when
  * it is null. With [onClick], a tap anywhere on the week calls it, and [clickLabel] says what it
  * does. With [marks], the days that change have bold names, and the week marks what changes: an
- * outline around added time and new caps, and hatching around removed time, with a legend.
+ * outline around added time and new caps (both Added), and hatching around removed time, with a
+ * legend.
  */
 @Composable
 fun LimitWeek(
@@ -250,14 +251,16 @@ private fun DrawScope.hatch(left: Float, top: Float, width: Float, height: Float
     }
 }
 
+/** The legend's items, for the marks that show. New time and new caps have the same mark: Added. */
+internal fun legendItems(marks: WeekMarks): List<Int> = buildList {
+    if (marks.added.isNotEmpty() || marks.newCaps.isNotEmpty()) add(R.string.week_legend_added)
+    if (marks.removed.isNotEmpty()) add(R.string.week_legend_removed)
+}
+
 /** What each mark means: only the marks that show. */
 @Composable
 private fun Legend(marks: WeekMarks, ink: Color, removedColor: Color) {
-    val items = buildList {
-        if (marks.added.isNotEmpty()) add(R.string.week_legend_added)
-        if (marks.removed.isNotEmpty()) add(R.string.week_legend_removed)
-        if (marks.newCaps.isNotEmpty()) add(R.string.week_legend_new_cap)
-    }
+    val items = legendItems(marks)
     if (items.isEmpty()) return
     Row(
         Modifier.fillMaxWidth().padding(start = AXIS_WIDTH, top = 6.dp),
