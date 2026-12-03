@@ -130,6 +130,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   its own: give the card's title `semantics { heading() }`, as each card in the app has.
 - Click with `performSemanticsAction(SemanticsActions.OnClick)` when `performClick()` does
   nothing, for example on a dialog's button.
+- Find a node by its whole content description, or by the start of it with a `SemanticsMatcher`.
+  A matcher with `substring = true` also finds each other node whose description holds the same
+  words, such as a summary that names each change, and the test then fails with two nodes.
 
 ### End-to-end tests
 

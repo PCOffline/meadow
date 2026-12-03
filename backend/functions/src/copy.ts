@@ -92,6 +92,7 @@ export const chatMedia = {
   gif: "GIF",
   sharedLimit: (appName: string) => (appName ? `Shared a limit for ${appName}` : "Shared a limit"),
   suggestedLimit: (appName: string) => (appName ? `Suggested a limit for ${appName}` : "Suggested a limit"),
+  sharedPreset: (name: string) => (name ? `Shared a limit preset: ${name}` : "Shared a limit preset"),
 };
 
 /** Push notification texts. Titles are short; bodies say what to do next. */

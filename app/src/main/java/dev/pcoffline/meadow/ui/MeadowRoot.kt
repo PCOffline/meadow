@@ -88,6 +88,7 @@ import dev.pcoffline.meadow.ui.legal.TermsUpdateDialog
 import dev.pcoffline.meadow.ui.limits.AppPickerScreen
 import dev.pcoffline.meadow.ui.profile.ProfileScreen
 import dev.pcoffline.meadow.ui.limits.LimitEditorScreen
+import dev.pcoffline.meadow.ui.limits.PresetsScreen
 import dev.pcoffline.meadow.data.ChatRepository
 import dev.pcoffline.meadow.ui.navigation.SuggestRoute
 import dev.pcoffline.meadow.ui.limits.SuggestLimitScreen
@@ -102,6 +103,7 @@ import dev.pcoffline.meadow.ui.navigation.LimitRoute
 import dev.pcoffline.meadow.ui.navigation.ProfileRoute
 import dev.pcoffline.meadow.ui.navigation.PickAppRoute
 import dev.pcoffline.meadow.ui.navigation.PrivacyPreviewRoute
+import dev.pcoffline.meadow.ui.navigation.PresetsRoute
 import dev.pcoffline.meadow.ui.navigation.PeopleRoute
 import dev.pcoffline.meadow.ui.navigation.SettingsRoute
 import dev.pcoffline.meadow.ui.navigation.SetupRoute
@@ -303,8 +305,10 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                                 onOpenLegal = { nav.navigate(LegalRoute(it.name)) },
                                 onOpenTroubleshoot = { nav.navigate(TroubleshootRoute) },
                                 onOpenPrivacyPreview = { nav.navigate(PrivacyPreviewRoute) },
+                                onOpenPresets = { nav.navigate(PresetsRoute) },
                             )
                         }
+                        composable<PresetsRoute> { PresetsScreen(onBack = { nav.popBackStack() }) }
                         composable<PrivacyPreviewRoute> { PrivacyPreviewScreen(profile, onBack = { nav.popBackStack() }) }
                         composable<ProfileRoute> { ProfileScreen(profile, onBack = { nav.popBackStack() }) }
                         composable<LegalRoute> { entry ->
@@ -331,6 +335,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                                 onChangeApp = route.template?.let { t ->
                                     { nav.navigate(PickAppRoute(t)) { popUpTo<LimitRoute> { inclusive = true } } }
                                 },
+                                onOpenPresets = { nav.navigate(PresetsRoute) },
                             )
                         }
                         composable<SuggestRoute> { entry ->

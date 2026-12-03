@@ -72,6 +72,24 @@ class ChatRepositoryTest : EmulatorTest() {
     }
 
     @Test
+    fun `a preset card arrives with its name and no app`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        val preset = LimitPreset("p0", "No nights", AppLimit("", "", dailyMinutes = 60, weeklyMinutes = 0, breaks = Breaks(45, 15)))
+
+        onBackend {
+            chats.sendPreset(chatId, preset, "Shared a limit preset: No nights")
+            val card = chats.messages(chatId).firstWhere { list -> list.any { it.kind == MessageKind.LIMIT && !it.pending } }
+                .single { it.kind == MessageKind.LIMIT }
+            assertEquals(LimitCardMode.PRESET, card.limitMode)
+            assertEquals("No nights", card.presetName)
+            assertEquals(preset.limit, card.limit)
+        }
+    }
+
+    @Test
     fun `a card without a limit is refused`() {
         val robin = person("Robin")
         val bee = person("Bee")

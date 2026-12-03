@@ -44,12 +44,13 @@ export const exportMyData = onCall({ timeoutSeconds: 120, memory: "512MiB" }, as
     })),
   );
   const [
-    profile, account, limits, extraTime, sharedUsage, sharedTopApps, sharedProgress, emergencyUnlocks, requestsYouMade, requestsYouWereAsked,
+    profile, account, limits, limitPresets, extraTime, sharedUsage, sharedTopApps, sharedProgress, emergencyUnlocks, requestsYouMade, requestsYouWereAsked,
     invitesYouSent, invitesYouGot, conversations,
   ] = await Promise.all([
     userRef.get(),
     accountRef(uid).get(),
     docs(userRef.collection("limits")),
+    docs(userRef.collection("presets")),
     docs(userRef.collection("grants")),
     docs(userRef.collection("usage")),
     docs(userRef.collection("appUsage")),
@@ -68,6 +69,7 @@ export const exportMyData = onCall({ timeoutSeconds: 120, memory: "512MiB" }, as
     profile: plain(profile.data() ?? {}),
     account: plain(accountData),
     limits,
+    limitPresets,
     extraTime,
     sharedUsage,
     sharedTopApps,

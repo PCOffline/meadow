@@ -291,10 +291,14 @@ data class Chat(
 
 enum class MessageKind { TEXT, IMAGE, REQUEST, SYSTEM, LIMIT }
 
-/** What a limit card in a chat is: the sender's own limit, or one they wrote for the other person. */
+/**
+ * What a limit card in a chat is: the sender's own limit, one they wrote for the other person, or
+ * one of their limit presets (#255).
+ */
 enum class LimitCardMode(val wire: String) {
     SHARED("shared"),
-    SUGGESTED("suggested");
+    SUGGESTED("suggested"),
+    PRESET("preset");
 
     companion object {
         fun fromWire(wire: String?): LimitCardMode? = entries.firstOrNull { it.wire == wire }
@@ -317,7 +321,23 @@ data class ChatMessage(
     /** Set for [MessageKind.LIMIT]: the limit on the card, and its kind. */
     val limit: AppLimit? = null,
     val limitMode: LimitCardMode? = null,
+    /** Set for a [LimitCardMode.PRESET] card: the preset's name. Its [limit] names no app. */
+    val presetName: String? = null,
 )
+
+/**
+ * A limit with a name, to start a new limit from (#255). Its [limit] names no app and has no
+ * plant: a copy takes those from the limit that it goes into. Stored on the account.
+ */
+data class LimitPreset(val id: String, val name: String, val limit: AppLimit) {
+    companion object {
+        /** The most presets an account keeps: the security rules allow places p0 to p19. */
+        const val MAX = 20
+
+        /** The longest name, as the security rules allow. */
+        const val NAME_MAX = 30
+    }
+}
 
 /** Today's usage of a person, as uploaded for their Bumblebees. */
 data class SharedUsage(

@@ -117,16 +117,48 @@ fun localName(limit: AppLimit, onPhone: Boolean): String = if (onPhone && !Sites
  * A limit card in a chat: which app, a small week, the whole limit, and what can be done with it.
  * A tap on the week shows it bigger, in a sheet that says who sent it ([senderName]). Only the
  * person it was sent to gets the buttons: [onCopy] for a shared limit, Apply and Change ([onCopy]
- * again, to change it first) for a suggested one.
+ * again, to change it first) for a suggested one, and Save this preset ([savePreset]) for a preset.
  */
 @Composable
-fun LimitCardMessage(chatId: String, message: ChatMessage, mine: Boolean, fromBumblebee: Boolean, senderName: String, onCopy: (AppLimit) -> Unit) {
+fun LimitCardMessage(
+    chatId: String,
+    message: ChatMessage,
+    mine: Boolean,
+    fromBumblebee: Boolean,
+    senderName: String,
+    onCopy: (AppLimit) -> Unit,
+    savePreset: suspend (name: String, limit: AppLimit) -> Unit = { n, l -> AppGraph.presets.saveCopy(n, l) },
+) {
     val limit = message.limit ?: return
     val mode = message.limitMode ?: return
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         MeadowCard(Modifier.widthIn(max = 320.dp)) {
-            LimitCardContent(chatId, message, limit, mode, mine, fromBumblebee, senderName, onCopy)
+            if (mode == LimitCardMode.PRESET) {
+                PresetCardContent(message.presetName.orEmpty(), limit, mine, savePreset)
+            } else {
+                LimitCardContent(chatId, message, limit, mode, mine, fromBumblebee, senderName, onCopy)
+            }
         }
+    }
+}
+
+/** A preset card (#255): its name, a small week and the whole limit. The person it was sent to can save it. */
+@Composable
+private fun PresetCardContent(name: String, limit: AppLimit, mine: Boolean, save: suspend (name: String, limit: AppLimit) -> Unit) {
+    val action = rememberAction()
+    val saved = stringResource(R.string.preset_saved)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.preset_card), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        Text(name, style = MaterialTheme.typography.titleMedium)
+        LimitWeek(limit, height = CARD_WEEK_HEIGHT, description = stringResource(R.string.preset_week_of, name))
+        Text(limitText(limit), style = MaterialTheme.typography.bodyMedium)
+        if (mine) return@Column
+        OutlinedButton(
+            onClick = { action.run(successMessage = saved) { save(name, limit) } },
+            enabled = !action.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.preset_card_save)) }
+        ErrorNote(action.error)
     }
 }
 
@@ -181,6 +213,8 @@ private fun LimitCardContent(
                 Text(stringResource(R.string.limit_menu_copy))
             }
             LimitCardMode.SUGGESTED -> ApplyButtons(chatId, message, limit, fromBumblebee, onChange = { onCopy(limit) })
+            // Shown by PresetCardContent.
+            LimitCardMode.PRESET -> Unit
         }
     }
 }

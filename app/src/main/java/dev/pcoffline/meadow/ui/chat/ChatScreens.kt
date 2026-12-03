@@ -293,6 +293,8 @@ fun ChatContent(
     removeBee: suspend (uid: String) -> Unit = { AppGraph.social.removeApprover(it) },
     keepBee: suspend (uid: String) -> Unit = { AppGraph.social.cancelRemoval(it) },
     requestCard: @Composable (requestId: String, mine: Boolean) -> Unit = { id, mine -> RequestMessage(id, profile.uid, mine) },
+    // A preset card's Save this preset (#255).
+    savePreset: suspend (name: String, limit: AppLimit) -> Unit = { n, l -> AppGraph.presets.saveCopy(n, l) },
 ) {
     val draft = rememberTextFieldState()
     val canSend = chat != null && !sending
@@ -383,6 +385,7 @@ fun ChatContent(
                                     LimitCardMessage(
                                         it.id, message, mine = message.senderId == profile.uid,
                                         fromBumblebee = message.senderId in profile.approverIds, senderName = title, onCopy = onCopyLimit,
+                                        savePreset = savePreset,
                                     )
                                 }
                             }

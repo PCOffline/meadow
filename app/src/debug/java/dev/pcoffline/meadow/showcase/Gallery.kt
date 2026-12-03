@@ -48,6 +48,7 @@ import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.ui.limits.LimitSheet
 import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.data.LimitCardMode
+import dev.pcoffline.meadow.data.LimitPreset
 import dev.pcoffline.meadow.data.ChatMessage
 import androidx.compose.material.icons.outlined.Bedtime
 import dev.pcoffline.meadow.ui.limits.BreaksCard
@@ -97,6 +98,9 @@ import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.TimerOff
 import java.time.DayOfWeek
 import dev.pcoffline.meadow.ui.limits.LimitEditor
+import dev.pcoffline.meadow.ui.limits.LimitEditorMenu
+import dev.pcoffline.meadow.ui.limits.PresetsList
+import dev.pcoffline.meadow.ui.limits.SavePresetDialog
 import dev.pcoffline.meadow.ui.components.flora.namedPlace
 import dev.pcoffline.meadow.data.PLANTS_PER_THEME
 import dev.pcoffline.meadow.ui.limits.LimitEditorState
@@ -287,6 +291,21 @@ private object Demo {
         "demo.youtube", "YouTube", 60, 300,
         schedule = Schedule((1..5).associateWith { listOf(TimeWindow(480, 600), TimeWindow(1080, 1320)) }),
         caps = listOf(TimeCap(listOf(6, 7), 840, 1080, 30)),
+    )
+
+    /** Robin's limit presets (#255): no nights every day, and work hours off on weekdays. */
+    val presets = listOf(
+        LimitPreset("p0", "No nights", AppLimit("", "", 60, 0, schedule = Schedule.everyDay(TimeWindow(420, 1320)))),
+        LimitPreset(
+            "p1", "Work hours off",
+            AppLimit("", "", 30, 0, schedule = Schedule((1..5).associateWith { listOf(TimeWindow(0, 540), TimeWindow(1080, 1440)) })),
+        ),
+    )
+
+    /** [preset] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
+    fun presetCard(preset: LimitPreset, mine: Boolean = false) = ChatMessage(
+        "preset", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false,
+        limit = preset.limit, limitMode = LimitCardMode.PRESET, presetName = preset.name,
     )
 
     /** [limit] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
@@ -543,6 +562,8 @@ internal object Scenarios {
         Scenario("Chats", "A limit I shared") {
             Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtubeWithHours, LimitCardMode.SHARED, mine = true))) }
         },
+        Scenario("Chats", "A shared preset") { Page { ChatContent(d.robin, d.chat, listOf(Demo.presetCard(Demo.presets[1]))) } },
+        Scenario("Chats", "A preset I shared") { Page { ChatContent(d.robin, d.chat, listOf(Demo.presetCard(Demo.presets[0], mine = true))) } },
         Scenario("Chats", "A closed chat") { Page { ChatContent(d.robin, null, emptyList()) } },
         Scenario("Chats", "Loading") { Page { ChatContent(d.robin, null, emptyList(), loading = true) } },
 
@@ -552,6 +573,21 @@ internal object Scenarios {
             EditorDemo(Demo.editor(bumblebees = 0, existing = Demo.youtube.copy(plant = (namedPlace(Demo.youtube.packageName) + 2) % PLANTS_PER_THEME)))
         },
         Scenario("Limit", "Tending one, with Bumblebees (loosening asks)") { EditorDemo(Demo.editor(bumblebees = 2)) },
+        Scenario("Limit", "Presets to start from") { EditorDemo(Demo.editor(bumblebees = 0).copy(presets = Demo.presets)) },
+        Scenario("Limit", "Save as a preset") { Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }) } },
+        Scenario("Limit", "Save as a preset, a name ready") {
+            Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }, startName = "Evenings") }
+        },
+        Scenario("Limit", "Save as a preset, a name that is taken") {
+            Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }, startName = "no nights") }
+        },
+        Scenario("Limit", "Save as a preset, a name too long") {
+            Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }, startName = "Evenings and weekends, and holidays") }
+        },
+        Scenario("Limit", "Save as a preset, all 20 taken") {
+            val full = (0 until LimitPreset.MAX).map { Demo.presets[0].copy(id = "p$it", name = "Preset ${it + 1}") }
+            Page { SavePresetDialog(Demo.youtube, full, onDismiss = {}, save = { _, _, _ -> }) }
+        },
         Scenario("Limit", "Your week, with hours, caps and days' own limits") { WeekDemo(Demo.week) },
         Scenario("Limit", "Your week, a stretch picked") { WeekDemo(Demo.week, Picked.Hours(Stretch(5, 1320, 1440))) },
         Scenario("Limit", "Your week, caps over allowed and resting hours") { WeekDemo(Demo.capsWeek) },
@@ -620,6 +656,9 @@ internal object Scenarios {
         Scenario("Protections", "Strict mode needs two settings") { Page { StrictGateContent(Demo.protection(essentials = true, rest = false)) } },
 
         Scenario("Settings", "Settings") { Page { SettingsScreen(d.robin, onBack = {}, onOpenSetup = {}, onOpenProfile = {}, onOpenLegal = {}) } },
+        Scenario("Settings", "Limit presets") { PresetsDemo(Demo.presets) },
+        Scenario("Settings", "Limit presets, none yet") { PresetsDemo(emptyList()) },
+        Scenario("Settings", "Limit presets, loading") { PresetsDemo(null) },
         Scenario("Settings", "What your Bumblebees see") { Page { PrivacyPreviewContent(d.robin, d.today, d.progress, d.myLimits, save = {}) } },
         Scenario("Settings", "Profile") { Page { ProfileScreen(d.robin, onBack = {}) } },
 
@@ -691,8 +730,19 @@ private fun WeekDemo(start: WeekLimit, picked: Picked? = null, step: Int = 15, w
 private fun EditorDemo(state: LimitEditorState) {
     Page {
         Column(Modifier.fillMaxSize()) {
-            BackTopBar(state.appName, onBack = {})
+            BackTopBar(state.appName, onBack = {}) { LimitEditorMenu(onSave = {}, onOpenPresets = {}) }
             LimitEditor(Demo.youtube.packageName, state, onDone = {})
+        }
+    }
+}
+
+/** Limit presets: [presets], or loading while null. */
+@Composable
+private fun PresetsDemo(presets: List<LimitPreset>?) {
+    Page {
+        Column(Modifier.fillMaxSize()) {
+            BackTopBar(stringResource(R.string.presets_title), onBack = {})
+            PresetsList(presets, onShare = {}, delete = {})
         }
     }
 }
