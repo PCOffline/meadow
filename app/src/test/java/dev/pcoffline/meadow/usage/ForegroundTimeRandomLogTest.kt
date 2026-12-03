@@ -68,12 +68,29 @@ class ForegroundTimeRandomLogTest {
     }
 
     @Test
-    fun `a log read in two parts leaves the same app in front`() = everyLog { seed, events, _ ->
-        // The watcher reads the log a little at a time, and keeps what was in front between reads.
-        val cut = Random(seed).nextInt(events.size)
-        val firstPart = ForegroundTime.foregroundAfter(null, events.take(cut))
-        val inParts = ForegroundTime.foregroundAfter(firstPart, events.drop(cut))
-        assertEquals("log $seed, cut after $cut events", ForegroundTime.foregroundAfter(null, events), inParts)
+    fun `a log read in two parts leaves the same apps resumed`() = everyLog { seed, events, _ ->
+        // The watcher reads the log a little at a time, by time, and keeps what is resumed between reads.
+        val times = events.map { it.time }.distinct()
+        val cut = times[Random(seed).nextInt(times.size)]
+        val firstPart = ForegroundTime.frontAfter(Front.NONE, events.filter { it.time < cut })
+        val inParts = ForegroundTime.frontAfter(firstPart, events.filter { it.time >= cut })
+        assertEquals("log $seed, cut at $cut", ForegroundTime.frontAfter(Front.NONE, events), inParts)
+    }
+
+    @Test
+    fun `time is never counted twice`() = everyLog { seed, events, end ->
+        val visits = ForegroundTime.visits(events, 0, end).values.flatten().sortedBy { it.start }
+        visits.zipWithNext().forEach { (a, b) -> assertTrue("log $seed: $a and $b", a.end <= b.start) }
+    }
+
+    @Test
+    fun `nothing counts from the screen going off until an app resumes`() = everyLog { seed, events, end ->
+        val visits = ForegroundTime.visits(events, 0, end).values.flatten()
+        for (off in events.filter { it.kind == SCREEN_OFF || it.kind == STARTUP }) {
+            // A resume of the same millisecond is written before it, so it ends too.
+            val resumed = events.firstOrNull { it.kind == RESUMED && it.time > off.time }?.time ?: end
+            visits.forEach { assertTrue("log $seed: $it in ${off.time} to $resumed", it.end <= off.time || it.start >= resumed) }
+        }
     }
 
     @Test

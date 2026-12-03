@@ -80,12 +80,12 @@ class UsageTrackerTest {
     fun `without usage access, or for a stretch that ends before it starts, nothing is used`() {
         usm.addEvent("com.example.feed", start + hour, UsageEvents.Event.ACTIVITY_RESUMED)
         assertEquals(emptyMap<String, Long>(), tracker.usageBetween(end, start))
-        assertEquals("com.example.notes", tracker.foregroundAfter("com.example.notes", end, start))
+        assertEquals("com.example.notes", tracker.frontAfter(Front.of("com.example.notes"), end, start).app)
         shadowOf(context.getSystemService(AppOpsManager::class.java))
             .setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName, AppOpsManager.MODE_IGNORED)
         assertFalse(tracker.hasPermission())
         assertEquals(emptyMap<String, Long>(), tracker.usageBetween(start, end))
-        assertEquals("com.example.notes", tracker.foregroundAfter("com.example.notes", start, end))
+        assertEquals("com.example.notes", tracker.frontAfter(Front.of("com.example.notes"), start, end).app)
     }
 
     @Test
@@ -94,9 +94,9 @@ class UsageTrackerTest {
         usm.addEvent("com.example.feed", now - 50_000, UsageEvents.Event.ACTIVITY_RESUMED)
         // Events Meadow doesn't read are passed over.
         usm.addEvent("com.example.feed", now - 45_000, UsageEvents.Event.CONFIGURATION_CHANGE)
-        assertEquals("com.example.feed", tracker.foregroundAfter(null, now - 60_000, now))
+        assertEquals("com.example.feed", tracker.frontAfter(Front.NONE, now - 60_000, now).app)
         usm.addEvent("com.example.feed", now - 40_000, UsageEvents.Event.SCREEN_NON_INTERACTIVE)
-        assertEquals(null, tracker.foregroundAfter("com.example.feed", now - 45_000, now))
+        assertEquals(null, tracker.frontAfter(Front.of("com.example.feed"), now - 45_000, now).app)
     }
 
     @Test

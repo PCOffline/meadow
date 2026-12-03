@@ -58,12 +58,12 @@ class UsageTracker(private val context: Context) {
         openAt.withOpenApp(from, to, now, recent.between(from, to, now) ?: readEvents(from, to))
 
     /**
-     * Replays events in [from, to) on top of [current] (what was on screen at [from]) and returns
-     * what is on screen at [to]. Callers poll with short windows so each check stays cheap.
+     * Replays events in [from, to) on top of [before] (what was resumed at [from]) and returns
+     * what is resumed at [to]. Callers poll with short windows so each check stays cheap.
      */
-    fun foregroundAfter(current: String?, from: Long, to: Long): String? {
-        if (!hasPermission() || to <= from) return current
-        return ForegroundTime.foregroundAfter(current, readEvents(from, to))
+    fun frontAfter(before: Front, from: Long, to: Long): Front {
+        if (!hasPermission() || to <= from) return before
+        return ForegroundTime.frontAfter(before, readEvents(from, to))
     }
 
     private fun readEvents(from: Long, to: Long): List<ScreenEvent> {
