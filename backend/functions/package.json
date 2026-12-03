@@ -20,9 +20,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2007",
+    "@types/node": "^24.19.4",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "^7.0.2"
   },
   "allowScripts": {
