@@ -50,6 +50,8 @@ import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
 import coil3.request.ImageRequest
 import dev.pcoffline.meadow.data.ChatPicture
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.pcoffline.meadow.notifications.Notifier
 import dev.pcoffline.meadow.data.runCatchingCancellable
 import dev.pcoffline.meadow.ui.components.rememberReducedMotion
 import java.io.File
@@ -207,6 +209,7 @@ fun ChatScreen(
     val sending = rememberAction()
     val context = LocalContext.current
     var textError by remember { mutableStateOf<String?>(null) }
+    ChatOnScreen(chatId)
     ChatContent(
         profile, loaded?.chat, messages, loading = loaded == null,
         sending = sending.busy,
@@ -236,6 +239,18 @@ fun ChatScreen(
         onOpenGarden = onOpenGarden,
         onCopyLimit = onCopyLimit,
     )
+}
+
+/**
+ * Tells [notifier] that [chatId] is on the screen while this screen is resumed, so that its
+ * messages don't notify. Meadow in the background or the screen off pauses it.
+ */
+@Composable
+internal fun ChatOnScreen(chatId: String, notifier: Notifier = AppGraph.notifier) {
+    LifecycleResumeEffect(chatId, notifier) {
+        notifier.chatShown(chatId)
+        onPauseOrDispose { notifier.chatHidden(chatId) }
+    }
 }
 
 /** The line above the first message that's new since I last read the chat. */
