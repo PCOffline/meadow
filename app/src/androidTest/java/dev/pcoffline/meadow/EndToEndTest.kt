@@ -245,9 +245,21 @@ abstract class EndToEndTest {
         compose.waitForIdle()
     }
 
-    /** Snackbars sit over the bottom of the screen; taps there would land on them. */
-    protected fun waitForSnackbarToGo(@StringRes id: Int, vararg args: Any) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text(id, *args)).fetchSemanticsNodes().isEmpty() }
+    /**
+     * Snackbars sit over the bottom of the screen; taps there would land on them. A snackbar's
+     * time on screen runs on the test's clock. Compose's own wait moves that clock one frame per
+     * check, which is slower than real time on a busy emulator. So this moves it in step with
+     * real time, and a 10 s snackbar goes within 15 s.
+     */
+    protected fun waitForSnackbarToGo(@StringRes id: Int, vararg args: Any) {
+        val value = text(id, *args)
+        val end = System.currentTimeMillis() + 15_000
+        while (showing(value)) {
+            if (System.currentTimeMillis() > end) throw AssertionError("\"$value\" never went. On screen: ${screenText()}")
+            Thread.sleep(250)
+            compose.mainClock.advanceTimeBy(250)
+        }
+    }
 
     /** Reads a document straight from the Firestore emulator, bypassing security rules. */
     protected fun backendDoc(path: String): JSONObject? {
