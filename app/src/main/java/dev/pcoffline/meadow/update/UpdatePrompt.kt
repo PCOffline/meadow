@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
 /**
  * When the update pop-up shows.
  *
- * - When Meadow opens and a new version is ready, at most once in [GAP_MS].
+ * - When Meadow opens and a new version is ready, at most once in [GAP_MS]. Meadow checks as it
+ *   opens only when the last check is older than the chosen interval ([shouldCheck]).
  * - When a person taps the update notification, at once.
  * - Never again for a version that the person dismissed. A newer version shows again.
  */
@@ -34,8 +35,11 @@ class UpdatePrompt(private val store: LocalStore, private val now: () -> Long = 
 
     fun isDismissed(version: String): Boolean = store.dismissedUpdate == version
 
-    /** Whether Meadow asks GitHub for a release as it opens: at most once in [GAP_MS]. */
-    fun shouldCheck(): Boolean = now() - store.updateCheckedAt >= GAP_MS
+    /**
+     * Whether Meadow asks GitHub for a release as it opens: when the last check on its own, as it
+     * opened or in the background, is older than the interval that the person chose.
+     */
+    fun shouldCheck(): Boolean = now() - store.updateCheckedAt >= store.updateEveryMinutes.value * 60_000L
 
     fun checked() {
         store.updateCheckedAt = now()
