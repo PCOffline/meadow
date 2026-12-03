@@ -137,6 +137,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Tap with `tapAtRest` where the screen can still move: in a sheet after typing, and in a list
   that news from the backend changes. Compose's idle waits for neither the keyboard nor the
   backend, and a tap on something that moves is lost.
+- The app's delays run on the test's clock (`compose.mainClock`), not on real time.
+  `compose.waitUntil` moves that clock only one frame per check, so on a slow emulator a 10 s
+  delay can outlast a 15 s wait. In a wait for something that a delay ends, move the clock in
+  step with real time, as `waitUntilBackend` in `EndToEndTest.kt` does.
 
 ### Stories and pictures
 
