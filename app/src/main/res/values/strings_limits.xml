@@ -127,4 +127,19 @@
     <string name="limit_apply_after">After</string>
     <string name="limit_apply_done">The limit for %1$s is applied.</string>
     <string name="limit_apply_not_on_phone">%1$s isn\'t on this phone.</string>
+    <!-- Limit presets (#255) -->
+    <string name="preset_start_from">Start from a preset</string>
+    <string name="preset_picked">Picked</string>
+    <string name="preset_stop_using">Stop using %1$s</string>
+    <string name="preset_save_as">Save as a preset</string>
+    <string name="preset_name">Name</string>
+    <string name="preset_name_needed">Write a name.</string>
+    <string name="preset_name_long">Up to %1$d letters.</string>
+    <string name="preset_name_taken">A preset has this name.</string>
+    <string name="preset_full">You have %1$d presets. Delete one to save another.</string>
+    <string name="preset_saved">Preset saved\u00A0🌱</string>
+    <string name="presets_title">Limit presets</string>
+    <string name="presets_empty">No presets yet. Open a limit, then choose Save as a preset in its menu.</string>
+    <string name="preset_delete">Delete %1$s</string>
+    <string name="preset_deleted">Preset deleted</string>
 </resources>

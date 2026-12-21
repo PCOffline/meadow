@@ -58,6 +58,21 @@ service cloud.firestore {
             || d.get('breakAfterMinutes', null) != null);
     }
 
+    // A limit preset (#255): the parts of a limit under a name of 1 to 30 letters, with no app.
+    function validPreset(d) {
+      return d.keys().hasOnly(['name', 'dailyMinutes', 'weeklyMinutes', 'schedule', 'dayMinutes', 'caps', 'breakAfterMinutes', 'breakMinutes', 'createdAt'])
+        && isString(d.name, 30) && d.name.size() > 0
+        && d.dailyMinutes is int && d.dailyMinutes >= 0 && d.dailyMinutes <= 1440
+        && d.weeklyMinutes is int && d.weeklyMinutes >= 0 && d.weeklyMinutes <= 10080
+        && (!('schedule' in d) || d.schedule == null || validSchedule(d.schedule))
+        && (!('dayMinutes' in d) || d.dayMinutes == null || validDayMinutes(d.dayMinutes))
+        && (!('caps' in d) || d.caps == null || validCaps(d.caps))
+        && validBreaks(d)
+        && (d.dailyMinutes > 0 || d.weeklyMinutes > 0 || d.get('schedule', null) != null
+            || d.get('dayMinutes', null) != null || d.get('caps', null) != null
+            || d.get('breakAfterMinutes', null) != null);
+    }
+
     // Breaks (#215): a break after 1 to 240 minutes of use in a row, for 6 to 480 minutes (five
     // minutes away doesn't end a use). Both, or neither. The same as the app's Breaks.
     function validBreaks(d) {
@@ -171,6 +186,14 @@ service cloud.firestore {
       match /inbox/{requestId} {
         allow read: if signedIn() && me() == uid;
         allow write: if false;
+      }
+
+      // Limit presets (#255): owner-only, in 20 places (p0 to p19), so 20 at most. A preset holds
+      // nothing back by itself: an editor copies it into a limit, which keeps its own rules.
+      match /presets/{presetId} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && presetId.matches('^p([0-9]|1[0-9])$')
+          && validPreset(request.resource.data);
       }
 
       match /limits/{pkg} {

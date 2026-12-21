@@ -36,6 +36,7 @@ before(async () => {
     }
     await setDoc(doc(db, "users/sam/inbox/r9"), { requesterId: "ward", status: "pending" });
     await setDoc(doc(db, "users/sam/limits/com.insta"), { packageName: "com.insta", appName: "Instagram", dailyMinutes: 30, weeklyMinutes: 0 });
+    await setDoc(doc(db, "users/sam/presets/p0"), { name: "No nights", dailyMinutes: 60, weeklyMinutes: 0 });
     await setDoc(doc(db, "users/sam/grants/g1"), { packageName: "com.insta", minutes: 15, byUid: "bee" });
     await setDoc(doc(db, "users/sam/usage/today"), { dayKey: "2026-10-12", totalMinutes: 42 });
     await setDoc(doc(db, "users/sam/appUsage/today"), { dayKey: "2026-10-12", apps: [] });
@@ -93,6 +94,7 @@ describe("reading", () => {
     ["sam's private account (circle, settings, strict mode)", "users/sam/private/account", ["sam"]],
     ["sam's Bumblebee inbox", "users/sam/inbox/r9", ["sam"]],
     ["sam's limits", "users/sam/limits/com.insta", ["sam", "bee"]],
+    ["sam's limit presets", "users/sam/presets/p0", ["sam"]],
     ["sam's extra-time grants", "users/sam/grants/g1", ["sam"]],
     ["sam's shared screen time", "users/sam/usage/today", ["sam", "bee"]],
     ["sam's shared top apps", "users/sam/appUsage/today", ["sam", "bee"]],
@@ -124,6 +126,7 @@ describe("writing someone else's data", () => {
     ["private account", "users/sam/private/account", { theme: "pond" }, ["sam"]],
     ["inbox", "users/sam/inbox/r9", { status: "approved" }, []],
     ["limit", "users/sam/limits/com.insta", { dailyMinutes: 20 }, ["sam"]],
+    ["limit preset", "users/sam/presets/p0", { name: "No mornings" }, ["sam"]],
     ["grant", "users/sam/grants/g1", { minutes: 600 }, []],
     ["usage", "users/sam/usage/today", { totalMinutes: 1 }, ["sam"]],
     ["top apps", "users/sam/appUsage/today", { apps: [] }, ["sam"]],
@@ -141,6 +144,7 @@ describe("writing someone else's data", () => {
     // can be written this way, and only by sam, each holding only what it's for.
     const valid = {
       limit: { packageName: "com.insta", appName: "Instagram", dailyMinutes: 10, weeklyMinutes: 0 },
+      "limit preset": { name: "Short days", dailyMinutes: 10, weeklyMinutes: 0 },
       usage: { dayKey: "2026-10-12", totalMinutes: 5 },
       "top apps": { dayKey: "2026-10-12", apps: [] },
       progress: { weekChange: null, calmerWeeks: 0, keptDays: 0, limitDays: 0 },
@@ -165,12 +169,13 @@ describe("writing someone else's data", () => {
     const wrong = [];
     const paths = [
       "users/sam/limits/com.new", "users/sam/usage/today", "users/sam/appUsage/today", "users/sam/progress/current2",
-      "users/sam/alerts/a2", "users/sam/inbox/r2", "users/sam/grants/g2",
+      "users/sam/alerts/a2", "users/sam/inbox/r2", "users/sam/grants/g2", "users/sam/presets/p1",
     ];
     for (const path of paths) {
       for (const who of PEOPLE.filter((p) => p !== "sam")) {
         const data = path.includes("limits")
           ? { packageName: "com.new", appName: "New", dailyMinutes: 10, weeklyMinutes: 0 }
+          : path.includes("presets") ? { name: "New", dailyMinutes: 10, weeklyMinutes: 0 }
           : path.includes("alerts") ? { kind: "protection_off", createdAt: serverTimestamp() } : { totalMinutes: 1 };
         if (await allowed(setDoc(doc(dbOf(who), path), data))) wrong.push(`${who} created ${path}`);
       }
@@ -184,7 +189,7 @@ describe("searching", () => {
     expectOnly("list users", [], (db) => getDocs(collection(db, "users"))));
 
   test("nobody can search every inbox, request, chat or heartbeat", async () => {
-    for (const group of ["inbox", "private", "limits", "usage", "appUsage", "progress", "grants", "messages"]) {
+    for (const group of ["inbox", "private", "limits", "presets", "usage", "appUsage", "progress", "grants", "messages"]) {
       await expectOnly(`collection group ${group}`, [], (db) => getDocs(collectionGroup(db, group)));
     }
     for (const top of ["requests", "chats", "heartbeats", "invites", "friendCodes", "inviteLinks", "chatUploads"]) {
@@ -204,6 +209,7 @@ describe("searching", () => {
     await expectOnly("sam's progress", ["sam", "bee"], (db) => getDocs(collection(db, "users/sam/progress")));
     await expectOnly("sam's inbox", ["sam"], (db) => getDocs(collection(db, "users/sam/inbox")));
     await expectOnly("sam's grants", ["sam"], (db) => getDocs(collection(db, "users/sam/grants")));
+    await expectOnly("sam's limit presets", ["sam"], (db) => getDocs(collection(db, "users/sam/presets")));
     await expectOnly("chats with sam", ["sam"], (db) => getDocs(query(collection(db, "chats"), where("participants", "array-contains", "sam"))));
     await expectOnly("sam's chat messages", ["sam", "bee"], (db) => getDocs(collection(db, "chats/bee_sam/messages")));
   });

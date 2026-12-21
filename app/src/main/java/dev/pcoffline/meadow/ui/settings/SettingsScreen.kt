@@ -71,6 +71,7 @@ fun SettingsScreen(
     onOpenLegal: (LegalDoc) -> Unit,
     onOpenTroubleshoot: () -> Unit = {},
     onOpenPrivacyPreview: () -> Unit = {},
+    onOpenPresets: () -> Unit = {},
 ) {
     var confirmStrictOff by rememberSaveable { mutableStateOf(false) }
     var strictNeedsSetup by rememberSaveable { mutableStateOf(false) }
@@ -92,6 +93,7 @@ fun SettingsScreen(
             AppearanceCard()
             HelpCard()
             WeekStartCard()
+            PresetsCard(onOpenPresets)
 
             if (anonymous) SecureAccountCard(R.string.settings_secure_reason)
 
@@ -195,6 +197,17 @@ fun SettingsScreen(
         )
     }
     if (confirmDelete) DeleteAccountDialog(onDismiss = { confirmDelete = false })
+}
+
+/** Opens "Limit presets" (#255). */
+@Composable
+private fun PresetsCard(onOpen: () -> Unit) {
+    MeadowCard(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.presets_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable

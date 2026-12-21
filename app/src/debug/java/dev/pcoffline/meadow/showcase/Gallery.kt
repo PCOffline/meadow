@@ -45,6 +45,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
+import dev.pcoffline.meadow.data.LimitPreset
+import dev.pcoffline.meadow.ui.limits.PresetsScreen
+import dev.pcoffline.meadow.ui.limits.SavePresetDialog
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import dev.pcoffline.meadow.ui.limits.LimitSheet
 import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.data.LimitCardMode
@@ -294,6 +299,12 @@ private object Demo {
         "limit", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false, limit = limit, limitMode = mode,
     )
     private val youtubeBudget get() = AppBudget(youtube, 52 * MIN, 240 * MIN, 0, 0)
+
+    /** Two presets (#255): one with hours every day, one with hours on weekdays. */
+    val presets = listOf(
+        LimitPreset("p0", "No nights", AppLimit("", "", 60, 0, schedule = Schedule((1..7).associateWith { listOf(TimeWindow(420, 1320)) }))),
+        LimitPreset("p1", "Work hours off", AppLimit("", "", 30, 0, schedule = Schedule((1..5).associateWith { listOf(TimeWindow(0, 540), TimeWindow(1080, 1440)) }))),
+    )
 
     fun editor(bumblebees: Int, existing: AppLimit? = youtube, pending: Boolean = false, waiting: LimitRequest? = null) = LimitEditorState(
         existing = existing, appName = "YouTube", budget = youtubeBudget, bumblebeeCount = bumblebees,
@@ -552,6 +563,11 @@ internal object Scenarios {
             EditorDemo(Demo.editor(bumblebees = 0, existing = Demo.youtube.copy(plant = (namedPlace(Demo.youtube.packageName) + 2) % PLANTS_PER_THEME)))
         },
         Scenario("Limit", "Tending one, with Bumblebees (loosening asks)") { EditorDemo(Demo.editor(bumblebees = 2)) },
+        Scenario("Limit", "Presets to start from") { EditorDemo(Demo.editor(bumblebees = 0).copy(presets = Demo.presets)) },
+        Scenario("Limit", "Save as a preset") { Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = {}) } },
+        Scenario("Limit presets", "Your presets") { Page { PresetsScreen(onBack = {}, presets = flowOf(Demo.presets), delete = {}) } },
+        Scenario("Limit presets", "None yet") { Page { PresetsScreen(onBack = {}, presets = flowOf(emptyList()), delete = {}) } },
+        Scenario("Limit presets", "Loading") { Page { PresetsScreen(onBack = {}, presets = emptyFlow(), delete = {}) } },
         Scenario("Limit", "Your week, with hours, caps and days' own limits") { WeekDemo(Demo.week) },
         Scenario("Limit", "Your week, a stretch picked") { WeekDemo(Demo.week, Picked.Hours(Stretch(5, 1320, 1440))) },
         Scenario("Limit", "Your week, caps over allowed and resting hours") { WeekDemo(Demo.capsWeek) },

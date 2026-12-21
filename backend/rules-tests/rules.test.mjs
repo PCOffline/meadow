@@ -427,6 +427,46 @@ describe("limits", () => {
   });
 });
 
+describe("limit presets (#255)", () => {
+  const preset = (overrides = {}) => ({ name: "No nights", dailyMinutes: 60, weeklyMinutes: 0, ...overrides });
+
+  test("you keep your own presets, in 20 places, and nobody else reads or writes them", async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(as("sam"), "users/sam/presets/p0"), preset()));
+    await assertSucceeds(setDoc(doc(as("sam"), "users/sam/presets/p19"), preset({ name: "Work hours off" })));
+    await assertSucceeds(getDoc(doc(as("sam"), "users/sam/presets/p0")));
+    await assertSucceeds(getDocs(collection(as("sam"), "users/sam/presets")));
+    // A 21st place, or any other name, is refused.
+    for (const id of ["p20", "p-1", "p00", "preset", "x1"]) {
+      await assertFails(setDoc(doc(as("sam"), `users/sam/presets/${id}`), preset()));
+    }
+    for (const who of ["bee", "stranger"]) {
+      await assertFails(getDoc(doc(as(who), "users/sam/presets/p0")));
+      await assertFails(setDoc(doc(as(who), "users/sam/presets/p1"), preset()));
+      await assertFails(deleteDoc(doc(as(who), "users/sam/presets/p0")));
+    }
+    // With Bumblebees, a preset changes and goes without a yes: it holds nothing back by itself.
+    await assertSucceeds(setDoc(doc(as("sam"), "users/sam/presets/p0"), preset({ dailyMinutes: 600 })));
+    await assertSucceeds(deleteDoc(doc(as("sam"), "users/sam/presets/p0")));
+  });
+
+  test("a preset has a name of 1 to 30 letters and a limit that holds something back", async () => {
+    await seed();
+    const ref = doc(as("sam"), "users/sam/presets/p1");
+    await assertSucceeds(setDoc(ref, preset({ name: "x".repeat(30), createdAt: serverTimestamp() })));
+    await assertFails(setDoc(ref, preset({ name: "" })));
+    await assertFails(setDoc(ref, preset({ name: "x".repeat(31) })));
+    await assertFails(setDoc(ref, { dailyMinutes: 60, weeklyMinutes: 0 }));
+    await assertFails(setDoc(ref, preset({ dailyMinutes: 0 })));
+    await assertFails(setDoc(ref, preset({ dailyMinutes: 1441 })));
+    await assertFails(setDoc(ref, preset({ packageName: "com.insta" })));
+    await assertSucceeds(setDoc(ref, preset({ dailyMinutes: 0, breakAfterMinutes: 30, breakMinutes: 10 })));
+    await assertFails(setDoc(ref, preset({ breakAfterMinutes: 30 })));
+    await assertSucceeds(setDoc(ref, preset({ dailyMinutes: 0, dayMinutes: { 6: 120 } })));
+    await assertFails(setDoc(ref, preset({ dayMinutes: { 8: 120 } })));
+  });
+});
+
 describe("requests, invites and links", () => {
   beforeEach(() => seed());
 
