@@ -3,6 +3,7 @@ package dev.pcoffline.meadow.usage
 import android.app.AppOpsManager
 import android.app.Application
 import android.app.usage.UsageEvents
+import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
@@ -127,5 +128,47 @@ class UsageTrackerTest {
         usm.addEvent("com.example.feed", start + hour, UsageEvents.Event.ACTIVITY_RESUMED)
         usm.addEvent("com.example.feed", start + 2 * hour, UsageEvents.Event.ACTIVITY_PAUSED)
         assertEquals(mapOf("com.example.feed" to hour), tracker.usageBetween(start, end))
+    }
+
+    /** Today's daily total for [pkg] from [from], with [visibleMs] visible and [frontMs] in front. */
+    private fun todayTotal(pkg: String, from: Long, visibleMs: Long, frontMs: Long) {
+        val stats: UsageStats = UsageStatsBuilder.newBuilder().setPackageName(pkg).setFirstTimeStamp(from)
+            .setLastTimeStamp(System.currentTimeMillis()).setTotalTimeInForeground(frontMs).build()
+        // The builder can't set the visible time: Android keeps it in a field of its own.
+        UsageStats::class.java.getField("mTotalTimeVisible").setLong(stats, visibleMs)
+        usm.addUsageStats(UsageStatsManager.INTERVAL_DAILY, stats)
+    }
+
+    @Test
+    fun `Android's total for today counts the time an app was visible, also under another window (#243)`() {
+        val dayStart = Days.startMillis(Days.today())
+        val now = System.currentTimeMillis()
+        todayTotal("com.example.game", dayStart, visibleMs = 30 * 60_000L, frontMs = 5 * 60_000L)
+        todayTotal("com.example.feed", dayStart, visibleMs = 0L, frontMs = 60_000L)
+        assertEquals(
+            mapOf("com.example.game" to 30 * 60_000L, "com.example.feed" to 60_000L),
+            tracker.androidToday(dayStart, now),
+        )
+    }
+
+    @Test
+    fun `Android's total that started yesterday isn't used for today, and the total is read at most once a minute`() {
+        val dayStart = Days.startMillis(Days.today())
+        val now = System.currentTimeMillis()
+        todayTotal("com.example.game", dayStart - hour, visibleMs = 2 * hour, frontMs = 2 * hour)
+        assertNull(tracker.androidToday(dayStart, now))
+        todayTotal("com.example.game", dayStart, visibleMs = hour, frontMs = hour)
+        // Read a moment ago: the same answer, without a new read.
+        assertNull(tracker.androidToday(dayStart, now + 30_000L))
+        assertEquals(mapOf("com.example.game" to hour), tracker.androidToday(dayStart, now + 60_000L))
+    }
+
+    @Test
+    fun `without usage access Android's total for today is unknown`() {
+        val dayStart = Days.startMillis(Days.today())
+        todayTotal("com.example.game", dayStart, visibleMs = hour, frontMs = hour)
+        shadowOf(context.getSystemService(AppOpsManager::class.java))
+            .setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName, AppOpsManager.MODE_IGNORED)
+        assertNull(tracker.androidToday(dayStart, System.currentTimeMillis()))
     }
 }

@@ -12,6 +12,7 @@ import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.data.dailyMinutesOn
 import dev.pcoffline.meadow.usage.AppCatalog
+import dev.pcoffline.meadow.usage.DailyTotals
 import dev.pcoffline.meadow.usage.UsageHistory
 import dev.pcoffline.meadow.usage.UsageTracker
 import dev.pcoffline.meadow.usage.Visit
@@ -185,7 +186,8 @@ data class AppBudget(
 /**
  * Turns committed limits, approved grants and measured usage into budgets.
  * Usage is re-measured at most every [REFRESH_MS]; in between, the time the current
- * foreground app has been open is added on top so countdowns stay accurate. Websites' time comes
+ * foreground app has been open is added on top so countdowns stay accurate. A limited app's time
+ * today is the larger of the usage log's count and Android's own daily total (#243). Websites' time comes
  * from [sites], measured as it goes, and only counts toward their own limits (it's already part
  * of the browser's time).
  */
@@ -198,6 +200,9 @@ class LimitEngine(
 ) {
     private var todayKey: String = ""
     private var todayUsage: Map<String, Long> = emptyMap()
+
+    // Today's usage as the log counts it, for the time outside the allowed hours.
+    private var loggedToday: Map<String, Long> = emptyMap()
     private var measuredAt = 0L
     private var earlierThisWeek: Map<String, Long> = emptyMap()
     private var weekMeasuredFor = ""
@@ -295,7 +300,9 @@ class LimitEngine(
                 outsideHours = outside,
                 untilScheduleChangeMs = schedule?.let { it.untilChange(now)?.toMillis() ?: Long.MAX_VALUE / 2 },
                 outsideHoursAllowanceMs = if (schedule == null || bonusHours == 0) 0L else {
-                    val outsideUsed = usedToday - insideHoursToday(schedule, pkg) -
+                    // Android's daily totals don't say when in the day the time was used: the log does.
+                    val logged = if (site) usedToday else loggedToday[pkg].orZero() + if (pkg == foregroundPackage) extra else 0L
+                    val outsideUsed = logged - insideHoursToday(schedule, pkg) -
                         if (pkg == foregroundPackage && !outside && !site) extra else 0L
                     bonusHours * AppBudget.MINUTE - outsideUsed.coerceAtLeast(0L)
                 },
@@ -405,7 +412,13 @@ class LimitEngine(
         val key = Days.todayKey()
         if (key == todayKey && freshEnough(now - measuredAt, force)) return
         val today = Days.today()
-        todayUsage = tracker.usageBetween(Days.startMillis(today), now).orEmpty()
+        val start = Days.startMillis(today)
+        loggedToday = tracker.usageBetween(start, now).orEmpty()
+        val limited = store.limits.value.map { it.packageName }.filter { !Sites.isSite(it) && limitable(it) }.toSet()
+        val raised = if (limited.isEmpty()) emptyMap() else DailyTotals.raised(loggedToday, tracker.androidToday(start, now), limited)
+        todayUsage = loggedToday + raised
+        // The week's limits and Stats count the same time on the days after.
+        if (raised.isNotEmpty()) history.counted(today, raised)
         todayKey = key
         measuredAt = now
     }

@@ -2,8 +2,10 @@ package dev.pcoffline.meadow.usage
 
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
+import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.os.Build
 import android.os.Process
 
 /** Reads the system usage log; the arithmetic lives in [ForegroundTime]. */
@@ -49,6 +51,30 @@ class UsageTracker(private val context: Context) {
         val from = dayStart - LOOKBACK_MS
         return ForegroundTime.visits(events(from, clippedEnd, now), from, clippedEnd)
     }
+
+    private var androidFor = Long.MIN_VALUE
+    private var androidReadAt = Long.MIN_VALUE
+    private var android: Map<String, Long>? = null
+
+    /**
+     * Each app's time on screen today, from Android's own daily totals ([DailyTotals]), as of [now].
+     * It is read at most once each [ANDROID_EVERY_MS]. Null without a total that starts today.
+     */
+    @Synchronized
+    fun androidToday(dayStart: Long, now: Long): Map<String, Long>? {
+        if (!hasPermission() || now <= dayStart) return null
+        if (androidFor == dayStart && now - androidReadAt in 0 until ANDROID_EVERY_MS) return android
+        val lines = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, dayStart, now).orEmpty()
+            .map { DailyLine(it.packageName, it.firstTimeStamp, it.lastTimeStamp, onScreen(it)) }
+        android = DailyTotals.today(lines, dayStart, now) { until -> usageBetween(dayStart, until).orEmpty() }
+        androidFor = dayStart
+        androidReadAt = now
+        return android
+    }
+
+    /** The time that the app was visible: on screen, also under another window or in picture-in-picture. */
+    private fun onScreen(stats: UsageStats): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) maxOf(stats.totalTimeVisible, stats.totalTimeInForeground) else stats.totalTimeInForeground
 
     /**
      * The events in [from, to). A stretch that ends now, as today so far does, is kept between
@@ -108,6 +134,9 @@ class UsageTracker(private val context: Context) {
 
         // Daily totals start and end near midnight, not on it.
         const val BUCKET_SLACK_MS = 2 * 60 * 60_000L
+
+        // Android's daily totals are read at most this often.
+        const val ANDROID_EVERY_MS = 60_000L
 
         // Constants added in later API levels; the values are stable.
         const val EVENT_ACTIVITY_STOPPED = 23
