@@ -88,7 +88,7 @@ class EngineBudgetsTest {
         assertEquals(40 * 60_000L, engine.todayUsage()[APP])
         assertNull(engine.todayUsage()["com.other"])
         // The week's limits and Stats count the same time later.
-        assertEquals(40 * 60_000L, UsageHistory(app, UsageTracker(app), AppCatalog(app)).day(today)[APP])
+        assertEquals(40 * 60_000L, UsageHistory(app, UsageTracker(app), AppCatalog(app)).day(today)!![APP])
     }
 
     @Test
