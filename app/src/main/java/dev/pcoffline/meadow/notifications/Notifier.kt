@@ -146,11 +146,13 @@ class Notifier(private val context: Context, private val store: LocalStore) {
     /**
      * Builds a notification from a data-only push. Titles and bodies come from the backend's copy.ts.
      * Only a push addressed (in `to`) to [signedInUid] is shown: one for an account that used to be
-     * signed in on this phone, or arriving while nobody is, is dropped.
+     * signed in on this phone, or arriving while nobody is, is dropped. A message in the chat on
+     * the screen is dropped too: the chat shows it.
      */
     fun fromPush(data: Map<String, String>, signedInUid: String?) {
         if (signedInUid == null || data["to"] != signedInUid) return
         val type = data["type"] ?: return
+        if (type == "chat" && data["chatId"] != null && data["chatId"] == chatOnScreen) return
         val title = data["title"] ?: context.getString(R.string.app_name)
         val body = data["body"].orEmpty()
         val id = (data["requestId"] ?: data["chatId"] ?: data["inviteId"] ?: (type + title)).hashCode()
@@ -179,6 +181,23 @@ class Notifier(private val context: Context, private val store: LocalStore) {
             builder.addAction(0, context.getString(R.string.request_not_today), RequestActionReceiver.intent(context, requestId, id, approve = false))
         }
         post(id, builder.build())
+    }
+
+    /**
+     * The chat on the screen while Meadow is in front, or null. Pushes come on another thread.
+     */
+    @Volatile
+    private var chatOnScreen: String? = null
+
+    /** [chatId] is on the screen: its messages don't notify, and the notifications it has go. */
+    fun chatShown(chatId: String) {
+        chatOnScreen = chatId
+        cancel(chatId.hashCode())
+    }
+
+    /** [chatId] left the screen, or Meadow went to the background: its messages notify again. */
+    fun chatHidden(chatId: String) {
+        if (chatOnScreen == chatId) chatOnScreen = null
     }
 
     /** A new release is out; tapping opens Meadow with the update pop-up. */

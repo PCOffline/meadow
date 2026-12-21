@@ -155,6 +155,9 @@ fun rememberResumedNow(): LocalDateTime {
 /** How long the smaller of the theme's two butterflies is drawn, in dp. */
 internal const val SMALL_BUTTERFLY_DP = 9.5f
 
+/** How long the larger of the theme's two butterflies is drawn, in dp. */
+internal const val BIG_BUTTERFLY_DP = 13f
+
 /** Pins the sky to an hour of the day (screenshots); null follows the clock. */
 val LocalSkyHour = androidx.compose.runtime.staticCompositionLocalOf<Int?> { null }
 
@@ -362,7 +365,7 @@ fun SkyScene(
                     // The theme's two butterflies, the smaller one further off and higher up.
                     val below = clearAbove.coerceIn(0f, 0.6f)
                     flutter(butterflies[1], t, seed = 2.1f, lane = below + (1f - below) * 0.38f, length = SMALL_BUTTERFLY_DP.dp.toPx(), speed = 0.11f)
-                    flutter(butterflies[0], t, seed = 0.4f, lane = below + (1f - below) * 0.52f, length = 13.dp.toPx(), speed = 0.14f)
+                    flutter(butterflies[0], t, seed = 0.4f, lane = below + (1f - below) * 0.52f, length = BIG_BUTTERFLY_DP.dp.toPx(), speed = 0.14f)
                 }
             }
         }
