@@ -99,6 +99,13 @@ class LimitSharingTest : ScreenTest() {
     }
 
     @Test
+    fun `a suggestion that my limit already matches can't be applied again`() {
+        AppGraph.store.setLimits(listOf(site))
+        chat(card("c1", maya.uid, site, LimitCardMode.SUGGESTED))
+        node(R.string.limit_apply).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
     fun `Apply for an app that isn't on this phone saves nothing and says so`() {
         val elsewhere = AppLimit("com.not.installed", "Elsewhere", 30, 0)
         // With a snackbar host that draws, so its words can be found.

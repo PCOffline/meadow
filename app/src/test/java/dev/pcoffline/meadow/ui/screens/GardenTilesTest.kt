@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.home.GardenContent
@@ -101,5 +102,18 @@ class GardenTilesTest : ScreenTest() {
         // "On a break until 15:40 ☕": the time is 40 minutes from now.
         compose.onNode(hasText(text(R.string.garden_tile_on_break, "|").substringBefore("|"), substring = true)).assertExists()
         assertAccessible()
+    }
+
+    @Test
+    fun `left today is the day's time, and a cap's time is said apart from it`() {
+        // 2h a day, 10m used: 1h 50m left today. A cap of 30m from 18:00 to 20:00 has 20m left now.
+        val cap = TimeCap((1..7).toList(), 1080, 1200, 30)
+        val reader = AppBudget(
+            AppLimit("demo.reader", "Reader", dailyMinutes = 120, weeklyMinutes = 0, caps = listOf(cap)),
+            usedTodayMs = 10 * 60_000L, usedWeekMs = 10 * 60_000L, bonusTodayMinutes = 0, bonusWeekMinutes = 0,
+            capRemainingMs = 20 * 60_000L, untilCapEndsMs = 60 * 60_000L, cap = cap,
+        )
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = listOf(reader), loaded = true)) }
+        compose.onNode(hasText(text(R.string.garden_tile_left_today, "1h 50m"))).performScrollTo().assertExists()
     }
 }

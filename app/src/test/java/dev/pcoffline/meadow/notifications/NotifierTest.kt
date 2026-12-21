@@ -275,4 +275,13 @@ class NotifierTest {
         notifier.maybeWarn(using(9_000_000L))
         assertEquals(1, posted())
     }
+
+    @Test
+    fun `a use that has just started gets no break reminder`() {
+        // A break after 10m: the app opened 30 seconds ago.
+        val limit = AppLimit("demo.app", "Demo", 60, 0, breaks = Breaks(10, 30))
+        val now = System.currentTimeMillis()
+        notifier.maybeWarn(AppBudget(limit, 30_000L, 30_000L, 0, 0, breakLeftMs = 9 * 60_000L + 30_000L, useStartedAt = now - 30_000L))
+        assertEquals(0, posted())
+    }
 }
