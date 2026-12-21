@@ -999,6 +999,27 @@ describe("chat and alerts", () => {
     assert.equal((await outbox(sam.uid, "chat")).length, 0);
   });
 
+  test("a preset card is pushed with the preset's name, or without one when it has none", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    const chatId = [sam.uid, bee.uid].toSorted().join("_");
+    const limit = { dailyMinutes: 60, weeklyMinutes: 0 };
+    await admin((db) => addDoc(collection(db, `chats/${chatId}/messages`), {
+      senderId: sam.uid, kind: "limit", mode: "preset", name: "No nights", limit, createdAt: serverTimestamp(),
+    }));
+    await eventually(async () => assert.equal((await outbox(bee.uid, "chat")).length, 1));
+    await admin((db) => addDoc(collection(db, `chats/${chatId}/messages`), {
+      senderId: sam.uid, kind: "limit", mode: "preset", limit, createdAt: serverTimestamp(),
+    }));
+    const sent = await eventually(async () => {
+      const pushes = await outbox(bee.uid, "chat");
+      assert.equal(pushes.length, 2);
+      return pushes;
+    });
+    assert.deepEqual(sent.map((push) => push.body).sort(), ["Shared a limit preset", "Shared a limit preset: No nights"]);
+  });
+
   test("a chat keeps no copy of a message's words, even from an older app", async () => {
     const sam = await person("Sam");
     const bee = await person("Bee");
