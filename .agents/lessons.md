@@ -119,6 +119,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - A plain `ScreenTest` has no Firebase, so each backend action fails. Assert the error note.
 - Open dialogs in a test class with no `qualifiers` in its `@Config`. With a tall phone,
   Robolectric never settles while a dialog is open, and the test hangs.
+- A gallery state that opens a dialog with a text field takes `defaultScreen = true`. The
+  gallery tests draw it on Robolectric's default screen, where it settles; on their tall phone
+  it hangs. A dialog with no text field, such as the keypad, settles on both.
 - Check accessibility on the narrow default screen too. A tall phone can hide a small touch
   target.
 - A click on a node outside the visible part of a scrolling column does nothing, and the test

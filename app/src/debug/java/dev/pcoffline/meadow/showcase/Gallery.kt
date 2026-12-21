@@ -142,8 +142,12 @@ class GalleryActivity : ComponentActivity() {
     }
 }
 
-/** One state of one screen. */
-internal class Scenario(val screen: String, val name: String, val content: @Composable () -> Unit)
+/**
+ * One state of one screen. A state with [defaultScreen] is drawn by the Robolectric gallery tests
+ * on Robolectric's default screen, not on their tall phone: there a dialog with a text field never
+ * settles (`.agents/lessons.md`). The Pictures workflow draws every state on the emulator.
+ */
+internal class Scenario(val screen: String, val name: String, val defaultScreen: Boolean = false, val content: @Composable () -> Unit)
 
 @Composable
 internal fun Gallery(scenarios: List<Scenario> = Scenarios.all) {
@@ -584,17 +588,17 @@ internal object Scenarios {
         },
         Scenario("Limit", "Tending one, with Bumblebees (loosening asks)") { EditorDemo(Demo.editor(bumblebees = 2)) },
         Scenario("Limit", "Presets to start from") { EditorDemo(Demo.editor(bumblebees = 0).copy(presets = Demo.presets)) },
-        Scenario("Limit", "Save as a preset") { Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }) } },
-        Scenario("Limit", "Save as a preset, a name ready") {
+        Scenario("Limit", "Save as a preset", defaultScreen = true) { Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }) } },
+        Scenario("Limit", "Save as a preset, a name ready", defaultScreen = true) {
             Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }, startName = "Evenings") }
         },
-        Scenario("Limit", "Save as a preset, a name that is taken") {
+        Scenario("Limit", "Save as a preset, a name that is taken", defaultScreen = true) {
             Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }, startName = "no nights") }
         },
-        Scenario("Limit", "Save as a preset, a name too long") {
+        Scenario("Limit", "Save as a preset, a name too long", defaultScreen = true) {
             Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = { _, _, _ -> }, startName = "Evenings and weekends, and holidays") }
         },
-        Scenario("Limit", "Save as a preset, all 20 taken") {
+        Scenario("Limit", "Save as a preset, all 20 taken", defaultScreen = true) {
             val full = (0 until LimitPreset.MAX).map { Demo.presets[0].copy(id = "p$it", name = "Preset ${it + 1}") }
             Page { SavePresetDialog(Demo.youtube, full, onDismiss = {}, save = { _, _, _ -> }) }
         },

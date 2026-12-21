@@ -29,12 +29,19 @@ class GalleryTest : ScreenTest() {
     fun backOnline() = Connectivity.set(true)
 
     @Test
-    fun `every screen in the gallery draws in each of its states`() {
+    fun `every screen in the gallery draws in each of its states`() = drawEach(Scenarios.all.filterNot { it.defaultScreen })
+
+    /** The states with a dialog that never settles on the tall phone (Scenario.defaultScreen). */
+    @Test
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
+    fun `every state for the default screen draws there`() = drawEach(Scenarios.all.filter { it.defaultScreen })
+
+    private fun drawEach(scenarios: List<Scenario>) {
         var shown by mutableIntStateOf(0)
-        show { key(shown) { Scenarios.all[shown].content() } }
-        Scenarios.all.indices.forEach { i ->
+        show { key(shown) { scenarios[shown].content() } }
+        scenarios.indices.forEach { i ->
             shown = i
-            val scenario = Scenarios.all[i]
+            val scenario = scenarios[i]
             runCatching { compose.waitForIdle() }.onFailure { throw AssertionError("${scenario.screen}: ${scenario.name}", it) }
         }
     }
