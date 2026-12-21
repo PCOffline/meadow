@@ -43,10 +43,10 @@ export async function sweepUnsentPictures(now: number): Promise<number> {
   return deleted;
 }
 
-/** Pushes new chat messages, words, pictures or limit cards, to the other person, while the chat is open. */
+/** Pushes new chat messages, words, pictures, limit cards or preset cards, to the other person, while the chat is open. */
 export const onChatMessage = onDocumentCreated("chats/{chatId}/messages/{messageId}", async (event) => {
   const message = event.data?.data();
-  if (message?.kind !== "text" && message?.kind !== "image" && message?.kind !== "limit") return;
+  if (message?.kind !== "text" && message?.kind !== "image" && message?.kind !== "limit" && message?.kind !== "preset") return;
   // Sent: the picture stays.
   if (message.kind === "image" && typeof message.path === "string") {
     await chatUploads().doc(uploadId(message.path)).delete().catch(() => undefined);

@@ -92,6 +92,25 @@ class ChatRepository(private val backend: Backend) {
         batch.commit().awaitWrite()
     }
 
+    /** Sends [preset] as a preset card (#255). [words] show in app versions that can't show the card. */
+    suspend fun sendPreset(chatId: String, preset: LimitPreset, words: String) {
+        val uid = backend.requireUid()
+        val chatRef = chats.document(chatId)
+        val batch = backend.db.batch()
+        batch.set(
+            chatRef.collection("messages").document(),
+            mapOf(
+                "senderId" to uid,
+                "kind" to "preset",
+                "preset" to LimitPreset.toFirestore(preset),
+                "text" to words.take(200),
+                "createdAt" to FieldValue.serverTimestamp(),
+            ),
+        )
+        batch.update(chatRef, summaryOf(uid))
+        batch.commit().awaitWrite()
+    }
+
     /** Who sent the latest message and when, for the unread mark. Never its words. */
     private fun summaryOf(uid: String) = mapOf(
         "lastMessageAt" to FieldValue.serverTimestamp(),

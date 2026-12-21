@@ -289,7 +289,7 @@ data class Chat(
         lastMessageAtMillis > (lastReadMillis[me] ?: 0L)
 }
 
-enum class MessageKind { TEXT, IMAGE, REQUEST, SYSTEM, LIMIT }
+enum class MessageKind { TEXT, IMAGE, REQUEST, SYSTEM, LIMIT, PRESET }
 
 /** What a limit card in a chat is: the sender's own limit, or one they wrote for the other person. */
 enum class LimitCardMode(val wire: String) {
@@ -317,6 +317,8 @@ data class ChatMessage(
     /** Set for [MessageKind.LIMIT]: the limit on the card, and its kind. */
     val limit: AppLimit? = null,
     val limitMode: LimitCardMode? = null,
+    /** Set for [MessageKind.PRESET]: the limit preset on the card (#255). */
+    val preset: LimitPreset? = null,
 )
 
 /** Today's usage of a person, as uploaded for their Bumblebees. */

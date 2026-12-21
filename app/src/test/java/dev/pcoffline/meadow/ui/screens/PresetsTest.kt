@@ -2,6 +2,10 @@ package dev.pcoffline.meadow.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -20,7 +24,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.ChangeOutcome
+import dev.pcoffline.meadow.data.ChatMessage
 import dev.pcoffline.meadow.data.LimitPreset
+import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.showcase.DemoGarden
@@ -28,16 +34,19 @@ import dev.pcoffline.meadow.ui.limits.BackTopBar
 import dev.pcoffline.meadow.ui.limits.LimitEditor
 import dev.pcoffline.meadow.ui.limits.LimitEditorMenu
 import dev.pcoffline.meadow.ui.limits.LimitEditorState
+import dev.pcoffline.meadow.ui.components.ShareCommitment
+import dev.pcoffline.meadow.ui.limits.PresetCardMessage
 import dev.pcoffline.meadow.ui.limits.PresetsScreen
 import dev.pcoffline.meadow.ui.limits.SavePresetDialog
 import dev.pcoffline.meadow.ui.settings.SettingsScreen
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Limit presets (#255): the chips in the editor, Save as a preset, the list and where it opens. */
+/** Limit presets (#255): the chips in the editor, Save as a preset, the list, where it opens, and the shared card. */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class, qualifiers = "w411dp-h1600dp-xxhdpi")
 class PresetsTest : ScreenTest() {
@@ -203,6 +212,57 @@ class PresetsTest : ScreenTest() {
         show { SettingsScreen(DemoGarden.robin, onBack = {}, onOpenSetup = {}, onOpenProfile = {}, onOpenLegal = {}, onOpenPresets = { opened++ }) }
         node(R.string.presets_title).performScrollTo().performClick()
         assertEquals(1, opened)
+    }
+
+    private fun card(preset: LimitPreset = noNights) = ChatMessage(
+        "m1", "bee", "Shared a preset: ${preset.name}", MessageKind.PRESET, null, 0L, pending = false, preset = preset.copy(id = ""),
+    )
+
+    @Test
+    fun `a preset sent to me can be saved to my presets, and then says so`() {
+        var own by mutableStateOf(listOf(workOff))
+        val saved = mutableListOf<Pair<LimitPreset, List<LimitPreset>>>()
+        val ownFlow = snapshotFlow { own }
+        show {
+            PresetCardMessage(card(), mine = false, presets = ownFlow, save = { preset, all ->
+                saved += preset to all
+                own = all + preset.copy(id = "p2")
+            })
+        }
+        node(R.string.preset_card_shared).assertExists()
+        chipText("No nights").assertExists()
+        assertAccessible(requireHeading = false)
+        node(R.string.preset_save_this).performClick()
+        compose.waitUntil(5_000) { saved.isNotEmpty() }
+        assertEquals("No nights", saved.single().first.name)
+        assertEquals(listOf(workOff), saved.single().second)
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(text(R.string.preset_card_have))).fetchSemanticsNodes().isNotEmpty() }
+        node(R.string.preset_save_this).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a preset with a name that I use for another limit isn't taken for mine`() {
+        val mine = LimitPreset("p0", "no NIGHTS", workOff.limit)
+        show { PresetCardMessage(card(), mine = false, presets = flowOf(listOf(mine)), save = { _, _ -> }) }
+        node(R.string.preset_save_this).assertIsEnabled()
+        node(R.string.preset_card_have).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the preset card I sent has nothing to save`() {
+        show { PresetCardMessage(card(), mine = true, presets = flowOf(emptyList()), save = { _, _ -> }) }
+        node(R.string.preset_card_shared).assertExists()
+        node(R.string.preset_save_this).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Share opens the share sheet with the preset`() {
+        show { PresetsScreen(onBack = {}, presets = flowOf(presets), delete = {}) }
+        compose.onNodeWithContentDescription(text(R.string.preset_share, "No nights")).performClick()
+        val shared = ShareCommitment.shared.value
+        assertEquals(noNights, shared?.preset)
+        assertTrue(shared?.text.orEmpty().contains("No nights"))
+        ShareCommitment.close()
     }
 
     private fun chipText(name: String) = compose.onNode(hasText(name))

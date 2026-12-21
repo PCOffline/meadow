@@ -1469,6 +1469,17 @@ describe("suggested limits", () => {
     await eventually(async () => assert.ok((await outbox(sam.uid, "chat")).some((p) => String(p.body).includes("Instagram"))));
   });
 
+  test("a preset card pushes the preset's name (#255)", async () => {
+    const { sam, bee } = await circle();
+    await admin((db) => addDoc(collection(db, `chats/${chatIdOf(bee, sam)}/messages`), {
+      senderId: bee.uid, kind: "preset", preset: { name: "No nights", dailyMinutes: 60, weeklyMinutes: 0 }, createdAt: serverTimestamp(),
+    }));
+    await eventually(async () => assert.ok((await outbox(sam.uid, "chat")).some((p) => String(p.body).includes("Shared a preset: No nights"))));
+    // A card that an app can't have sent, with no name, still says what it is.
+    await admin((db) => addDoc(collection(db, `chats/${chatIdOf(sam, bee)}/messages`), { senderId: sam.uid, kind: "preset", createdAt: serverTimestamp() }));
+    await eventually(async () => assert.ok((await outbox(bee.uid, "chat")).some((p) => String(p.body) === "Shared a preset")));
+  });
+
   test("the whole limit is saved as it was sent: hours, days and caps", async () => {
     const { sam, bee } = await circle();
     const full = {

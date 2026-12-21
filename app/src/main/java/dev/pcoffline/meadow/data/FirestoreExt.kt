@@ -285,6 +285,11 @@ fun DocumentSnapshot.toChat() = Chat(
     closed = getBoolean("closed") == true,
 )
 
+/** A preset card's preset, or null when it isn't one. A card's preset has no place of its own. */
+internal fun presetOrNull(raw: Any?): LimitPreset? = (raw as? Map<*, *>)?.let { map ->
+    LimitPreset.fromFirestore("", map.entries.associate { (k, v) -> k.toString() to v })
+}
+
 fun DocumentSnapshot.toMessage() = ChatMessage(
     id = id,
     senderId = getString("senderId") ?: "",
@@ -295,6 +300,7 @@ fun DocumentSnapshot.toMessage() = ChatMessage(
         "image" -> MessageKind.IMAGE
         // A card this version can't read shows its words ("Shared a limit for …"), not a broken card.
         "limit" -> if (LimitCardMode.fromWire(getString("mode")) != null && limitOrNull(get("limit")) != null) MessageKind.LIMIT else MessageKind.TEXT
+        "preset" -> if (presetOrNull(get("preset")) != null) MessageKind.PRESET else MessageKind.TEXT
         else -> MessageKind.TEXT
     },
     requestId = getString("requestId"),
@@ -310,6 +316,7 @@ fun DocumentSnapshot.toMessage() = ChatMessage(
     },
     limit = limitOrNull(get("limit")),
     limitMode = LimitCardMode.fromWire(getString("mode")),
+    preset = presetOrNull(get("preset")),
 )
 
 /** A limit stored as a map (on a chat's limit card), or null when it isn't one. */

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.LimitPreset
+import dev.pcoffline.meadow.ui.limits.PresetCardMessage
 import dev.pcoffline.meadow.ui.limits.PresetsScreen
 import dev.pcoffline.meadow.ui.limits.SavePresetDialog
 import kotlinx.coroutines.flow.emptyFlow
@@ -304,6 +305,11 @@ private object Demo {
     val presets = listOf(
         LimitPreset("p0", "No nights", AppLimit("", "", 60, 0, schedule = Schedule((1..7).associateWith { listOf(TimeWindow(420, 1320)) }))),
         LimitPreset("p1", "Work hours off", AppLimit("", "", 30, 0, schedule = Schedule((1..5).associateWith { listOf(TimeWindow(0, 540), TimeWindow(1080, 1440)) }))),
+    )
+
+    /** No nights, shared in a chat. */
+    val presetCard = ChatMessage(
+        "preset", DemoGarden.maya.uid, "Shared a preset: No nights", MessageKind.PRESET, null, now, pending = false, preset = presets[0].copy(id = ""),
     )
 
     fun editor(bumblebees: Int, existing: AppLimit? = youtube, pending: Boolean = false, waiting: LimitRequest? = null) = LimitEditorState(
@@ -567,6 +573,15 @@ internal object Scenarios {
         Scenario("Limit", "Save as a preset") { Page { SavePresetDialog(Demo.youtube, Demo.presets, onDismiss = {}, save = {}) } },
         Scenario("Limit presets", "Your presets") { Page { PresetsScreen(onBack = {}, presets = flowOf(Demo.presets), delete = {}) } },
         Scenario("Limit presets", "None yet") { Page { PresetsScreen(onBack = {}, presets = flowOf(emptyList()), delete = {}) } },
+        Scenario("Limit presets", "A shared preset, sent and received") {
+            Page {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PresetCardMessage(Demo.presetCard, mine = true, presets = flowOf(emptyList()), save = { _, _ -> })
+                    PresetCardMessage(Demo.presetCard, mine = false, presets = flowOf(emptyList()), save = { _, _ -> })
+                    PresetCardMessage(Demo.presetCard, mine = false, presets = flowOf(Demo.presets), save = { _, _ -> })
+                }
+            }
+        },
         Scenario("Limit presets", "Loading") { Page { PresetsScreen(onBack = {}, presets = emptyFlow(), delete = {}) } },
         Scenario("Limit", "Your week, with hours, caps and days' own limits") { WeekDemo(Demo.week) },
         Scenario("Limit", "Your week, a stretch picked") { WeekDemo(Demo.week, Picked.Hours(Stretch(5, 1320, 1440))) },

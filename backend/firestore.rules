@@ -401,10 +401,21 @@ service cloud.firestore {
             && boundedSchedule(request.resource.data.limit.get('schedule', null))
             && cardHoldsALimit(request.resource.data.limit);
         }
+        // A preset card (#255): a limit preset shared as it is, with its name and no app. Its
+        // words ("Shared a preset: No nights") are for app versions that can't show the card.
+        function presetMessage() {
+          return request.resource.data.keys().hasOnly(['senderId', 'kind', 'createdAt', 'preset', 'text'])
+            && request.resource.data.kind == 'preset'
+            && isString(request.resource.data.get('text', ''), 200)
+            && request.resource.data.preset is map
+            && !('createdAt' in request.resource.data.preset)
+            && validPreset(request.resource.data.preset)
+            && boundedSchedule(request.resource.data.preset.get('schedule', null));
+        }
         allow create: if participant() && isOpen()
           && request.resource.data.senderId == me()
           && request.resource.data.createdAt == request.time
-          && (textMessage() || imageMessage() || limitMessage());
+          && (textMessage() || imageMessage() || limitMessage() || presetMessage());
         allow update, delete: if false;
       }
     }

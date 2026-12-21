@@ -84,7 +84,7 @@ test("where a chat picture was sent, and the id of its note", () => {
   assert.equal(encodeURIComponent(uploadId("chats/a_b/a/photo1234.jpg")), uploadId("chats/a_b/a/photo1234.jpg"));
 });
 
-test("a chat push says the words, a picture, or which app a limit card is for", () => {
+test("a chat push says the words, a picture, which app a limit card is for, or a preset's name", () => {
   assert.equal(pushText({ kind: "text", text: "Hi" }), "Hi");
   assert.equal(pushText({ kind: "text" }), "");
   assert.equal(pushText({ kind: "image", gif: true }), "GIF");
@@ -94,6 +94,9 @@ test("a chat push says the words, a picture, or which app a limit card is for", 
   assert.equal(pushText({ kind: "limit", mode: "suggested", limit: { packageName: "com.instagram.android" } }), "Suggested a limit for com.instagram.android");
   assert.equal(pushText({ kind: "limit", mode: "shared" }), "Shared a limit");
   assert.equal(pushText({ kind: "limit", mode: "suggested" }), "Suggested a limit");
+  assert.equal(pushText({ kind: "preset", preset: { name: "No nights" } }), "Shared a preset: No nights");
+  assert.equal(pushText({ kind: "preset" }), "Shared a preset");
+  assert.equal(pushText({ kind: "preset", preset: { name: 7 } }), "Shared a preset");
 });
 
 test("a limit's breaks read as words, last in the list (#215)", () => {

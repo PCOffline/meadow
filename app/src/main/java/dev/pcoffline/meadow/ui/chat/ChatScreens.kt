@@ -125,6 +125,7 @@ import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.Chat
 import dev.pcoffline.meadow.data.ChatMessage
 import dev.pcoffline.meadow.ui.limits.LimitCardMessage
+import dev.pcoffline.meadow.ui.limits.PresetCardMessage
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.LimitRequest
 import dev.pcoffline.meadow.data.MessageKind
@@ -400,6 +401,7 @@ fun ChatContent(
                                         fromBumblebee = message.senderId in profile.approverIds, senderName = title, onCopy = onCopyLimit,
                                     )
                                 }
+                                MessageKind.PRESET -> PresetCardMessage(message, mine = message.senderId == profile.uid)
                             }
                         }
                     }

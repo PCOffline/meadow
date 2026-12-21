@@ -572,6 +572,28 @@ describe("chats", () => {
     await assertFails(addDoc(messages, { ...photo, senderId: "bee", path: "chats/bee_sam/bee/abc12345.jpg" }));
   });
 
+  test("a preset card holds a whole, valid preset, and nothing else (#255)", async () => {
+    const messages = collection(as("sam"), "chats/bee_sam/messages");
+    const preset = { name: "No nights", dailyMinutes: 60, weeklyMinutes: 0, schedule: { 1: [{ from: 420, to: 1320 }] } };
+    const card = { senderId: "sam", kind: "preset", preset, createdAt: serverTimestamp() };
+    await assertSucceeds(addDoc(messages, card));
+    await assertSucceeds(addDoc(messages, { ...card, text: "Shared a preset: No nights" }));
+    // A preset with no name, a long name, an app, a time of its own, or nothing held back.
+    await assertFails(addDoc(messages, { ...card, preset: { ...preset, name: "" } }));
+    await assertFails(addDoc(messages, { ...card, preset: { ...preset, name: "x".repeat(31) } }));
+    await assertFails(addDoc(messages, { ...card, preset: { ...preset, packageName: "com.insta" } }));
+    await assertFails(addDoc(messages, { ...card, preset: { ...preset, createdAt: serverTimestamp() } }));
+    await assertFails(addDoc(messages, { ...card, preset: { name: "No nights", dailyMinutes: 0, weeklyMinutes: 0 } }));
+    const day = Array.from({ length: 7 }, (_, i) => ({ from: i * 60, to: i * 60 + 30 }));
+    await assertFails(addDoc(messages, { ...card, preset: { ...preset, schedule: { 1: day } } }));
+    // Extra fields, long words, another sender, or someone outside the chat.
+    await assertFails(addDoc(messages, { ...card, mode: "shared" }));
+    await assertFails(addDoc(messages, { ...card, limit: preset }));
+    await assertFails(addDoc(messages, { ...card, text: "x".repeat(201) }));
+    await assertFails(addDoc(messages, { ...card, senderId: "bee" }));
+    await assertFails(addDoc(collection(as("stranger"), "chats/bee_sam/messages"), { ...card, senderId: "stranger" }));
+  });
+
   test("a limit card holds a whole, valid limit, shared or suggested, and nothing else", async () => {
     const messages = collection(as("sam"), "chats/bee_sam/messages");
     const limit = { packageName: "com.instagram.android", appName: "Instagram", dailyMinutes: 30, weeklyMinutes: 0 };

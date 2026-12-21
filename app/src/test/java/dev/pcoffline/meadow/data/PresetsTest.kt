@@ -100,4 +100,13 @@ class PresetsTest {
         assertNull(LimitPreset.fromFirestore("p0", mapOf("name" to " ", "dailyMinutes" to 30L)))
         assertNull(LimitPreset.fromFirestore("p0", null))
     }
+
+    @Test
+    fun `a preset card's preset is read with its name and limit, and anything else is no preset`() {
+        val stored = LimitPreset.toFirestore(preset(3, "No nights"))
+        assertEquals(LimitPreset("", "No nights", noNights), presetOrNull(stored))
+        assertNull(presetOrNull(stored - "name"))
+        assertNull(presetOrNull("No nights"))
+        assertNull(presetOrNull(null))
+    }
 }

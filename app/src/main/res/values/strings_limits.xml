@@ -142,4 +142,9 @@
     <string name="presets_empty">No presets yet. Open a limit, then choose Save as a preset in its menu.</string>
     <string name="preset_delete">Delete %1$s</string>
     <string name="preset_deleted">Preset deleted</string>
+    <string name="preset_share">Share %1$s</string>
+    <string name="preset_card_shared">Shared preset</string>
+    <string name="preset_card_shared_words">Shared a preset: %1$s</string>
+    <string name="preset_save_this">Save this preset</string>
+    <string name="preset_card_have">In your presets</string>
 </resources>
