@@ -2,7 +2,9 @@
 # Unit test coverage (AGP runs it). 0.8.14 is the first with Java 25 support.
 jacoco = "0.8.15"
 agp = "9.5.3"
-kotlin = "2.5.0"
+# Kotlin 2.5 waits for JaCoCo 0.8.17. JaCoCo 0.8.16 counts the extra bytecode that Kotlin 2.5
+# makes for each exhaustive `when` as branches, so branch coverage falls below its floor.
+kotlin = "2.4.21"
 googleServices = "4.6.0"
 core = "1.20.0"
 activityCompose = "1.13.0"
