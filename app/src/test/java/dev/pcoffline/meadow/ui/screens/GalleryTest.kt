@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.showcase.Gallery
+import dev.pcoffline.meadow.showcase.Scenario
 import dev.pcoffline.meadow.showcase.Scenarios
 import dev.pcoffline.meadow.ui.SnackbarScope
 import dev.pcoffline.meadow.ui.theme.DarkMode
@@ -32,16 +33,23 @@ import org.robolectric.annotation.Config
 @Config(application = android.app.Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
 class GalleryTest : ScreenTest() {
     @Test
-    fun `every state of every screen draws by day and by night`() {
+    fun `every state of every screen draws by day and by night`() = drawEach(Scenarios.all.filterNot { it.defaultScreen })
+
+    /** The states with a dialog that never settles on the tall phone (Scenario.defaultScreen). */
+    @Test
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
+    fun `every state for the default screen draws there by day and by night`() = drawEach(Scenarios.all.filter { it.defaultScreen })
+
+    private fun drawEach(scenarios: List<Scenario>) {
         var index by mutableStateOf(0)
         var mode by mutableStateOf(DarkMode.LIGHT)
         compose.setContent {
             MeadowTheme(GardenTheme.MEADOW, mode) {
-                AppBackground { Column(Modifier.fillMaxSize()) { SnackbarScope { Scenarios.all[index].content() } } }
+                AppBackground { Column(Modifier.fillMaxSize()) { SnackbarScope { scenarios[index].content() } } }
             }
         }
         val failed = ArrayList<String>()
-        Scenarios.all.forEachIndexed { i, scenario ->
+        scenarios.forEachIndexed { i, scenario ->
             for (look in listOf(DarkMode.LIGHT, DarkMode.DARK)) {
                 index = i
                 mode = look

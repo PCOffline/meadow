@@ -427,6 +427,62 @@ describe("limits", () => {
   });
 });
 
+describe("limit presets", () => {
+  beforeEach(() => seed());
+
+  const preset = (overrides = {}) => ({ name: "No nights", limit: { dailyMinutes: 60, weeklyMinutes: 0 }, createdAt: serverTimestamp(), ...overrides });
+
+  test("you save, read and delete your own presets; nobody else sees them, not even your Bumblebees", async () => {
+    const ref = doc(as("sam"), "users/sam/presets/p0");
+    await assertSucceeds(setDoc(ref, preset()));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(getDocs(collection(as("sam"), "users/sam/presets")));
+    for (const uid of ["bee", "stranger"]) {
+      await assertFails(getDoc(doc(as(uid), "users/sam/presets/p0")));
+      await assertFails(setDoc(doc(as(uid), "users/sam/presets/p1"), preset()));
+      await assertFails(deleteDoc(doc(as(uid), "users/sam/presets/p0")));
+    }
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test("a preset doesn't change: it's deleted and saved again", async () => {
+    const ref = doc(as("sam"), "users/sam/presets/p0");
+    await assertSucceeds(setDoc(ref, preset()));
+    await assertFails(updateDoc(ref, { name: "Nights off" }));
+    await assertFails(setDoc(ref, preset({ name: "Nights off" })));
+  });
+
+  test("there are at most 20, in places p0 to p19", async () => {
+    for (const id of ["p0", "p9", "p10", "p19"]) await assertSucceeds(setDoc(doc(as("sam"), `users/sam/presets/${id}`), preset()));
+    for (const id of ["p20", "p01", "p-1", "x", "p1x", "p100"]) await assertFails(setDoc(doc(as("sam"), `users/sam/presets/${id}`), preset()));
+  });
+
+  test("a preset has a name of 1 to 30 letters and a limit with no app, and nothing else", async () => {
+    const ref = doc(as("sam"), "users/sam/presets/p0");
+    await assertFails(setDoc(ref, preset({ name: "" })));
+    await assertFails(setDoc(ref, preset({ name: "x".repeat(31) })));
+    await assertFails(setDoc(ref, preset({ name: 7 })));
+    await assertFails(setDoc(ref, preset({ createdAt: Timestamp.fromMillis(Date.now() - 86_400_000) })));
+    await assertFails(setDoc(ref, preset({ note: "hi" })));
+    await assertFails(setDoc(ref, preset({ limit: { packageName: "com.insta", appName: "Instagram", dailyMinutes: 60, weeklyMinutes: 0 } })));
+    await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 60, weeklyMinutes: 0, plant: 1 } })));
+    // A limit that holds nothing back, or out of range.
+    await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 0, weeklyMinutes: 0 } })));
+    await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 0, weeklyMinutes: 0, caps: [] } })));
+    await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 5000, weeklyMinutes: 0 } })));
+    await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 30, weeklyMinutes: 0, breakAfterMinutes: 30 } })));
+    const day = Array.from({ length: 7 }, (_, i) => ({ from: i * 60, to: i * 60 + 30 }));
+    await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 0, weeklyMinutes: 0, schedule: { 1: day } } })));
+    await assertSucceeds(setDoc(ref, preset({
+      name: "x".repeat(30),
+      limit: {
+        dailyMinutes: 0, weeklyMinutes: 300, schedule: { 1: day.slice(0, 6) }, dayMinutes: { 6: 120 },
+        caps: [{ days: [1, 2, 3, 4, 5], from: 1320, to: 1560, minutes: 30 }], breakAfterMinutes: 45, breakMinutes: 15,
+      },
+    })));
+  });
+});
+
 describe("requests, invites and links", () => {
   beforeEach(() => seed());
 
@@ -558,6 +614,27 @@ describe("chats", () => {
     await assertSucceeds(addDoc(messages, { ...card, limit: { ...limit, schedule: { 1: day.slice(0, 6) } } }));
     await assertFails(addDoc(messages, { ...card, senderId: "bee" }));
     await assertFails(addDoc(collection(as("stranger"), "chats/bee_sam/messages"), { ...card, senderId: "stranger" }));
+  });
+
+  test("a preset card holds a name and a whole, valid limit with no app, and nothing else", async () => {
+    const messages = collection(as("sam"), "chats/bee_sam/messages");
+    const card = { senderId: "sam", kind: "limit", mode: "preset", name: "No nights", limit: { dailyMinutes: 60, weeklyMinutes: 0 }, createdAt: serverTimestamp() };
+    await assertSucceeds(addDoc(messages, card));
+    await assertSucceeds(addDoc(messages, { ...card, text: "Shared a limit preset: No nights" }));
+    await assertFails(addDoc(messages, { ...card, text: "x".repeat(201) }));
+    // No name, a long one, or a limit for an app, that holds nothing back, or with extra fields.
+    await assertFails(addDoc(messages, { ...card, name: "" }));
+    await assertFails(addDoc(messages, { ...card, name: "x".repeat(31) }));
+    const { name: _name, ...nameless } = card;
+    await assertFails(addDoc(messages, nameless));
+    await assertFails(addDoc(messages, { ...card, limit: { packageName: "com.insta", appName: "Instagram", dailyMinutes: 60, weeklyMinutes: 0 } }));
+    await assertFails(addDoc(messages, { ...card, limit: { dailyMinutes: 0, weeklyMinutes: 0 } }));
+    await assertFails(addDoc(messages, { ...card, limit: { dailyMinutes: 60, weeklyMinutes: 0, createdAt: serverTimestamp() } }));
+    await assertFails(addDoc(messages, { ...card, extra: true }));
+    // A shared or suggested limit card has no name, and a preset card is only a preset.
+    await assertFails(addDoc(messages, { ...card, mode: "shared" }));
+    await assertFails(addDoc(messages, { ...card, mode: "suggested", limit: { packageName: "com.insta", appName: "Instagram", dailyMinutes: 60, weeklyMinutes: 0 } }));
+    await assertFails(addDoc(messages, { ...card, senderId: "bee" }));
   });
 
   test("chat summaries only change in the allowed ways", async () => {

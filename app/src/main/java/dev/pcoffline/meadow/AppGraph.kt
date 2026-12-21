@@ -19,6 +19,7 @@ import dev.pcoffline.meadow.data.ChatRepository
 import dev.pcoffline.meadow.data.DayUsage
 import dev.pcoffline.meadow.data.EmergencyRepository
 import dev.pcoffline.meadow.data.LimitsRepository
+import dev.pcoffline.meadow.data.PresetsRepository
 import dev.pcoffline.meadow.data.LocalStore
 import dev.pcoffline.meadow.data.ProfileRepository
 import dev.pcoffline.meadow.data.RequestRepository
@@ -68,6 +69,7 @@ object AppGraph {
         }
     }
     val limits by lazy { LimitsRepository(backend, store, requests) }
+    val presets by lazy { PresetsRepository(backend) }
     val social by lazy { SocialRepository(backend) { protection.current().strictReady } }
     val chats by lazy { ChatRepository(backend) }
     val chatMedia by lazy { ChatMedia(app) }

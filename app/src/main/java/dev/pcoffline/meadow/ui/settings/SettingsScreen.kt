@@ -71,6 +71,7 @@ fun SettingsScreen(
     onOpenLegal: (LegalDoc) -> Unit,
     onOpenTroubleshoot: () -> Unit = {},
     onOpenPrivacyPreview: () -> Unit = {},
+    onOpenPresets: () -> Unit = {},
 ) {
     var confirmStrictOff by rememberSaveable { mutableStateOf(false) }
     var strictNeedsSetup by rememberSaveable { mutableStateOf(false) }
@@ -92,6 +93,10 @@ fun SettingsScreen(
             AppearanceCard()
             HelpCard()
             WeekStartCard()
+            MeadowCard(Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.settings_limits_title), style = MaterialTheme.typography.titleMedium)
+                LinkRow(stringResource(R.string.presets_title), onClick = onOpenPresets)
+            }
 
             if (anonymous) SecureAccountCard(R.string.settings_secure_reason)
 

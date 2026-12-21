@@ -94,6 +94,8 @@ test("a chat push says the words, a picture, or which app a limit card is for", 
   assert.equal(pushText({ kind: "limit", mode: "suggested", limit: { packageName: "com.instagram.android" } }), "Suggested a limit for com.instagram.android");
   assert.equal(pushText({ kind: "limit", mode: "shared" }), "Shared a limit");
   assert.equal(pushText({ kind: "limit", mode: "suggested" }), "Suggested a limit");
+  assert.equal(pushText({ kind: "limit", mode: "preset", name: "No nights", limit: {} }), "Shared a limit preset: No nights");
+  assert.equal(pushText({ kind: "limit", mode: "preset" }), "Shared a limit preset");
 });
 
 test("a limit's breaks read as words, last in the list (#215)", () => {
