@@ -40,18 +40,6 @@ class UsageTracker(private val context: Context) {
         return dailyTotals(start, clippedEnd) ?: events.takeIf { it.isNotEmpty() }?.let { ForegroundTime.totals(it, start, clippedEnd) }
     }
 
-    /**
-     * Each app's visits from [LOOKBACK_MS] before [dayStart] to [end]. Read with the same events as
-     * the day's usage, which are kept between reads, so it reads nothing more from the log.
-     */
-    fun visitsAround(dayStart: Long, end: Long): Map<String, List<Visit>> {
-        if (!hasPermission() || end <= dayStart) return emptyMap()
-        val now = System.currentTimeMillis()
-        val clippedEnd = minOf(end, now)
-        val from = dayStart - LOOKBACK_MS
-        return ForegroundTime.visits(events(from, clippedEnd, now), from, clippedEnd)
-    }
-
     private var androidFor = Long.MIN_VALUE
     private var androidReadAt = Long.MIN_VALUE
     private var android: Map<String, Long>? = null
@@ -75,6 +63,28 @@ class UsageTracker(private val context: Context) {
     /** The time that the app was visible: on screen, also under another window or in picture-in-picture. */
     private fun onScreen(stats: UsageStats): Long =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) maxOf(stats.totalTimeVisible, stats.totalTimeInForeground) else stats.totalTimeInForeground
+
+    /**
+     * Milliseconds that each app was visible inside [start, end), also under another window, in
+     * split screen and in picture-in-picture ([ForegroundTime.visibleTotals]). For a stretch up
+     * to now, such as today or a cap's hours, read with the same events as the day's usage.
+     */
+    fun visibleBetween(start: Long, end: Long): Map<String, Long> {
+        if (!hasPermission() || end <= start) return emptyMap()
+        val now = System.currentTimeMillis()
+        val clippedEnd = minOf(end, now)
+        if (clippedEnd <= start) return emptyMap()
+        return ForegroundTime.visibleTotals(events(start - LOOKBACK_MS, clippedEnd, now), start, clippedEnd, STOPS_LOGGED)
+    }
+
+    /** Each app's visible stretches from [LOOKBACK_MS] before [dayStart] to [end], as [visibleBetween] counts them. */
+    fun visibleVisitsAround(dayStart: Long, end: Long): Map<String, List<Visit>> {
+        if (!hasPermission() || end <= dayStart) return emptyMap()
+        val now = System.currentTimeMillis()
+        val clippedEnd = minOf(end, now)
+        val from = dayStart - LOOKBACK_MS
+        return ForegroundTime.visibleVisits(events(from, clippedEnd, now), from, clippedEnd, STOPS_LOGGED)
+    }
 
     /**
      * The events in [from, to). A stretch that ends now, as today so far does, is kept between
@@ -101,7 +111,8 @@ class UsageTracker(private val context: Context) {
             val pkg = event.packageName ?: continue
             val kind = when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> ScreenEvent.Kind.RESUMED
-                UsageEvents.Event.ACTIVITY_PAUSED, EVENT_ACTIVITY_STOPPED -> ScreenEvent.Kind.PAUSED
+                UsageEvents.Event.ACTIVITY_PAUSED -> ScreenEvent.Kind.PAUSED
+                EVENT_ACTIVITY_STOPPED -> ScreenEvent.Kind.STOPPED
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE, UsageEvents.Event.KEYGUARD_SHOWN, EVENT_DEVICE_SHUTDOWN ->
                     ScreenEvent.Kind.SCREEN_OFF
                 EVENT_DEVICE_STARTUP -> ScreenEvent.Kind.STARTUP
@@ -128,6 +139,9 @@ class UsageTracker(private val context: Context) {
 
     private companion object {
         const val LOOKBACK_MS = 3 * 60 * 60_000L
+
+        // Android logs an activity's stop from Android 10; before, a pause ends its visibility.
+        val STOPS_LOGGED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
         // Android keeps the event log for about a week or more; inside that, it's complete.
         const val LOG_KEPT_MS = 6 * 24 * 60 * 60_000L

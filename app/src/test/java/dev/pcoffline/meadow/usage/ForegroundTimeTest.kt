@@ -4,6 +4,7 @@ import dev.pcoffline.meadow.usage.ScreenEvent.Kind.PAUSED
 import dev.pcoffline.meadow.usage.ScreenEvent.Kind.RESUMED
 import dev.pcoffline.meadow.usage.ScreenEvent.Kind.SCREEN_OFF
 import dev.pcoffline.meadow.usage.ScreenEvent.Kind.STARTUP
+import dev.pcoffline.meadow.usage.ScreenEvent.Kind.STOPPED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -177,5 +178,67 @@ class ForegroundTimeTest {
         assertEquals(second, ForegroundTime.frontAfter(second, listOf(e(300, PAUSED, "booster", "Panel"))))
         assertEquals(Front.NONE, Front.of(null))
         assertEquals("a", Front.of("a").app)
+    }
+
+    @Test
+    fun `a game under another app's overlay is visible until it stops (#243)`() {
+        // Game Booster opens over the game: the game pauses, but stays on screen.
+        val events = listOf(
+            e(0, RESUMED, "game", "Table"),
+            e(1_000, RESUMED, "booster", "Tools"),
+            e(1_000, PAUSED, "game", "Table"),
+            e(4_000, PAUSED, "booster", "Tools"),
+            e(4_000, STOPPED, "booster", "Tools"),
+            e(4_000, RESUMED, "game", "Table"),
+            e(9_000, PAUSED, "game", "Table"),
+            e(9_100, STOPPED, "game", "Table"),
+        )
+        assertEquals(mapOf("game" to 9_100L, "booster" to 3_000L), ForegroundTime.visibleTotals(events, start = 0, end = 20_000))
+        assertEquals(mapOf("game" to listOf(Visit(0, 9_100))), ForegroundTime.visibleVisits(events, 0, 20_000).filterKeys { it == "game" })
+        // In front, the game counts only 6 seconds of the 9.
+        assertEquals(6_000L, ForegroundTime.totals(events, 0, 20_000)["game"])
+    }
+
+    @Test
+    fun `picture-in-picture and both halves of split screen are visible at once (#243)`() {
+        val events = listOf(
+            e(0, RESUMED, "video", "Player"),
+            // The video goes to picture-in-picture: paused, still on screen.
+            e(1_000, PAUSED, "video", "Player"),
+            e(1_000, RESUMED, "feed", "Main"),
+            // Split screen: the chat resumes in the other half, and the feed stays resumed.
+            e(2_000, RESUMED, "chat", "Main"),
+            e(5_000, STOPPED, "video", "Player"),
+            e(6_000, SCREEN_OFF, "android"),
+        )
+        assertEquals(
+            mapOf("video" to 5_000L, "feed" to 5_000L, "chat" to 4_000L),
+            ForegroundTime.visibleTotals(events, start = 0, end = 10_000),
+        )
+    }
+
+    @Test
+    fun `before Android 10 the log has no stops, so a pause ends what is visible (#243)`() {
+        val events = listOf(e(0, RESUMED, "game"), e(1_000, RESUMED, "booster"), e(1_000, PAUSED, "game"), e(4_000, PAUSED, "booster"))
+        assertEquals(mapOf("game" to 1_000L, "booster" to 3_000L), ForegroundTime.visibleTotals(events, 0, 10_000, stopsLogged = false))
+    }
+
+    @Test
+    fun `a stop of one of an app's screens leaves the app visible on its other screen (#243)`() {
+        val events = listOf(
+            e(0, RESUMED, "a", "Splash"),
+            e(100, RESUMED, "a", "Main"),
+            e(110, STOPPED, "a", "Splash"),
+            e(900, STOPPED, "a", null),
+        )
+        assertEquals(mapOf("a" to listOf(Visit(0, 900))), ForegroundTime.visibleVisits(events, 0, 1_000))
+        assertEquals(mapOf("a" to listOf(Visit(200, 900))), ForegroundTime.visibleVisits(events, 200, 1_000))
+    }
+
+    @Test
+    fun `nothing is visible after the screen goes off, or before a phone that lost power starts (#243)`() {
+        val events = listOf(e(0, RESUMED, "a"), e(1_000, SCREEN_OFF, "android"), e(2_000, RESUMED, "b"), e(9_000, STARTUP, "android"))
+        // b was visible until the last event before the startup: its own resume.
+        assertEquals(mapOf("a" to 1_000L), ForegroundTime.visibleTotals(events, 0, 20_000))
     }
 }
