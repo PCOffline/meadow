@@ -2,6 +2,8 @@ package dev.pcoffline.meadow.ui.setup
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,8 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.data.Sites
 import dev.pcoffline.meadow.data.runCatchingCancellable
 import dev.pcoffline.meadow.enforcement.PhoneMaker
 import dev.pcoffline.meadow.enforcement.ProtectionState
@@ -45,7 +49,9 @@ import dev.pcoffline.meadow.ui.components.Pill
 import dev.pcoffline.meadow.ui.friendlyMessage
 import dev.pcoffline.meadow.ui.limits.BackTopBar
 import dev.pcoffline.meadow.ui.theme.Garden
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What a test notification found. */
 sealed interface PushTest {
@@ -70,7 +76,7 @@ sealed interface PushTest {
     }
 }
 
-/** Checks that chats and requests reach this phone, and steps that keep Android, and the phone maker's own battery savers, from putting Meadow to sleep. */
+/** Checks that chats and requests reach this phone, a usage report of the limited apps (#243), and steps that keep Android, and the phone maker's own battery savers, from putting Meadow to sleep. */
 @Composable
 fun TroubleshootScreen(onBack: () -> Unit, onOpenSetup: () -> Unit) {
     val context = LocalContext.current
@@ -81,6 +87,20 @@ fun TroubleshootScreen(onBack: () -> Unit, onOpenSetup: () -> Unit) {
     val steps = remember { PhoneMaker.steps(context, brand) }
     var silent by remember { mutableStateOf(AppGraph.notifier.silentMessageChannels()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { silent = AppGraph.notifier.silentMessageChannels() }
+    val limits by AppGraph.store.limits.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<ReportSave>(ReportSave.Idle) }
+    val saveReport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        // No file chosen: nothing changes.
+        if (uri == null) return@rememberLauncherForActivityResult
+        report = ReportSave.Saving
+        scope.launch {
+            report = withContext(Dispatchers.IO) {
+                runCatchingCancellable { ReportSave.Saved(UsageReportFile.write(context, uri, UsageReportFile.text())) }
+                    .getOrElse { ReportSave.Failed }
+            }
+        }
+    }
     TroubleshootContent(
         state = state,
         steps = steps,
@@ -109,6 +129,12 @@ fun TroubleshootScreen(onBack: () -> Unit, onOpenSetup: () -> Unit) {
                 }.getOrElse { PushTest.Failed(it.friendlyMessage(context)) }
             }
         },
+        hasLimitedApps = limits.any { !Sites.isSite(it.packageName) },
+        report = report,
+        onSaveReport = {
+            report = ReportSave.Idle
+            runCatching { saveReport.launch(UsageReportFile.suggestedName()) }.onFailure { report = ReportSave.Failed }
+        },
         onBack = onBack,
         onOpenSetup = onOpenSetup,
         onOpen = { PhoneMaker.open(context, it) },
@@ -128,6 +154,9 @@ fun TroubleshootContent(
     silentChannels: List<String>? = emptyList(),
     onNotificationSettings: () -> Unit = {},
     onTestPush: suspend () -> PushTest = { PushTest.Sent },
+    hasLimitedApps: Boolean = true,
+    report: ReportSave = ReportSave.Idle,
+    onSaveReport: () -> Unit = {},
     onBack: () -> Unit = {},
     onOpenSetup: () -> Unit = {},
     onOpen: (PhoneMaker.Step) -> Unit = {},
@@ -148,6 +177,7 @@ fun TroubleshootContent(
                 }
             }
             NotificationsCard(silentChannels, onNotificationSettings, onTestPush)
+            UsageReportCard(hasLimitedApps, report, onSaveReport)
             steps.forEachIndexed { i, step ->
                 val done = step.key == "battery" && state.batteryUnrestricted
                 MeadowCard(Modifier.fillMaxWidth()) {
@@ -234,6 +264,41 @@ private fun NotificationsCard(silentChannels: List<String>?, onSettings: () -> U
                     modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+        }
+    }
+}
+
+/**
+ * A usage report of today's limited apps (#243), for when a time looks wrong. The person chooses
+ * where the file goes; Meadow sends nothing.
+ */
+@Composable
+private fun UsageReportCard(hasLimitedApps: Boolean, report: ReportSave, onSave: () -> Unit) {
+    MeadowCard(Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.trouble_report_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(if (hasLimitedApps) R.string.trouble_report_body else R.string.trouble_report_none),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (!hasLimitedApps) return@MeadowCard
+        val saving = report == ReportSave.Saving
+        FilledTonalButton(onClick = onSave, enabled = !saving, modifier = Modifier.padding(top = 8.dp)) {
+            Text(stringResource(if (saving) R.string.trouble_report_saving else R.string.trouble_report_save))
+        }
+        val result = when (report) {
+            is ReportSave.Saved -> stringResource(R.string.trouble_report_saved, report.name)
+            ReportSave.Failed -> stringResource(R.string.trouble_report_failed)
+            else -> null
+        }
+        if (result != null) {
+            Text(
+                result,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (report == ReportSave.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }

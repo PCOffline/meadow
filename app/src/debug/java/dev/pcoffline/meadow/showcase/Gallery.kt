@@ -113,6 +113,7 @@ import dev.pcoffline.meadow.ui.settings.SettingsScreen
 import dev.pcoffline.meadow.ui.update.UpdatePhase
 import dev.pcoffline.meadow.ui.setup.SetupScreen
 import dev.pcoffline.meadow.ui.setup.StrictGateContent
+import dev.pcoffline.meadow.ui.setup.ReportSave
 import dev.pcoffline.meadow.ui.setup.TroubleshootContent
 import dev.pcoffline.meadow.ui.stats.Period
 import dev.pcoffline.meadow.ui.stats.PeriodStats
@@ -667,6 +668,12 @@ internal object Scenarios {
         Scenario("Protections", "Everything on") { Page { SetupScreen(onDone = {}, read = { Demo.protection(essentials = true, rest = true) }) } },
         Scenario("Protections", "Troubleshoot, essentials off") { TroubleshootDemo(Demo.protection(essentials = false, rest = false)) },
         Scenario("Protections", "Troubleshoot") { TroubleshootDemo(Demo.protection(essentials = true, rest = false)) },
+        Scenario("Protections", "Troubleshoot, saving a usage report") { TroubleshootDemo(Demo.protection(essentials = true, rest = false), report = ReportSave.Saving) },
+        Scenario("Protections", "Troubleshoot, usage report saved") {
+            TroubleshootDemo(Demo.protection(essentials = true, rest = false), report = ReportSave.Saved("meadow-usage-2026-12-21.txt"))
+        },
+        Scenario("Protections", "Troubleshoot, usage report not saved") { TroubleshootDemo(Demo.protection(essentials = true, rest = false), report = ReportSave.Failed) },
+        Scenario("Protections", "Troubleshoot, no limited apps") { TroubleshootDemo(Demo.protection(essentials = true, rest = false), limited = false) },
         Scenario("Protections", "Strict mode needs two settings") { Page { StrictGateContent(Demo.protection(essentials = true, rest = false)) } },
 
         Scenario("Settings", "Settings") { Page { SettingsScreen(d.robin, onBack = {}, onOpenSetup = {}, onOpenProfile = {}, onOpenLegal = {}) } },
@@ -762,8 +769,8 @@ private fun PresetsDemo(presets: List<LimitPreset>?) {
 }
 
 @Composable
-private fun TroubleshootDemo(state: ProtectionState) {
+private fun TroubleshootDemo(state: ProtectionState, report: ReportSave = ReportSave.Idle, limited: Boolean = true) {
     val context = LocalContext.current
     val steps = remember { PhoneMaker.steps(context) }
-    Page { TroubleshootContent(state, steps) }
+    Page { TroubleshootContent(state, steps, hasLimitedApps = limited, report = report) }
 }

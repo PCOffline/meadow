@@ -56,6 +56,10 @@ class UsageTracker(private val context: Context) {
     private var androidReadAt = Long.MIN_VALUE
     private var android: Map<String, Long>? = null
 
+    /** When the first of Android's daily totals in the last [androidToday] starts; null without one. */
+    @Volatile var androidFrom: Long? = null
+        private set
+
     /**
      * Each app's time on screen today, from Android's own daily totals ([DailyTotals]), as of [now].
      * It is read at most once each [ANDROID_EVERY_MS]. Null without a total that starts today.
@@ -67,6 +71,7 @@ class UsageTracker(private val context: Context) {
         val lines = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, dayStart, now).orEmpty()
             .map { DailyLine(it.packageName, it.firstTimeStamp, it.lastTimeStamp, onScreen(it)) }
         android = DailyTotals.today(lines, dayStart, now) { until -> usageBetween(dayStart, until).orEmpty() }
+        androidFrom = lines.map { it.start }.filter { it in dayStart..now }.minOrNull()
         androidFor = dayStart
         androidReadAt = now
         return android
@@ -90,6 +95,19 @@ class UsageTracker(private val context: Context) {
     fun frontAfter(before: Front, from: Long, to: Long): Front {
         if (!hasPermission() || to <= from) return before
         return ForegroundTime.frontAfter(before, readEvents(from, to))
+    }
+
+    /** The usage log's events in [from, to) that a usage report shows ([UsageReport.READ]), as Android gave them. */
+    internal fun logEvents(from: Long, to: Long): List<LogEvent> {
+        if (!hasPermission() || to <= from) return emptyList()
+        val log = usm.queryEvents(from, to) ?: return emptyList()
+        val result = ArrayList<LogEvent>()
+        val event = UsageEvents.Event()
+        while (log.hasNextEvent()) {
+            log.getNextEvent(event)
+            if (event.eventType in UsageReport.READ) result += LogEvent(event.timeStamp, event.eventType, event.packageName ?: continue, event.className)
+        }
+        return result
     }
 
     private fun readEvents(from: Long, to: Long): List<ScreenEvent> {

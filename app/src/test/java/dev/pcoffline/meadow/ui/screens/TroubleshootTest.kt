@@ -9,8 +9,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.enforcement.ProtectionState
 import dev.pcoffline.meadow.ui.setup.PushTest
+import dev.pcoffline.meadow.ui.setup.ReportSave
+import dev.pcoffline.meadow.ui.setup.UsageReportFile
 import dev.pcoffline.meadow.ui.setup.TroubleshootContent
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -76,5 +79,45 @@ class TroubleshootTest : ScreenTest() {
         assertEquals(PushTest.Sent, PushTest.of(phones = 2, delivered = 1))
         assertEquals(PushTest.NoPhone, PushTest.of(phones = 0, delivered = 0))
         assertEquals(PushTest.Undelivered, PushTest.of(phones = 2, delivered = 0))
+    }
+
+    @Test
+    fun `a usage report is saved from Troubleshoot, and says how that went (#243)`() {
+        var report by mutableStateOf<ReportSave>(ReportSave.Idle)
+        var asked = 0
+        show { TroubleshootContent(ready, emptyList(), report = report, onSaveReport = { asked++ }) }
+        node(R.string.trouble_report_body).performScrollTo().assertExists()
+        node(R.string.trouble_report_save).performScrollTo().performClick()
+        assertEquals(1, asked)
+        assertAccessible()
+
+        report = ReportSave.Saving
+        compose.waitForIdle()
+        node(R.string.trouble_report_saving).assertExists()
+        node(R.string.trouble_report_saving).performClick()
+        assertEquals("no second picker while one report is saving", 1, asked)
+
+        report = ReportSave.Saved("meadow-usage-2026-12-21.txt")
+        compose.waitForIdle()
+        node(R.string.trouble_report_saved, "meadow-usage-2026-12-21.txt").assertExists()
+        node(R.string.trouble_report_save).assertExists()
+
+        report = ReportSave.Failed
+        compose.waitForIdle()
+        node(R.string.trouble_report_failed).performScrollTo().assertExists()
+        assertAccessible()
+    }
+
+    @Test
+    fun `without a limited app the report says to limit one first, with no button (#243)`() {
+        show { TroubleshootContent(ready, emptyList(), hasLimitedApps = false) }
+        node(R.string.trouble_report_none).performScrollTo().assertExists()
+        node(R.string.trouble_report_save).assertDoesNotExist()
+        assertAccessible()
+    }
+
+    @Test
+    fun `the picker suggests a file named for today (#243)`() {
+        assertEquals("meadow-usage-${Days.todayKey()}.txt", UsageReportFile.suggestedName())
     }
 }
