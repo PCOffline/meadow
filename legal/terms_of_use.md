@@ -1,6 +1,6 @@
 # Terms of use
 
-Version 5 · 27 November 2026
+Version 6 · 21 December 2026
 
 By using Meadow you agree to these terms. Please read them together with the privacy notice.
 
