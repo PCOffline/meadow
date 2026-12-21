@@ -15,6 +15,7 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.durationText
 import dev.pcoffline.meadow.notifications.Notifier
+import dev.pcoffline.meadow.usage.Front
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 class GuardianService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lastBlocked: Pair<String, Long>? = null
-    private var foreground: String? = null
+    private var front = Front.NONE
     private var probedUntil = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -63,7 +64,7 @@ class GuardianService : Service() {
             runCatching {
                 if (GuardianAccessibilityService.running) {
                     probedUntil = 0L
-                    foreground = null
+                    front = Front.NONE
                 } else {
                     pollForeground()
                 }
@@ -85,9 +86,9 @@ class GuardianService : Service() {
         // The first probe looks back an hour; later ones read events since the previous probe,
         // overlapping a little because the system can log an event a moment after it happened.
         val from = if (probedUntil == 0L) now - 60 * 60_000L else probedUntil - PROBE_OVERLAP_MS
-        foreground = AppGraph.tracker.foregroundAfter(foreground, from, now)
+        front = AppGraph.tracker.frontAfter(front, from, now)
         probedUntil = now
-        val pkg = foreground ?: return
+        val pkg = front.app ?: return
         AppGraph.engine.setForeground(pkg)
         val budget = AppGraph.engine.budget(pkg) ?: return
         if (!budget.exhausted) {

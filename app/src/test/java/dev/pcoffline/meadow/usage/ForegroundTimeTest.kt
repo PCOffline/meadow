@@ -54,7 +54,7 @@ class ForegroundTimeTest {
 
     @Test
     fun `switching apps closes the previous one`() {
-        val events = listOf(e(0, RESUMED, "a"), e(100, RESUMED, "b"), e(250, PAUSED, "b"))
+        val events = listOf(e(0, RESUMED, "a"), e(100, PAUSED, "a"), e(100, RESUMED, "b"), e(250, PAUSED, "b"))
         assertEquals(mapOf("a" to 100L, "b" to 150L), ForegroundTime.totals(events, start = 0, end = 1_000))
     }
 
@@ -98,5 +98,84 @@ class ForegroundTimeTest {
             ForegroundTime.visits(events, start = 200, end = 1_500),
         )
         assertEquals(300L, Visit(1_200, 1_500).length)
+    }
+
+    // The event sequences that phones send (#243).
+
+    @Test
+    fun `a game under another app's overlay counts again when the overlay closes, though it never paused`() {
+        // Game Booster (Samsung) or Game Turbo (Xiaomi) opens as an activity of its own.
+        val events = listOf(e(0, RESUMED, "game", "Play"), e(100, RESUMED, "booster", "Panel"), e(300, PAUSED, "booster", "Panel"))
+        assertEquals(mapOf("game" to 800L, "booster" to 200L), ForegroundTime.totals(events, start = 0, end = 1_000))
+        assertEquals("game", ForegroundTime.foregroundAfter(null, events))
+    }
+
+    @Test
+    fun `a translucent activity counts while it is on top, paused under it or not`() {
+        val paused = listOf(
+            e(0, RESUMED, "a", "Main"), e(100, RESUMED, "t", "Dialog"), e(100, PAUSED, "a", "Main"),
+            e(400, PAUSED, "t", "Dialog"), e(400, RESUMED, "a", "Main"),
+        )
+        val notPaused = listOf(e(0, RESUMED, "a", "Main"), e(100, RESUMED, "t", "Dialog"), e(400, PAUSED, "t", "Dialog"))
+        for (events in listOf(paused, notPaused)) {
+            assertEquals(mapOf("a" to 700L, "t" to 300L), ForegroundTime.totals(events, start = 0, end = 1_000))
+        }
+    }
+
+    @Test
+    fun `in split screen, the half resumed last counts, and the other half after it pauses`() {
+        val events = listOf(e(0, RESUMED, "a"), e(100, RESUMED, "b"), e(500, PAUSED, "b"))
+        assertEquals(mapOf("a" to 600L, "b" to 400L), ForegroundTime.totals(events, start = 0, end = 1_000))
+    }
+
+    @Test
+    fun `an app that goes to picture-in-picture stops counting, and the app in front counts`() {
+        val events = listOf(e(0, RESUMED, "video", "Player"), e(200, PAUSED, "video", "Player"), e(200, RESUMED, "home", "Launcher"))
+        assertEquals(mapOf("video" to 200L, "home" to 800L), ForegroundTime.totals(events, start = 0, end = 1_000))
+    }
+
+    @Test
+    fun `a pause and a resume of the same millisecond count the same in either order`() {
+        val switch = listOf(e(300, PAUSED, "a", "Main"), e(300, RESUMED, "b"))
+        for (events in listOf(switch, switch.reversed())) {
+            assertEquals(mapOf("a" to 300L, "b" to 700L), ForegroundTime.totals(listOf(e(0, RESUMED, "a", "Main")) + events, start = 0, end = 1_000))
+        }
+        // The same screen paused and resumed again: one visit, whichever is written first.
+        val again = listOf(e(300, PAUSED, "a", "Main"), e(300, RESUMED, "a", "Main"))
+        for (events in listOf(again, again.reversed())) {
+            assertEquals(mapOf("a" to listOf(Visit(0, 1_000))), ForegroundTime.visits(listOf(e(0, RESUMED, "a", "Main")) + events, start = 0, end = 1_000))
+        }
+    }
+
+    @Test
+    fun `an app's own ad screen keeps the app's visit going`() {
+        val events = listOf(
+            e(0, RESUMED, "game", "Main"), e(100, RESUMED, "game", "AdActivity"), e(110, PAUSED, "game", "Main"),
+            e(600, PAUSED, "game", "AdActivity"), e(600, RESUMED, "game", "Main"),
+        )
+        assertEquals(mapOf("game" to listOf(Visit(0, 1_000))), ForegroundTime.visits(events, start = 0, end = 1_000))
+    }
+
+    @Test
+    fun `the screen going off ends each resumed app, not only the one in front`() {
+        // The keyguard and a shutdown come as the screen going off too (UsageTracker).
+        // After the screen is on again, the app under the last one doesn't come back by itself.
+        val events = listOf(e(0, RESUMED, "a"), e(100, RESUMED, "b"), e(400, SCREEN_OFF, "android"), e(500, PAUSED, "b"))
+        assertEquals(mapOf("a" to 100L, "b" to 300L), ForegroundTime.totals(events, start = 0, end = 1_000))
+        assertEquals(Front.NONE, ForegroundTime.frontAfter(Front.NONE, events))
+        val restarted = listOf(e(0, RESUMED, "a"), e(100, RESUMED, "b"), e(400, STARTUP, "android"), e(500, PAUSED, "b"))
+        assertEquals(Front.NONE, ForegroundTime.frontAfter(Front.NONE, restarted))
+    }
+
+    @Test
+    fun `what is kept between reads holds each resumed app, so a later read finds the one under`() {
+        val first = ForegroundTime.frontAfter(Front.NONE, listOf(e(0, RESUMED, "game", "Play"), e(100, RESUMED, "booster", "Panel")))
+        assertEquals("booster", first.app)
+        val second = ForegroundTime.frontAfter(first, listOf(e(300, PAUSED, "booster", "Panel")))
+        assertEquals("game", second.app)
+        // Read again from a little before, as the readers do: the same answer.
+        assertEquals(second, ForegroundTime.frontAfter(second, listOf(e(300, PAUSED, "booster", "Panel"))))
+        assertEquals(Front.NONE, Front.of(null))
+        assertEquals("a", Front.of("a").app)
     }
 }

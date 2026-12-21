@@ -111,6 +111,51 @@ class NotifierTest {
         if (to != null) put("to", to)
     }
 
+    private fun chatPushIn(chatId: String) = chatPush(to = "sam") + ("chatId" to chatId)
+
+    @Test
+    fun `a message in the chat on the screen posts nothing, and one in another chat posts (#211)`() {
+        notifier.chatShown("chat-1")
+        notifier.fromPush(chatPushIn("chat-1"), signedInUid = "sam")
+        assertEquals(0, posted())
+        notifier.fromPush(chatPushIn("chat-2"), signedInUid = "sam")
+        assertEquals(1, posted())
+        assertEquals(true, shadowOf(manager).getNotification("chat-2".hashCode()) != null)
+    }
+
+    @Test
+    fun `after the chat leaves the screen, its messages notify again (#211)`() {
+        notifier.chatShown("chat-1")
+        notifier.chatHidden("chat-1")
+        notifier.fromPush(chatPushIn("chat-1"), signedInUid = "sam")
+        assertEquals(1, posted())
+    }
+
+    @Test
+    fun `a chat that leaves after the next one opened doesn't make the open one notify (#211)`() {
+        notifier.chatShown("chat-2")
+        notifier.chatHidden("chat-1")
+        notifier.fromPush(chatPushIn("chat-2"), signedInUid = "sam")
+        assertEquals(0, posted())
+    }
+
+    @Test
+    fun `opening a chat removes its notifications, and keeps the others (#211)`() {
+        notifier.fromPush(chatPushIn("chat-1"), signedInUid = "sam")
+        notifier.fromPush(chatPushIn("chat-2"), signedInUid = "sam")
+        assertEquals(2, posted())
+        notifier.chatShown("chat-1")
+        assertEquals(null, shadowOf(manager).getNotification("chat-1".hashCode()))
+        assertEquals(1, posted())
+    }
+
+    @Test
+    fun `only chat messages are held back for the chat on the screen (#211)`() {
+        notifier.chatShown("chat-1")
+        notifier.fromPush(mapOf("to" to "sam", "type" to "test", "channel" to "chat", "chatId" to "chat-1", "title" to "Test"), signedInUid = "sam")
+        assertEquals(1, posted())
+    }
+
     @Test
     fun `a push for the signed-in account is shown`() {
         notifier.fromPush(chatPush(to = "sam"), signedInUid = "sam")
