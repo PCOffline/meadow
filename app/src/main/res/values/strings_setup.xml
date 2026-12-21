@@ -58,6 +58,13 @@
     <string name="trouble_notify_sent">Sent. Two test notifications come within a minute. If they don\'t come, do the steps below.</string>
     <string name="trouble_notify_no_phone">This phone can\'t get notifications. Make sure that you\'re online and Google Play services is up to date. Then try again.</string>
     <string name="trouble_notify_undelivered">Meadow can\'t reach this phone. Try again in a few minutes.</string>
+    <string name="trouble_report_title">Usage report</string>
+    <string name="trouble_report_body">If a limited app\'s time looks wrong, save a report of today. It stays on this phone until you share it.</string>
+    <string name="trouble_report_none">Limit an app first. The report covers limited apps only.</string>
+    <string name="trouble_report_save">Save a usage report</string>
+    <string name="trouble_report_saving">Saving…</string>
+    <string name="trouble_report_saved">Saved: %1$s.</string>
+    <string name="trouble_report_failed">Meadow can\'t save the report. Choose another place and try again.</string>
     <string name="trouble_open">Open settings</string>
     <string name="trouble_more_help">More help for this phone</string>
     <string name="trouble_battery_title">Unrestricted battery</string>

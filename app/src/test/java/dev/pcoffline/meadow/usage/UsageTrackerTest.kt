@@ -171,4 +171,21 @@ class UsageTrackerTest {
             .setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName, AppOpsManager.MODE_IGNORED)
         assertNull(tracker.androidToday(dayStart, System.currentTimeMillis()))
     }
+
+    @Test
+    fun `a usage report reads the log's events as Android gave them, and when Android's total starts (#243)`() {
+        val now = System.currentTimeMillis()
+        val dayStart = Days.startMillis(Days.today())
+        usm.addEvent("com.example.game", now - 50_000, UsageEvents.Event.ACTIVITY_RESUMED)
+        usm.addEvent("com.example.game", now - 45_000, UsageEvents.Event.CONFIGURATION_CHANGE)
+        usm.addEvent("com.example.game", now - 40_000, 23) // Activity stopped.
+        usm.addEvent("android", now - 30_000, UsageEvents.Event.KEYGUARD_SHOWN)
+        assertEquals(
+            listOf(UsageReport.RESUMED, UsageReport.STOPPED, UsageReport.KEYGUARD_SHOWN),
+            tracker.logEvents(now - 60_000, now).map { it.type },
+        )
+        todayTotal("com.example.game", dayStart, visibleMs = hour, frontMs = hour)
+        tracker.androidToday(dayStart, now)
+        assertEquals(dayStart, tracker.androidFrom)
+    }
 }

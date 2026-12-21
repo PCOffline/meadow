@@ -34,6 +34,24 @@ the release build first, or use a different phone or an emulator.
 To add a state, add a `Scenario` to `app/src/debug/java/…/showcase/Gallery.kt`. `GalleryTest`
 draws each scenario.
 
+## Screen time that looks wrong
+
+A person can save a usage report from the phone, with no debug build. Ask them to do this:
+
+1. In Meadow, open **Troubleshoot** from Settings.
+2. Tap **Save a usage report**, and choose where the file goes.
+3. Send you the file.
+
+The report covers today and limited apps only. For each limited app it has:
+
+- its time from the usage log;
+- its time from Android's daily total, and when that total starts;
+- the time that its limits use, which is the larger of the two;
+- the usage log's events while the app was on screen.
+
+Other apps show as "another app". The phone's own system packages keep their names, because an
+overlay such as Game Booster can be what covered the app (#243).
+
 ## Logs
 
 The app logs the failures that it doesn't show to people:
