@@ -25,7 +25,7 @@ Meadow is an open-source project. Its source code is public at github.com/PCOffl
 | Your name, picture (emoji or photo), short bio and friend code | So your Bumblebees know who you are |
 | Your email address, if you add one, and how you sign in (password or emailed link) | To sign you in and recover your garden |
 | Your limits (the app's or website's name, minutes and allowed hours) | So they can't be loosened without a Bumblebee's yes. Your Bumblebees see them only if you turn that on |
-| Your limit presets, if you save any (a name you choose, and a limit's minutes, allowed hours and breaks) | So you can start any app's limit from one, also on a new phone. Only you see them |
+| Your limit presets, if you save any (a name you choose, and a limit's minutes, allowed hours and breaks) | So you can start any app's limit from one, also on a new phone. Only you see them, until you share one in a chat |
 | Requests, answers, and chat messages, including photos and GIFs you send. A request includes how long you've used that app today and how much today allows. A request to change a limit also includes that limit as it is when you ask | So you and your Bumblebees can talk and decide, and see what a change changes |
 | Today's screen time, and today's top apps with their minutes, each shared on its own | So your Bumblebees can see how you're doing. **Optional, off unless you turn it on** |
 | Your progress: this week's screen time compared with last week's, how many weeks in a row it went down, and on how many of the last 7 days you kept your limits | So your Bumblebees can see how you're doing over time. **Optional, off unless you turn it on** |
