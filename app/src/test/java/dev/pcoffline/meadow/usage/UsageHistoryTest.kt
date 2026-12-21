@@ -28,6 +28,7 @@ class UsageHistoryTest {
     @Before
     fun clean() {
         file.delete()
+        File(context.filesDir, UsageHistory.COUNTED_FILE).delete()
     }
 
     private fun history() = UsageHistory(context, UsageTracker(context), AppCatalog(context))
@@ -68,5 +69,23 @@ class UsageHistoryTest {
         val unread = Days.today().minusDays(2)
         assertEquals(emptyMap<String, Long>(), history().day(unread))
         assertFalse(stored().contains(Days.key(unread)))
+    }
+
+    @Test
+    fun `a day shows the larger time that limits counted for an app, also after Meadow starts again (#243)`() {
+        val day = Days.today().minusDays(2)
+        file.writeText("{\"${Days.key(day)}\":{\"com.example.game\":300000,\"com.example.feed\":600000}}")
+        history().counted(day, mapOf("com.example.game" to 1_800_000L))
+        // A smaller time noted later doesn't lower it.
+        history().counted(day, mapOf("com.example.game" to 900_000L, "com.example.feed" to 60_000L))
+        assertEquals(mapOf("com.example.game" to 1_800_000L, "com.example.feed" to 600_000L), history().day(day))
+        // The log's own count is kept as it was.
+        assertTrue(stored().contains("\"com.example.game\":300000"))
+    }
+
+    @Test
+    fun `today shows the larger time that limits counted for an app (#243)`() {
+        history().counted(Days.today(), mapOf("com.example.game" to 1_800_000L))
+        assertEquals(1_800_000L, history().day(Days.today())!!["com.example.game"])
     }
 }

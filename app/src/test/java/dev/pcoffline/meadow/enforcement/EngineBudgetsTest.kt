@@ -1,6 +1,8 @@
 package dev.pcoffline.meadow.enforcement
 
 import android.app.Application
+import android.app.usage.UsageStats
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,7 +30,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowUsageStatsManager.UsageStatsBuilder
 import java.io.File
 import java.time.DayOfWeek
 import java.time.temporal.ChronoUnit
@@ -46,6 +50,7 @@ class EngineBudgetsTest {
     fun setUp() {
         listOf("meadow_store", "meadow_sites").forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         File(app.filesDir, UsageHistory.FILE).delete()
+        File(app.filesDir, UsageHistory.COUNTED_FILE).delete()
         store = LocalStore(app)
     }
 
@@ -60,6 +65,41 @@ class EngineBudgetsTest {
         val start = store.weekRule.value.limitStart(today)
         val days = (0 until ChronoUnit.DAYS.between(start, today)).associate { Days.key(start.plusDays(it)) to mapOf(APP to minutes * 60_000L) }
         File(app.filesDir, UsageHistory.FILE).writeText(Json.encodeToString(days))
+    }
+
+    /** Android's own total for today: [minutes] of [pkg] visible since midnight. */
+    private fun androidToday(pkg: String, minutes: Long) {
+        val stats: UsageStats = UsageStatsBuilder.newBuilder().setPackageName(pkg).setFirstTimeStamp(Days.startMillis(today))
+            .setLastTimeStamp(System.currentTimeMillis()).build()
+        UsageStats::class.java.getField("mTotalTimeVisible").setLong(stats, minutes * 60_000L)
+        shadowOf(app.getSystemService(UsageStatsManager::class.java)).addUsageStats(UsageStatsManager.INTERVAL_DAILY, stats)
+    }
+
+    @Test
+    fun `a limited app's time today is the larger of the log's count and Android's own total (#243)`() {
+        androidToday(APP, 40)
+        androidToday("com.other", 50)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 300)))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertEquals(40 * 60_000L, budget.usedTodayMs)
+        assertEquals(40 * 60_000L, budget.usedWeekMs)
+        assertTrue(budget.exhausted)
+        // The garden and the app list show the same time. An app without a limit keeps the log's count.
+        assertEquals(40 * 60_000L, engine.todayUsage()[APP])
+        assertNull(engine.todayUsage()["com.other"])
+        // The week's limits and Stats count the same time later.
+        assertEquals(40 * 60_000L, UsageHistory(app, UsageTracker(app), AppCatalog(app)).day(today)[APP])
+    }
+
+    @Test
+    fun `a limited app's time outside its hours comes from the log, which knows when it was used (#243)`() {
+        androidToday(APP, 40)
+        val never = Schedule((1..7).associateWith { emptyList<TimeWindow>() })
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 60, 0, schedule = never)))
+        store.setGrants(listOf(Grant("g1", APP, 20, Days.todayKey())))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertEquals(40 * 60_000L, budget.usedTodayMs)
+        assertEquals(20 * 60_000L, budget.outsideHoursAllowanceMs)
     }
 
     private val daysSoFar get() = ChronoUnit.DAYS.between(store.weekRule.value.limitStart(today), today)

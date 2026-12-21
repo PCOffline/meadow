@@ -20,13 +20,17 @@ class UsageHistory(
 ) {
     // Version 1 counted whole weeks and months of old usage as single days; it's dropped, not trusted.
     private val file = File(context.filesDir, FILE).also { File(context.filesDir, LEGACY_FILE).delete() }
-    private val cache: MutableMap<String, Map<String, Long>> = load()
+    private val cache: MutableMap<String, Map<String, Long>> = load(file)
+
+    // The time that limits counted for limited apps, where it was more than the log's (#243).
+    private val countedFile = File(context.filesDir, COUNTED_FILE)
+    private val countedDays: MutableMap<String, Map<String, Long>> = load(countedFile)
 
     @Synchronized
     fun day(date: LocalDate): Map<String, Long>? {
         val today = Days.today()
         val key = Days.key(date)
-        if (date.isBefore(today)) cache[key]?.let { return it }
+        if (date.isBefore(today)) cache[key]?.let { return withCounted(key, it) }
         if (date.isAfter(today)) return emptyMap()
         // A finished day is stored for good, so judge it against the apps installed now.
         if (date.isBefore(today)) refreshCatalog()
@@ -38,8 +42,27 @@ class UsageHistory(
             prune(today)
             save()
         }
-        return usage
+        return usage?.let { withCounted(key, it) }
     }
+
+    /**
+     * Notes [usage], the time that limits counted for limited apps on [date] where Android's own
+     * totals had more than the log ([DailyTotals]). The day then shows the larger time of each app.
+     */
+    @Synchronized
+    fun counted(date: LocalDate, usage: Map<String, Long>) {
+        val key = Days.key(date)
+        val before = countedDays[key].orEmpty()
+        val after = DailyTotals.largest(before, usage)
+        if (after == before) return
+        countedDays[key] = after
+        val oldest = Days.key(Days.today().minusDays(KEEP_DAYS))
+        countedDays.keys.filter { it < oldest }.forEach { countedDays.remove(it) }
+        runCatching { countedFile.writeText(Json.encodeToString<Map<String, Map<String, Long>>>(countedDays)) }
+    }
+
+    private fun withCounted(key: String, usage: Map<String, Long>): Map<String, Long> =
+        DailyTotals.largest(usage, countedDays[key].orEmpty())
 
     /** Usage on [date] during its first [elapsedMs], to compare with the same stretch of today. */
     @Synchronized
@@ -73,8 +96,8 @@ class UsageHistory(
         cache.keys.filter { it < oldest }.forEach { cache.remove(it) }
     }
 
-    private fun load(): MutableMap<String, Map<String, Long>> =
-        runCatching { Json.decodeFromString<Map<String, Map<String, Long>>>(file.readText()).toMutableMap() }
+    private fun load(from: File): MutableMap<String, Map<String, Long>> =
+        runCatching { Json.decodeFromString<Map<String, Map<String, Long>>>(from.readText()).toMutableMap() }
             .getOrDefault(mutableMapOf())
 
     private fun save() {
@@ -86,6 +109,7 @@ class UsageHistory(
         const val KEEP_DAYS = 120L
         const val FILE = "usage_history_v2.json"
         const val LEGACY_FILE = "usage_history.json"
+        const val COUNTED_FILE = "usage_counted.json"
         private const val CATALOG_FRESH_MS = 60_000L
     }
 }
