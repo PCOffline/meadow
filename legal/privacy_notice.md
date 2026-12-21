@@ -1,6 +1,6 @@
 # Privacy notice
 
-Version 5 · updated 27 November 2026
+Version 6 · updated 21 December 2026
 
 Meadow helps you keep the app time limits you choose, with the help of friends you trust (your Bumblebees). This notice explains what Meadow collects, why, who can see it, and the choices you have. We've tried to keep it short and plain.
 
@@ -25,6 +25,7 @@ Meadow is an open-source project. Its source code is public at github.com/PCOffl
 | Your name, picture (emoji or photo), short bio and friend code | So your Bumblebees know who you are |
 | Your email address, if you add one, and how you sign in (password or emailed link) | To sign you in and recover your garden |
 | Your limits (the app's or website's name, minutes and allowed hours) | So they can't be loosened without a Bumblebee's yes. Your Bumblebees see them only if you turn that on |
+| Your limit presets, if you save any (a name you choose, and a limit's minutes, allowed hours and breaks) | So you can start any app's limit from one, also on a new phone. Only you see them, until you share one in a chat |
 | Requests, answers, and chat messages, including photos and GIFs you send. A request includes how long you've used that app today and how much today allows. A request to change a limit also includes that limit as it is when you ask | So you and your Bumblebees can talk and decide, and see what a change changes |
 | Today's screen time, and today's top apps with their minutes, each shared on its own | So your Bumblebees can see how you're doing. **Optional, off unless you turn it on** |
 | Your progress: this week's screen time compared with last week's, how many weeks in a row it went down, and on how many of the last 7 days you kept your limits | So your Bumblebees can see how you're doing over time. **Optional, off unless you turn it on** |
@@ -58,7 +59,7 @@ When Meadow checks for updates, your phone asks GitHub for the latest release. G
 
 ## How long we keep it
 
-We keep your data until you delete it or your account. Turning off sharing today's screen time, top apps or progress deletes what you've already shared of it. Limits stay, since they're what keeps your commitments, but your Bumblebees can't see them while that's off. Photos and GIFs sent in a chat are deleted when that chat closes, when the two of you stop looking after each other's gardens. Deleting your account removes your profile, limits, requests, chats with their photos, your profile photo and sign-in from our systems right away. Backups held by Google may take up to 30 days to expire.
+We keep your data until you delete it or your account. Turning off sharing today's screen time, top apps or progress deletes what you've already shared of it. Limits stay, since they're what keeps your commitments, but your Bumblebees can't see them while that's off. Photos and GIFs sent in a chat are deleted when that chat closes, when the two of you stop looking after each other's gardens. Deleting your account removes your profile, limits, limit presets, requests, chats with their photos, your profile photo and sign-in from our systems right away. Backups held by Google may take up to 30 days to expire.
 
 ## Your choices and rights
 
