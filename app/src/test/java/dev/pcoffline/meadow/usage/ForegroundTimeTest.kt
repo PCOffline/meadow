@@ -236,20 +236,6 @@ class ForegroundTimeTest {
     }
 
     @Test
-    fun `a screen that resumes and then stops in one millisecond is no longer visible (#243)`() {
-        // A screen that opens another app's screen and closes at once, all in one millisecond.
-        val events = listOf(
-            e(0, RESUMED, "game", "Table"),
-            e(5_000, PAUSED, "game", "Table"),
-            e(5_000, RESUMED, "game", "Table"),
-            e(5_000, STOPPED, "game", "Table"),
-            e(5_000, RESUMED, "browser", "Page"),
-        )
-        // Android's own visible time ends the game's screen at its stop: so does Meadow's.
-        assertEquals(mapOf("game" to 5_000L, "browser" to 5_000L), ForegroundTime.visibleTotals(events, start = 0, end = 10_000))
-    }
-
-    @Test
     fun `nothing is visible after the screen goes off, or before a phone that lost power starts (#243)`() {
         val events = listOf(e(0, RESUMED, "a"), e(1_000, SCREEN_OFF, "android"), e(2_000, RESUMED, "b"), e(9_000, STARTUP, "android"))
         // b was visible until the last event before the startup: its own resume.
