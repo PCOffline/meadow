@@ -155,6 +155,69 @@ class ForegroundTimeRandomLogTest {
         }
     }
 
+    /**
+     * A log as Android keeps it, with the instance of each screen, from [seed]. The usage log
+     * that Meadow reads has no instances, so two instances of one screen look the same.
+     */
+    private fun instanceLog(seed: Long, length: Int = 60): List<Pair<ScreenEvent, Int>> {
+        val random = Random(seed)
+        val instances = ArrayList<Pair<String, String>>()
+        var time = 0L
+        return List(length) {
+            time += if (random.nextInt(4) == 0) 0 else 1 + random.nextInt(5_000).toLong()
+            val kind = when (random.nextInt(10)) {
+                in 0..4 -> RESUMED
+                in 5..6 -> PAUSED
+                7 -> STOPPED
+                8 -> SCREEN_OFF
+                else -> STARTUP
+            }
+            if (kind == SCREEN_OFF || kind == STARTUP) return@List ScreenEvent(time, kind, "android") to -1
+            if (instances.isEmpty() || (kind == RESUMED && random.nextInt(3) == 0)) {
+                instances += apps[random.nextInt(apps.size)] to listOf("Main", "Detail")[random.nextInt(2)]
+            }
+            val instance = random.nextInt(instances.size)
+            val (app, screen) = instances[instance]
+            ScreenEvent(time, kind, app, screen) to instance
+        }
+    }
+
+    /**
+     * The apps that Android's own visible time counts from [time] on: each instance from its resume
+     * or pause until its stop, in the order of the log. A startup ends all of them.
+     */
+    private fun androidVisible(log: List<Pair<ScreenEvent, Int>>, time: Long): Set<String> {
+        val visible = LinkedHashMap<Int, String>()
+        for ((event, instance) in log.takeWhile { it.first.time <= time }) {
+            when (event.kind) {
+                RESUMED, PAUSED -> visible[instance] = event.packageName
+                STOPPED -> visible.remove(instance)
+                STARTUP -> visible.clear()
+                SCREEN_OFF -> Unit
+            }
+        }
+        return visible.values.toSet()
+    }
+
+    @Test
+    fun `an app is visible only while Android's own visible time counts it, or while it is in front (#243)`() {
+        for (seed in 1L..LOGS) {
+            val log = instanceLog(seed)
+            val events = log.map { it.first }
+            val end = events.last().time + 10_000
+            val visible = ForegroundTime.visibleVisits(events, 0, end)
+            val front = ForegroundTime.visits(events, 0, end)
+            fun List<Visit>?.has(time: Long) = orEmpty().any { time >= it.start && time < it.end }
+            // Each count changes only at an event, so each event's time stands for the time up to the next.
+            for (time in (listOf(0L) + events.map { it.time }).distinct()) {
+                val android = androidVisible(log, time)
+                visible.filter { (_, visits) -> visits.has(time) }.keys.forEach { app ->
+                    assertTrue("log $seed, $app at $time", app in android || front[app].has(time))
+                }
+            }
+        }
+    }
+
     private companion object {
         const val LOGS = 2_000L
     }

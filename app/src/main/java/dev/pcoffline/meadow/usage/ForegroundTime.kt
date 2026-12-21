@@ -65,7 +65,8 @@ class Front internal constructor(internal val activities: List<Activity>) {
  * Only one app counts at a time.
  *
  * [visibleTotals] and [visibleVisits] count each app while it is visible instead: from an
- * activity's resume until it stops. Several apps can count at once.
+ * activity's resume until it stops, as Android counts its own visible time, and always while it is
+ * the app on screen. Several apps can count at once.
  */
 object ForegroundTime {
 
@@ -90,11 +91,13 @@ object ForegroundTime {
 
     private fun replayVisible(events: Iterable<ScreenEvent>, start: Long, end: Long, stopsLogged: Boolean, onVisit: (String, Long, Long) -> Unit) {
         val started = Started(stopsLogged)
+        var resumed = Resumed()
         val since = LinkedHashMap<String, Long>()
         var lastTime = Long.MIN_VALUE
 
         fun settle(at: Long) {
-            val visible = started.packages()
+            // The app on screen is always visible, so this never counts less than [totals].
+            val visible = started.packages() + listOfNotNull(resumed.app)
             since.keys.filter { it !in visible }.forEach { pkg ->
                 val from = maxOf(since.remove(pkg)!!, start)
                 val to = minOf(at, end)
@@ -103,19 +106,27 @@ object ForegroundTime {
             visible.forEach { if (it !in since) since[it] = at }
         }
 
-        val ordered = inOrder(events)
-        ordered.forEachIndexed { i, event ->
-            // Whatever was open before the phone lost power ended at the last event before this.
-            if (event.kind == ScreenEvent.Kind.STARTUP) {
+        // The events of one millisecond count as one change.
+        for (group in byTime(events)) {
+            val time = group.first().time
+            val ranked = if (group.size > 1) group.sortedBy(::rank) else group
+            val startup = ranked.indexOfFirst { it.kind == ScreenEvent.Kind.STARTUP }
+            if (startup >= 0) {
+                // Whatever was open before the phone lost power ended at the last event before this.
                 started.clear()
-                settle(if (lastTime == Long.MIN_VALUE) event.time else lastTime)
+                resumed = Resumed()
+                settle(if (startup > 0 || lastTime == Long.MIN_VALUE) time else lastTime)
             }
-            started.apply(event)
-            // The events of one millisecond count as one change.
-            if (i == ordered.lastIndex || ordered[i + 1].time != event.time) settle(event.time)
-            lastTime = event.time
+            // A resume and a stop of one screen in one millisecond hold in the order that Android
+            // wrote them, as in Android's own visible time. The screen going off holds over both.
+            group.sortedBy { if (it.kind == ScreenEvent.Kind.SCREEN_OFF || it.kind == ScreenEvent.Kind.STARTUP) 1 else 0 }
+                .forEach(started::apply)
+            ranked.forEach(resumed::apply)
+            settle(time)
+            lastTime = time
         }
         started.clear()
+        resumed = Resumed()
         settle(end)
     }
 
@@ -178,16 +189,17 @@ object ForegroundTime {
      * [events] with each pause before each resume of the same time. Android can write a pause and
      * a resume in the same millisecond in either order, and the resume is the one that holds.
      */
-    private fun inOrder(events: Iterable<ScreenEvent>): List<ScreenEvent> {
-        val list = events.toMutableList()
-        var from = 0
-        while (from < list.size) {
-            var to = from + 1
-            while (to < list.size && list[to].time == list[from].time) to++
-            if (to - from > 1) list.subList(from, to).sortBy(::rank)
-            from = to
+    private fun inOrder(events: Iterable<ScreenEvent>): List<ScreenEvent> =
+        byTime(events).flatMap { if (it.size > 1) it.sortedBy(::rank) else it }
+
+    /** [events] in runs of one millisecond each, in the order that Android wrote them. */
+    private fun byTime(events: Iterable<ScreenEvent>): List<List<ScreenEvent>> {
+        val runs = ArrayList<MutableList<ScreenEvent>>()
+        for (event in events) {
+            val last = runs.lastOrNull()
+            if (last != null && last.first().time == event.time) last += event else runs += mutableListOf(event)
         }
-        return list
+        return runs
     }
 
     /** Pauses and stops first, then resumes, then the screen going off, within one millisecond. */
