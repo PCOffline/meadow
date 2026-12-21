@@ -4,6 +4,7 @@ import dev.pcoffline.meadow.usage.ScreenEvent.Kind.PAUSED
 import dev.pcoffline.meadow.usage.ScreenEvent.Kind.RESUMED
 import dev.pcoffline.meadow.usage.ScreenEvent.Kind.SCREEN_OFF
 import dev.pcoffline.meadow.usage.ScreenEvent.Kind.STARTUP
+import dev.pcoffline.meadow.usage.ScreenEvent.Kind.STOPPED
 import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,7 +29,8 @@ class ForegroundTimeRandomLogTest {
             time += if (random.nextInt(4) == 0) 0 else 1 + random.nextInt(5_000).toLong()
             when (random.nextInt(10)) {
                 in 0..4 -> ScreenEvent(time, RESUMED, apps[random.nextInt(apps.size)], screens[random.nextInt(screens.size)])
-                in 5..7 -> ScreenEvent(time, PAUSED, apps[random.nextInt(apps.size)], screens[random.nextInt(screens.size)])
+                in 5..6 -> ScreenEvent(time, PAUSED, apps[random.nextInt(apps.size)], screens[random.nextInt(screens.size)])
+                7 -> ScreenEvent(time, STOPPED, apps[random.nextInt(apps.size)], screens[random.nextInt(screens.size)])
                 8 -> ScreenEvent(time, SCREEN_OFF, "android")
                 else -> ScreenEvent(time, STARTUP, "android")
             }
@@ -115,6 +117,41 @@ class ForegroundTimeRandomLogTest {
             val events = log(seed).map { it.copy(time = random.nextInt(200_000).toLong()) }
             val totals = ForegroundTime.totals(events, 0, 200_000)
             assertTrue("log $seed: $totals", totals.values.all { it > 0 })
+        }
+    }
+
+    @Test
+    fun `an app's visible time is never counted twice, and none of it is longer than the stretch (#243)`() = everyLog { seed, events, end ->
+        for (stops in listOf(true, false)) {
+            val visits = ForegroundTime.visibleVisits(events, 0, end, stops)
+            visits.forEach { (app, list) ->
+                list.zipWithNext().forEach { (a, b) -> assertTrue("log $seed, $app: $a and $b", a.end <= b.start) }
+                assertTrue("log $seed, $app", list.sumOf { it.length } <= end)
+            }
+            assertEquals("log $seed", visits.mapValues { (_, list) -> list.sumOf { it.length } }, ForegroundTime.visibleTotals(events, 0, end, stops))
+        }
+    }
+
+    @Test
+    fun `an app is visible at least while it is in front (#243)`() = everyLog { seed, events, end ->
+        for (stops in listOf(true, false)) {
+            val visible = ForegroundTime.visibleVisits(events, 0, end, stops)
+            ForegroundTime.visits(events, 0, end).forEach { (app, list) ->
+                list.forEach { v ->
+                    val covered = visible[app].orEmpty().filter { it.end > v.start && it.start < v.end }
+                        .sumOf { minOf(it.end, v.end) - maxOf(it.start, v.start) }
+                    assertEquals("log $seed, $app at $v", v.length, covered)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `nothing is visible from the screen going off until an app resumes (#243)`() = everyLog { seed, events, end ->
+        val visits = ForegroundTime.visibleVisits(events, 0, end).values.flatten()
+        for (off in events.filter { it.kind == SCREEN_OFF || it.kind == STARTUP }) {
+            val resumed = events.firstOrNull { it.kind == RESUMED && it.time > off.time }?.time ?: end
+            visits.forEach { assertTrue("log $seed: $it in ${off.time} to $resumed", it.end <= off.time || it.start >= resumed) }
         }
     }
 

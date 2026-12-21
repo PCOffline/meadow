@@ -1,6 +1,7 @@
 package dev.pcoffline.meadow.enforcement
 
 import android.app.Application
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -27,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +91,23 @@ class EngineBudgetsTest {
         assertNull(engine.todayUsage()["com.other"])
         // The week's limits and Stats count the same time later.
         assertEquals(40 * 60_000L, UsageHistory(app, UsageTracker(app), AppCatalog(app)).day(today)!![APP])
+    }
+
+    @Test
+    fun `a limited app counts while it is visible under another app's window, also for its caps (#243)`() {
+        val now = System.currentTimeMillis()
+        assumeTrue("the events are today's", now - Days.startMillis(today) > 5 * 60_000L)
+        val usm = shadowOf(app.getSystemService(UsageStatsManager::class.java))
+        usm.addEvent(APP, now - 120_000, UsageEvents.Event.ACTIVITY_RESUMED)
+        // Game Booster opens over it: the app pauses, but stays on screen.
+        usm.addEvent("com.samsung.android.game.gos", now - 100_000, UsageEvents.Event.ACTIVITY_RESUMED)
+        usm.addEvent(APP, now - 100_000, UsageEvents.Event.ACTIVITY_PAUSED)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 0, caps = listOf(TimeCap((1..7).toList(), 0, 1440, 10)))))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertTrue("${budget.usedTodayMs}", budget.usedTodayMs in 120_000L..130_000L)
+        assertTrue("${budget.capRemainingMs}", budget.capRemainingMs!! in (10 * 60_000L - 130_000L)..(10 * 60_000L - 120_000L))
+        // In front, it had only 20 seconds; the overlay keeps its own time in front.
+        assertTrue("${engine.todayUsage()}", engine.todayUsage()["com.samsung.android.game.gos"]!! in 100_000L..110_000L)
     }
 
     @Test
