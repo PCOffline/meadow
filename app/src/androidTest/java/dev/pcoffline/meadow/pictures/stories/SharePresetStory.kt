@@ -30,7 +30,7 @@ class SharePresetStory : Story("Save a preset that a Bumblebee shared") {
     private fun text(id: Int) = compose.activity.getString(id)
 
     private val noNights = LimitPreset("", "No nights", AppLimit("", "", 60, 0, schedule = Schedule((1..7).associateWith { listOf(TimeWindow(420, 1320)) })))
-    private fun card(from: String) = ChatMessage("m-$from", from, "Shared a preset: No nights", MessageKind.PRESET, null, Device.now, pending = false, preset = noNights)
+    private fun card(from: String) = ChatMessage("m-$from", from, "Shared a preset: No nights", MessageKind.PRESET, null, Device.now.toInstant().toEpochMilli(), pending = false, preset = noNights)
 
     @Test
     fun story() {
