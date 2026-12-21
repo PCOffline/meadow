@@ -67,16 +67,21 @@ class UpdateCheckWorkerTest {
 
     @Test
     fun `the settings are kept, and a fresh install has them as at first`() {
-        AppGraph.store.setUpdateEvery(7 * 24 * 60)
-        AppGraph.store.setUpdateOnMobile(true)
-        assertEquals(7 * 24 * 60, AppGraph.store.updateEveryMinutes.value)
-        assertEquals(true, AppGraph.store.updateOnMobile.value)
+        // One context for each store: AppGraph.store can hold an earlier test's.
+        val store = LocalStore(app)
+        store.setUpdateEvery(7 * 24 * 60)
+        store.setUpdateOnMobile(true)
+        assertEquals(7 * 24 * 60, store.updateEveryMinutes.value)
+        assertEquals(true, store.updateOnMobile.value)
         // Read again, as after a restart.
         val again = LocalStore(app)
         assertEquals(7 * 24 * 60, again.updateEveryMinutes.value)
         assertEquals(true, again.updateOnMobile.value)
-        AppGraph.store.clearAll()
-        assertEquals(12 * 60, AppGraph.store.updateEveryMinutes.value)
-        assertEquals(false, AppGraph.store.updateOnMobile.value)
+        again.clearAll()
+        assertEquals(12 * 60, again.updateEveryMinutes.value)
+        assertEquals(false, again.updateOnMobile.value)
+        val fresh = LocalStore(app)
+        assertEquals(12 * 60, fresh.updateEveryMinutes.value)
+        assertEquals(false, fresh.updateOnMobile.value)
     }
 }
