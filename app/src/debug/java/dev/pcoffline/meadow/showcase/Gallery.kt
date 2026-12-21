@@ -99,6 +99,7 @@ import androidx.compose.material.icons.outlined.TimerOff
 import java.time.DayOfWeek
 import dev.pcoffline.meadow.ui.limits.LimitEditor
 import dev.pcoffline.meadow.ui.limits.LimitEditorMenu
+import dev.pcoffline.meadow.ui.limits.LimitCardMessage
 import dev.pcoffline.meadow.ui.limits.PresetsList
 import dev.pcoffline.meadow.ui.limits.SavePresetDialog
 import dev.pcoffline.meadow.ui.components.flora.namedPlace
@@ -125,6 +126,7 @@ import java.time.LocalDate
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.pcoffline.meadow.data.Weather
 import dev.pcoffline.meadow.ui.components.LocalSkyWeather
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Debug builds only: every screen in each of its states, drawn from [DemoGarden], with the theme,
@@ -563,6 +565,14 @@ internal object Scenarios {
             Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtubeWithHours, LimitCardMode.SHARED, mine = true))) }
         },
         Scenario("Chats", "A shared preset") { Page { ChatContent(d.robin, d.chat, listOf(Demo.presetCard(Demo.presets[1]))) } },
+        Scenario("Chats", "A shared preset that I have") {
+            Page {
+                LimitCardMessage(
+                    d.chat.id, Demo.presetCard(Demo.presets[1]), mine = false, fromBumblebee = false, senderName = d.maya.displayName, onCopy = {},
+                    savePreset = { _, _ -> }, ownPresets = flowOf(Demo.presets),
+                )
+            }
+        },
         Scenario("Chats", "A preset I shared") { Page { ChatContent(d.robin, d.chat, listOf(Demo.presetCard(Demo.presets[0], mine = true))) } },
         Scenario("Chats", "A closed chat") { Page { ChatContent(d.robin, null, emptyList()) } },
         Scenario("Chats", "Loading") { Page { ChatContent(d.robin, null, emptyList(), loading = true) } },

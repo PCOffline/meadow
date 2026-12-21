@@ -29,10 +29,12 @@ import dev.pcoffline.meadow.ui.components.ShareCommitment
 import dev.pcoffline.meadow.ui.limits.BackTopBar
 import dev.pcoffline.meadow.ui.limits.LimitEditor
 import dev.pcoffline.meadow.ui.limits.LimitEditorMenu
+import dev.pcoffline.meadow.ui.limits.LimitCardMessage
 import dev.pcoffline.meadow.ui.limits.LimitEditorState
 import dev.pcoffline.meadow.ui.limits.PresetsList
 import dev.pcoffline.meadow.ui.limits.SavePresetDialog
 import dev.pcoffline.meadow.ui.settings.SettingsScreen
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -212,6 +214,32 @@ class PresetsScreenTest : ScreenTest() {
         node(R.string.preset_card_save).performScrollTo().performClick()
         compose.waitUntil(5_000) { saved.isNotEmpty() }
         assertEquals(listOf("No nights" to nights.limit), saved)
+    }
+
+    @Test
+    fun `a shared preset I have, by name in any case and by limit, says so in place of Save this preset`() {
+        val mine = nights.copy(name = "no NIGHTS")
+        show {
+            LimitCardMessage(
+                DemoGarden.chat.id, card(DemoGarden.maya.uid), mine = false, fromBumblebee = false, senderName = "Maya", onCopy = {},
+                savePreset = { _, _ -> }, ownPresets = flowOf(listOf(mine)),
+            )
+        }
+        node(R.string.preset_card_have).assertExists()
+        node(R.string.preset_card_save).assertDoesNotExist()
+        assertAccessible(requireHeading = false)
+    }
+
+    @Test
+    fun `a shared preset whose name I use for another limit can still be saved`() {
+        show {
+            LimitCardMessage(
+                DemoGarden.chat.id, card(DemoGarden.maya.uid), mine = false, fromBumblebee = false, senderName = "Maya", onCopy = {},
+                savePreset = { _, _ -> }, ownPresets = flowOf(listOf(work.copy(name = nights.name))),
+            )
+        }
+        node(R.string.preset_card_save).assertIsEnabled()
+        node(R.string.preset_card_have).assertDoesNotExist()
     }
 
     @Test

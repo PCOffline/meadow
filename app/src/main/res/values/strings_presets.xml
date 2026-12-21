@@ -20,6 +20,7 @@
     <string name="preset_deleted">Preset deleted</string>
     <string name="preset_card">Shared preset</string>
     <string name="preset_card_save">Save this preset</string>
+    <string name="preset_card_have">In your presets</string>
     <string name="preset_card_words">Shared a limit preset: %1$s</string>
     <string name="preset_week_of">The week of the preset %1$s</string>
     <string name="share_preset">My limit preset “%1$s”: %2$s</string>

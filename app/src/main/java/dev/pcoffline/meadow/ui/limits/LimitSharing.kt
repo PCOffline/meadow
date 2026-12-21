@@ -33,12 +33,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.ChangeOutcome
 import dev.pcoffline.meadow.data.ChatMessage
 import dev.pcoffline.meadow.data.LimitCardMode
+import dev.pcoffline.meadow.data.LimitPreset
 import dev.pcoffline.meadow.data.Sites
 import dev.pcoffline.meadow.ui.components.AppIcon
 import dev.pcoffline.meadow.ui.components.ErrorNote
@@ -128,13 +130,15 @@ fun LimitCardMessage(
     senderName: String,
     onCopy: (AppLimit) -> Unit,
     savePreset: suspend (name: String, limit: AppLimit) -> Unit = { n, l -> AppGraph.presets.saveCopy(n, l) },
+    // My own presets, so that a preset card I have already saved says so.
+    ownPresets: Flow<List<LimitPreset>> = remember { myPresets() },
 ) {
     val limit = message.limit ?: return
     val mode = message.limitMode ?: return
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         MeadowCard(Modifier.widthIn(max = 320.dp)) {
             if (mode == LimitCardMode.PRESET) {
-                PresetCardContent(message.presetName.orEmpty(), limit, mine, savePreset)
+                PresetCardContent(message.presetName.orEmpty(), limit, mine, savePreset, ownPresets)
             } else {
                 LimitCardContent(chatId, message, limit, mode, mine, fromBumblebee, senderName, onCopy)
             }
@@ -142,9 +146,20 @@ fun LimitCardMessage(
     }
 }
 
-/** A preset card (#255): its name, a small week and the whole limit. The person it was sent to can save it. */
+/**
+ * A preset card (#255): its name, a small week and the whole limit. The person it was sent to can
+ * save it. When they have a preset with the same name, in any case, and the same limit, the card
+ * says so in place of Save this preset.
+ */
 @Composable
-private fun PresetCardContent(name: String, limit: AppLimit, mine: Boolean, save: suspend (name: String, limit: AppLimit) -> Unit) {
+private fun PresetCardContent(
+    name: String,
+    limit: AppLimit,
+    mine: Boolean,
+    save: suspend (name: String, limit: AppLimit) -> Unit,
+    ownPresets: Flow<List<LimitPreset>>,
+) {
+    val own by ownPresets.collectAsStateWithLifecycle(emptyList())
     val action = rememberAction()
     val saved = stringResource(R.string.preset_saved)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,6 +168,10 @@ private fun PresetCardContent(name: String, limit: AppLimit, mine: Boolean, save
         LimitWeek(limit, height = CARD_WEEK_HEIGHT, description = stringResource(R.string.preset_week_of, name))
         Text(limitText(limit), style = MaterialTheme.typography.bodyMedium)
         if (mine) return@Column
+        if (own.any { it.name.equals(name, ignoreCase = true) && it.limit == limit }) {
+            Text(stringResource(R.string.preset_card_have), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
         OutlinedButton(
             onClick = { action.run(successMessage = saved) { save(name, limit) } },
             enabled = !action.busy,
