@@ -5,16 +5,23 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.pcoffline.meadow.AppGraph
+import dev.pcoffline.meadow.data.LocalStore
 import java.util.concurrent.TimeUnit
 
-/** Once a day, if automatic updates are on, looks for a new release and offers it in a notification. */
+/**
+ * At the interval that the person chose, if automatic updates are on, looks for a new release and
+ * offers it in a notification. WorkManager runs a missed check as soon as the network allows, and
+ * counts the next one from then.
+ */
 class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (!AppGraph.store.autoUpdate.value) return Result.success()
+        UpdatePrompt(AppGraph.store).checked()
         val update = AppGraph.updater.check() ?: return Result.success()
         val version = update.version.toString()
         if (AppGraph.store.notifiedUpdate != version && !UpdatePrompt(AppGraph.store).isDismissed(version)) {
@@ -25,13 +32,31 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 
     companion object {
-        private const val NAME = "meadow-update-check"
+        internal const val NAME = "meadow-update-check"
 
-        fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+        /** The intervals that a person can choose, in minutes: 4 hours, 12 hours, a day and a week. */
+        val EVERY_MINUTES = listOf(4 * 60, 12 * 60, 24 * 60, 7 * 24 * 60)
+
+        /** A check every [everyMinutes], on Wi-Fi, or on any network with [mobileData]. */
+        internal fun request(everyMinutes: Int, mobileData: Boolean): PeriodicWorkRequest =
+            PeriodicWorkRequestBuilder<UpdateCheckWorker>(everyMinutes.toLong(), TimeUnit.MINUTES)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(if (mobileData) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                        .build(),
+                )
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+
+        /**
+         * Schedules the check with the settings in [store]. Call it again after each change: the
+         * work that is there takes the new settings, and keeps when it last ran.
+         */
+        fun schedule(context: Context, store: LocalStore = AppGraph.store) {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request(store.updateEveryMinutes.value, store.updateOnMobile.value),
+            )
         }
     }
 }

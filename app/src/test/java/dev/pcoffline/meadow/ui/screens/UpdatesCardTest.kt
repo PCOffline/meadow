@@ -2,18 +2,28 @@ package dev.pcoffline.meadow.ui.screens
 
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.NetworkType
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.notifications.Notifier
 import dev.pcoffline.meadow.ui.settings.UpdatesCard
 import dev.pcoffline.meadow.update.FakeWeb
+import dev.pcoffline.meadow.update.UpdateCheckWorker
 import dev.pcoffline.meadow.update.Updater
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -130,12 +140,66 @@ class UpdatesCardTest : ScreenTest() {
         node(R.string.settings_updates_check).assertIsNotEnabled()
     }
 
+    @Before
+    fun initWork() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+    }
+
+    private fun scheduled() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(UpdateCheckWorker.NAME).get().single()
+
     @Test
-    fun `the daily check is a switch that is kept`() {
+    fun `the check is a switch that is kept`() {
         val updater = updater(FakeWeb { FakeWeb.Answer(404) })
         show { UpdatesCard(updater) }
         val before = AppGraph.store.autoUpdate.value
         node(R.string.settings_updates_auto).performClick()
         compose.runOnIdle { assertEquals(!before, AppGraph.store.autoUpdate.value) }
+    }
+
+    @Test
+    fun `how often and mobile data are kept, and reach the background check at once (#253)`() {
+        showScrolling { UpdatesCard(updater(FakeWeb { FakeWeb.Answer(404) })) }
+        // At first: every 12 hours, on Wi-Fi only.
+        node(R.string.settings_updates_how_often).assertExists()
+        node(R.string.settings_updates_every_12h).assertIsSelected()
+        node(R.string.settings_updates_mobile).assertIsOff()
+
+        node(R.string.settings_updates_every_4h).performScrollTo().performClick()
+        node(R.string.settings_updates_every_4h).assertIsSelected()
+        node(R.string.settings_updates_every_12h).assertIsNotSelected()
+        compose.runOnIdle { assertEquals(4 * 60, AppGraph.store.updateEveryMinutes.value) }
+        assertEquals(TimeUnit.HOURS.toMillis(4), scheduled().periodicityInfo?.repeatIntervalMillis)
+
+        node(R.string.settings_updates_mobile).performScrollTo().performClick()
+        node(R.string.settings_updates_mobile).assertIsOn()
+        compose.runOnIdle { assertEquals(true, AppGraph.store.updateOnMobile.value) }
+        assertEquals(NetworkType.CONNECTED, scheduled().constraints.requiredNetworkType)
+
+        // A second pick of another kind, after the first two: each edit takes.
+        node(R.string.settings_updates_weekly).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(7 * 24 * 60, AppGraph.store.updateEveryMinutes.value) }
+        assertEquals(TimeUnit.DAYS.toMillis(7), scheduled().periodicityInfo?.repeatIntervalMillis)
+        assertEquals(NetworkType.CONNECTED, scheduled().constraints.requiredNetworkType)
+        assertAccessible(requireHeading = false)
+    }
+
+    @Test
+    fun `with checks off, how often and mobile data are off and keep their choice (#253)`() {
+        AppGraph.store.setUpdateEvery(24 * 60)
+        AppGraph.store.setAutoUpdate(false)
+        showScrolling { UpdatesCard(updater(FakeWeb { FakeWeb.Answer(404) })) }
+        node(R.string.settings_updates_auto).assertIsOff()
+        for (id in listOf(R.string.settings_updates_every_4h, R.string.settings_updates_every_12h, R.string.settings_updates_daily, R.string.settings_updates_weekly)) {
+            node(id).assertIsNotEnabled()
+        }
+        node(R.string.settings_updates_daily).assertIsSelected()
+        node(R.string.settings_updates_mobile).assertIsNotEnabled()
+
+        node(R.string.settings_updates_weekly).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(24 * 60, AppGraph.store.updateEveryMinutes.value) }
+
+        node(R.string.settings_updates_auto).performScrollTo().performClick()
+        node(R.string.settings_updates_weekly).assertIsEnabled()
+        node(R.string.settings_updates_mobile).assertIsEnabled()
     }
 }

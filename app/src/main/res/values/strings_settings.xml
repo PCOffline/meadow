@@ -33,7 +33,13 @@
 
     <string name="settings_updates_title">Updates</string>
     <string name="settings_updates_version">You have Meadow %1$s.</string>
-    <string name="settings_updates_auto">Check for updates daily</string>
+    <string name="settings_updates_auto">Check for updates</string>
+    <string name="settings_updates_how_often">How often</string>
+    <string name="settings_updates_every_4h">Every 4 hours</string>
+    <string name="settings_updates_every_12h">Every 12 hours</string>
+    <string name="settings_updates_daily">Daily</string>
+    <string name="settings_updates_weekly">Weekly</string>
+    <string name="settings_updates_mobile">Check on mobile data</string>
     <string name="settings_updates_check">Check now</string>
     <string name="settings_updates_checking">Looking for updates…</string>
     <string name="settings_updates_current">You\'re up to date\u00A0🌿</string>

@@ -54,13 +54,32 @@ class UpdatePromptTest {
     }
 
     @Test
-    fun `Meadow asks GitHub as it opens at most once in 30 minutes`() {
+    fun `Meadow asks GitHub as it opens only when the last check is older than the chosen interval (#253)`() {
+        // Every 12 hours at first.
         assertTrue(prompt.shouldCheck())
         prompt.checked()
-        now += UpdatePrompt.GAP_MS - 1
+        now += 12 * HOUR - 1
         assertFalse(prompt.shouldCheck())
         now += 1
         assertTrue(prompt.shouldCheck())
+
+        AppGraph.store.setUpdateEvery(4 * 60)
+        prompt.checked()
+        now += 4 * HOUR - 1
+        assertFalse(prompt.shouldCheck())
+        now += 1
+        assertTrue(prompt.shouldCheck())
+
+        AppGraph.store.setUpdateEvery(7 * 24 * 60)
+        prompt.checked()
+        now += 6 * 24 * HOUR
+        assertFalse(prompt.shouldCheck())
+        now += 24 * HOUR
+        assertTrue(prompt.shouldCheck())
+    }
+
+    private companion object {
+        const val HOUR = 60 * 60_000L
     }
 
     @Test

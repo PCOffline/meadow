@@ -83,6 +83,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   placeholder text stops matching: the typed text takes the placeholder's place.
 - Make each test pass whatever ran before it in the same JVM. An earlier `EmulatorTest` can set
   up Firebase. Put state that a test sets in `AppGraph.store` back in a `finally` block.
+- Use one context for each store in a test. `AppGraph.store` is made once for the whole test JVM,
+  so it can hold an earlier test's `Application`. A `LocalStore(app)` made next to it reads other
+  preferences, and doesn't see what `AppGraph.store` wrote.
 - Give each test app its own package name. The app catalog and the usage log keep their data for
   the whole test run.
 - Look at a new layout or animation before you push. In a scratch Robolectric test, add
