@@ -19,6 +19,7 @@ import dev.pcoffline.meadow.data.LimitPreset
 import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeWindow
+import dev.pcoffline.meadow.pictures.Device
 import dev.pcoffline.meadow.ui.limits.PresetCardMessage
 import org.junit.Test
 
