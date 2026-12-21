@@ -115,13 +115,26 @@ class ThemeLooksTest : ScreenTest() {
     }
 
     @Test
-    fun `the flowers on the hills are the theme's plants, each on a stem`() {
-        show(GardenTheme.LAVENDER) { MeadowHills(Modifier.size(411.dp, 200.dp)) }
-        val shot = compose.onNode(isRoot()).captureToImage().toPixelMap()
-        val stem = Soils.getValue(GardenTheme.LAVENDER).stem.color
-        assertTrue("stems on the hills: ${shot.count(stem)}", shot.count(stem) > 10)
-        // Lavender, the field's own plant, among them.
-        assertTrue(shot.count(plantsOf(GardenTheme.LAVENDER).first().petal.color) > 10)
+    fun `the flowers on the hills have five petals and a middle, with no stem, in each theme but the forest (#217)`() {
+        var theme by mutableStateOf(GardenTheme.MEADOW)
+        show { MeadowTheme(theme, DarkMode.LIGHT) { MeadowHills(Modifier.size(411.dp, 200.dp)) } }
+        for (each in GardenTheme.entries.filter { it != GardenTheme.MUSHROOM }) {
+            theme = each
+            compose.waitForIdle()
+            val shot = compose.onNode(isRoot()).captureToImage().toPixelMap()
+            val colours = gardenColors(each, dark = false)
+            val stem = Soils.getValue(each).stem.color
+            // Counted only where no petal or middle has the stem's colour.
+            val alike = (colours.petals + colours.hearts).any { abs(it.red - stem.red) < 0.05f && abs(it.green - stem.green) < 0.05f && abs(it.blue - stem.blue) < 0.05f }
+            if (!alike) assertEquals("stems in $each", 0, shot.count(stem))
+            assertTrue("petals in $each: ${shot.count(colours.petals.first())}", shot.count(colours.petals.first()) > 100)
+            assertTrue("middles in $each: ${shot.count(colours.hearts[1])}", shot.count(colours.hearts[1]) > 10)
+        }
+        // The mushroom forest keeps its toadstools, on pale stalks.
+        theme = GardenTheme.MUSHROOM
+        compose.waitForIdle()
+        val forest = compose.onNode(isRoot()).captureToImage().toPixelMap()
+        assertTrue("toadstool stalks: ${forest.count(Color(0xFFF3E9D8))}", forest.count(Color(0xFFF3E9D8)) > 10)
     }
 
     @Test
