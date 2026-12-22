@@ -68,6 +68,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   one, with the values of the first composition.
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
+- Handle the cases that real phones and logs produce. Before you add a guard or a test for an
+  edge case, find a device, a log or an Android source that produces it.
 
 ## Tests
 
@@ -186,12 +188,17 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - A stacked pull request: when its base is squash-merged, merge `main` into it. Compare the old
   base with `main` (`git diff <old base> origin/main`). For each file that `main` changed only
   through the base, take your branch's side of each conflict. Then set the base to `main`.
+  Then compare the merge with your branch's old head (`git diff <old head> -- app/src`): it shows
+  only what `main` added. Git can merge a squashed block in a second time, with no conflict.
 - After each merge in a stack, check each pull request above it at once. Deleting a base branch
   closes the pull requests on it. To reopen one, push its old base branch again, reopen it, and
   set its base to `main`.
 - CodeQL runs only on pull requests to `main`, and a ruleset needs its results before a merge.
   A new base doesn't start it. When you set a pull request's base to `main`, push to it after
   that: merge `main` into it when `main` has moved.
+- Post a release note comment only when `problems(parse_note(text))` in
+  `.github/scripts/release_notes.py` is empty. It returns a list and exits with 0, so a `&&`
+  after it posts a bad note too. To fix a posted note, edit that comment.
 - Deliver reads only the pull requests whose commits are on `main`. When a stacked pull request
   merges into its base branch, cover its change in the release note of the pull request that
   brings it to `main`, and name it in `Replaces`.
