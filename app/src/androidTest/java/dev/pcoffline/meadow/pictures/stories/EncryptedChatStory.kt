@@ -49,7 +49,7 @@ class EncryptedChatStory : Story("Chats are end-to-end encrypted") {
         show(firstCaption = "Robin has the update. Maya doesn't yet, so the chat looks as before.") {
             ChatContent(robin, chat.value, messages.value, pictureFile = { photoFile() })
         }
-        step("Maya updates. A line shows where encryption starts, and older messages say Not encrypted.") {
+        step("Maya updates. A line shows where encryption starts.") {
             chat.value = chat.value.copy(keys = mapOf(robin.uid to key, maya.uid to key))
         }
         step("New messages go below the line, end-to-end encrypted.") {
