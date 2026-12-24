@@ -13,6 +13,7 @@ import dev.pcoffline.meadow.data.SiteClock
 import dev.pcoffline.meadow.data.WeatherRepository
 import dev.pcoffline.meadow.data.AuthRepository
 import dev.pcoffline.meadow.data.Backend
+import dev.pcoffline.meadow.data.ChatKeys
 import dev.pcoffline.meadow.data.Connectivity
 import dev.pcoffline.meadow.data.ChatMedia
 import dev.pcoffline.meadow.data.ChatRepository
