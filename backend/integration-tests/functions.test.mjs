@@ -1051,6 +1051,25 @@ describe("chat and alerts", () => {
     assert.equal(long.sealed, undefined);
   });
 
+  test("an encrypted picture's push says a photo came, and carries no key (#256)", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    const chatId = [sam.uid, bee.uid].toSorted().join("_");
+    await admin((db) => addDoc(collection(db, `chats/${chatId}/messages`), {
+      senderId: sam.uid, kind: "image", path: `chats/${chatId}/${sam.uid}/sealed12.jpg`, width: 640, height: 480, gif: false,
+      sealed: "c2VhbGVk", from: "A".repeat(43) + "=", to: "B".repeat(43) + "=", createdAt: serverTimestamp(),
+    }));
+    const [push] = await eventually(async () => {
+      const pushes = await outbox(bee.uid, "chat");
+      assert.equal(pushes.length, 1);
+      return pushes;
+    });
+    assert.equal(push.body, "📷 Photo");
+    assert.equal(push.sealed, undefined);
+    assert.equal(push.keyFrom, undefined);
+  });
+
   test("a chat keeps no copy of a message's words, even from an older app", async () => {
     const sam = await person("Sam");
     const bee = await person("Bee");

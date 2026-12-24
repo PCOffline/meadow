@@ -24,8 +24,9 @@ import java.util.UUID
 
 /**
  * Photos and GIFs in chats. They live in the chat's own folder in Storage, which only its two
- * people can read, and are fetched with their sign-in rather than a shareable link. This phone
- * keeps a copy of each it has shown, in its cache, until signing out.
+ * people can read, and are fetched with their sign-in rather than a shareable link. In a chat that
+ * encrypts, each goes end-to-end encrypted with its own key (#256). This phone keeps an opened
+ * copy of each it has shown, in its cache, until signing out.
  */
 class ChatMedia(private val context: Context) {
     private val storage by lazy { FirebaseStorage.getInstance() }
@@ -64,29 +65,39 @@ class ChatMedia(private val context: Context) {
 
     /**
      * Uploads [picture] to my folder in [chatId], returning where it went. It's noted first, as
-     * storage.rules requires, so the backend deletes it if no message ever sends it.
+     * storage.rules requires, so the backend deletes it if no message ever sends it. With [key],
+     * it goes end-to-end encrypted (#256).
      */
-    suspend fun upload(uid: String, chatId: String, picture: Prepared): String {
+    suspend fun upload(uid: String, chatId: String, picture: Prepared, key: ByteArray? = null): String {
         val path = pathFor(chatId, uid, UUID.randomUUID().toString().replace("-", ""), picture.gif)
         db.collection("chatUploads").document(noteIdFor(path))
             .set(mapOf("path" to path, "at" to FieldValue.serverTimestamp())).await()
         val ref = storage.reference.child(path)
-        val type = if (picture.gif) "image/gif" else "image/jpeg"
-        ref.putBytes(picture.bytes, StorageMetadata.Builder().setContentType(type).build()).await()
+        val bytes = key?.let { ChatSeal.sealPicture(it, picture.bytes, path) } ?: picture.bytes
+        val type = when {
+            key != null -> SEALED_TYPE
+            picture.gif -> "image/gif"
+            else -> "image/jpeg"
+        }
+        ref.putBytes(bytes, StorageMetadata.Builder().setContentType(type).build()).await()
         cacheFile(path).apply { parentFile?.mkdirs() }.writeBytes(picture.bytes)
         return path
     }
 
-    /** This phone's copy of [path], fetched the first time. Null once it's gone (its chat closed). */
-    suspend fun file(path: String): File? = synchronized(downloads) { downloads.getOrPut(path) { Mutex() } }.withLock {
+    /**
+     * This phone's copy of [path], fetched the first time and opened with [key] when it is
+     * encrypted. Null once it's gone (its chat closed), or when [key] doesn't open it.
+     */
+    suspend fun file(path: String, key: String? = null): File? = synchronized(downloads) { downloads.getOrPut(path) { Mutex() } }.withLock {
         val file = cacheFile(path)
         if (file.exists()) return@withLock file
-        val bytes = try {
+        val fetched = try {
             download(path)
         } catch (e: StorageException) {
             if (e.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) return@withLock null
             throw e
         }
+        val bytes = opened(fetched, path, key) ?: return@withLock null
         withContext(Dispatchers.IO) {
             file.parentFile?.mkdirs()
             file.writeBytes(bytes)
@@ -107,6 +118,15 @@ class ChatMedia(private val context: Context) {
         /** Must stay under the limit in storage.rules (5 MB). */
         const val MAX_BYTES = 4 * 1024 * 1024
         private const val DIR = "chat-media"
+
+        /** The type an encrypted picture is stored as (storage.rules). */
+        const val SEALED_TYPE = "application/octet-stream"
+
+        /** [bytes] as fetched from [path], opened with [key] (Base64) when it has one. */
+        fun opened(bytes: ByteArray, path: String, key: String?): ByteArray? {
+            if (key == null) return bytes
+            return ChatSeal.decode(key)?.let { ChatSeal.openPicture(it, bytes, path) }
+        }
 
         /** Where a picture goes: the chat's folder, then the sender's, as storage.rules requires. */
         fun pathFor(chatId: String, uid: String, id: String, gif: Boolean) = "chats/$chatId/$uid/$id.${if (gif) "gif" else "jpg"}"

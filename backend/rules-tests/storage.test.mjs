@@ -83,6 +83,14 @@ test("chat photos are seen only by the two in the chat, and added only by each t
   await assertFails(uploadBytes(ref(storageOf("sam"), "chats/bee_sam/sam/page1234.jpg"), jpeg(), { contentType: "text/html" }));
 });
 
+test("an encrypted chat picture is stored as plain bytes, which no browser runs (#256)", async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "chats/bee_sam"), { participants: ["bee", "sam"] }));
+  await note("chats/bee_sam/sam/sealed12.jpg");
+  await assertSucceeds(uploadBytes(ref(storageOf("sam"), "chats/bee_sam/sam/sealed12.jpg"), jpeg(), { contentType: "application/octet-stream" }));
+  await assertSucceeds(getBytes(ref(storageOf("bee"), "chats/bee_sam/sam/sealed12.jpg")));
+  await assertFails(getBytes(ref(storageOf("stranger"), "chats/bee_sam/sam/sealed12.jpg")));
+});
+
 test("a chat photo not noted first is refused, so none escapes the sweep of unsent ones", async () => {
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "chats/bee_sam"), { participants: ["bee", "sam"] }));
   await assertFails(uploadBytes(ref(storageOf("sam"), "chats/bee_sam/sam/unnoted1.jpg"), jpeg(), image));
