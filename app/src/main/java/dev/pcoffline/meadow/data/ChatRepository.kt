@@ -77,10 +77,25 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
     private fun missingKey(chat: Chat?, uid: String, mine: Identity?): Map<String, Any> =
         if (chat != null && mine != null && chat.keys[uid] == null) mapOf("publicKeys.$uid" to mine.publicText) else emptyMap()
 
-    /** Sends a picture already uploaded to [picture]'s path. Throws if the server refuses it. */
-    suspend fun sendPicture(chatId: String, picture: ChatPicture) {
+    /** Whether a picture sent in [chat] now goes end-to-end encrypted: both people have a key. */
+    fun encrypts(chat: Chat?): Boolean {
+        val uid = backend.uid ?: return false
+        return identity.value != null && chat != null && ChatSeal.publicKey(chat.keys[chat.otherId(uid)]) != null
+    }
+
+    /**
+     * Sends a picture already uploaded to [picture]'s path. Its key, when it has one, goes sealed
+     * to the other person in [chat], as words do. Throws if the server refuses it.
+     */
+    suspend fun sendPicture(chatId: String, picture: ChatPicture, chat: Chat? = null) {
         val uid = backend.requireUid()
         val chatRef = chats.document(chatId)
+        val mine = identity.value
+        val sealedKey = picture.key?.let { key ->
+            val theirs = requireNotNull(chat?.let { ChatSeal.publicKey(it.keys[it.otherId(uid)]) }) { "No key to seal the picture to" }
+            val sealed = ChatSeal.seal(requireNotNull(mine), theirs, chatId, uid, key)
+            mapOf("sealed" to sealed.sealed, "from" to sealed.from, "to" to sealed.to)
+        }.orEmpty()
         val batch = backend.db.batch()
         batch.set(
             chatRef.collection("messages").document(),
@@ -92,9 +107,9 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
                 "height" to picture.height,
                 "gif" to picture.gif,
                 "createdAt" to FieldValue.serverTimestamp(),
-            ),
+            ) + sealedKey,
         )
-        batch.update(chatRef, summaryOf(uid))
+        batch.update(chatRef, summaryOf(uid) + missingKey(chat, uid, mine))
         batch.commit().awaitWrite()
     }
 
@@ -160,8 +175,9 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
         /** [message] with its encrypted words opened by [mine], or marked [ChatMessage.unreadable]. */
         fun opened(message: ChatMessage, mine: Identity?, chatId: String): ChatMessage {
             val sealed = message.sealed ?: return message
-            val text = mine?.let { ChatSeal.open(it, sealed, chatId, message.senderId) }
-            return if (text != null) message.copy(text = text) else message.copy(unreadable = true)
+            val text = mine?.let { ChatSeal.open(it, sealed, chatId, message.senderId) } ?: return message.copy(unreadable = true)
+            // A picture's message holds its key, not words.
+            return if (message.picture != null) message.copy(picture = message.picture.copy(key = text)) else message.copy(text = text)
         }
     }
 }

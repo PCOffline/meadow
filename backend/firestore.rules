@@ -403,14 +403,23 @@ service cloud.firestore {
             && publicKey(request.resource.data.to);
         }
         // A photo or GIF the sender uploaded to this chat's own folder in Storage.
+        // A picture. An end-to-end encrypted one (#256) also has its key, sealed like words.
         function imageMessage() {
-          return request.resource.data.keys().hasOnly(['senderId', 'kind', 'createdAt', 'path', 'width', 'height', 'gif'])
+          return request.resource.data.keys().hasOnly(['senderId', 'kind', 'createdAt', 'path', 'width', 'height', 'gif', 'sealed', 'from', 'to'])
             && request.resource.data.kind == 'image'
             && request.resource.data.path is string
             && request.resource.data.path.matches('chats/' + chatId + '/' + me() + '/[A-Za-z0-9_-]{8,64}[.](jpg|gif)')
             && request.resource.data.width is int && request.resource.data.width > 0 && request.resource.data.width <= 8192
             && request.resource.data.height is int && request.resource.data.height > 0 && request.resource.data.height <= 8192
-            && request.resource.data.gif is bool;
+            && request.resource.data.gif is bool
+            && (!('sealed' in request.resource.data) || sealedKey());
+        }
+        function sealedKey() {
+          return request.resource.data.sealed is string
+            && request.resource.data.sealed.size() > 0
+            && request.resource.data.sealed.size() <= 200
+            && publicKey(request.resource.data.get('from', null))
+            && publicKey(request.resource.data.get('to', null));
         }
         // A limit card: a limit shared as it is, or one suggested to the other person. Its words
         // ("Shared a limit for Instagram") are for app versions that can't show a card.

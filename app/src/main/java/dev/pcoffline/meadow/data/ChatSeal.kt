@@ -4,6 +4,7 @@ import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.X25519
 import java.security.GeneralSecurityException
+import java.security.SecureRandom
 import java.util.Base64
 
 /** This phone's identity key pair for chats (#256). Only [public] leaves the phone, except in the key backup. */
@@ -69,6 +70,19 @@ object ChatSeal {
         } catch (_: GeneralSecurityException) {
             null
         }
+    }
+
+    /** A new key for one picture. It travels inside the picture's message, sealed like words. */
+    fun newPictureKey(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
+
+    /** [bytes] of a picture sealed with [key], bound to the [path] it is stored at. */
+    fun sealPicture(key: ByteArray, bytes: ByteArray, path: String): ByteArray = AesGcmJce(key).encrypt(bytes, path.toByteArray())
+
+    /** The picture in [sealed], or null when [key] doesn't open it, or it was moved or changed. */
+    fun openPicture(key: ByteArray, sealed: ByteArray, path: String): ByteArray? = try {
+        AesGcmJce(key).decrypt(sealed, path.toByteArray())
+    } catch (_: GeneralSecurityException) {
+        null
     }
 
     /**

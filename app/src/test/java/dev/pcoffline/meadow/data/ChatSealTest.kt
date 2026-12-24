@@ -73,6 +73,19 @@ class ChatSealTest {
     }
 
     @Test
+    fun `a picture opens only with its own key, at its own path`() {
+        val key = ChatSeal.newPictureKey()
+        val photo = byteArrayOf(1, 2, 3, 4, 5)
+        val path = "chats/bee_robin/robin/abcdefgh12.jpg"
+        val sealed = ChatSeal.sealPicture(key, photo, path)
+        assertTrue(photo.toList() !in sealed.toList().windowed(photo.size))
+        assertArrayEquals(photo, ChatSeal.openPicture(key, sealed, path))
+        assertNull(ChatSeal.openPicture(ChatSeal.newPictureKey(), sealed, path))
+        assertNull(ChatSeal.openPicture(key, sealed, "chats/bee_robin/bee/abcdefgh12.jpg"))
+        assertNotEquals(key.toList(), ChatSeal.newPictureKey().toList())
+    }
+
+    @Test
     fun `a chat push gets its words opened into its body`() {
         val sealed = ChatSeal.seal(robin, bee.public, chatId, "robin", "x".repeat(400))
         val push = mapOf(
@@ -110,5 +123,22 @@ class ExportOpenedChatsTest {
         // The encrypted words stay too, as the server holds them.
         assertTrue(sealed.sealed in opened)
         assertEquals(export, ProfileRepository.openedChats(export, null))
+    }
+
+    @Test
+    fun `an export opens the key of each encrypted picture, and gives the picture no words`() {
+        val robin = ChatSeal.newIdentity()
+        val bee = ChatSeal.newIdentity()
+        val key = ChatSeal.encode(ChatSeal.newPictureKey())
+        val sealed = ChatSeal.seal(bee, robin.public, "bee_robin", "bee", key)
+        val json = """{ "profile": {}, "conversations": [ { "id": "bee_robin", "messages": [
+            { "senderId": "bee", "kind": "image", "path": "chats/bee_robin/bee/plain123.jpg" },
+            { "senderId": "bee", "kind": "image", "path": "chats/bee_robin/bee/sealed12.jpg", "sealed": "${sealed.sealed}", "from": "${sealed.from}", "to": "${sealed.to}" }
+        ] } ] }"""
+        assertEquals(mapOf("chats/bee_robin/bee/sealed12.jpg" to key), ProfileRepository.pictureKeys(json, robin))
+        assertEquals(emptyMap<String, String>(), ProfileRepository.pictureKeys(json, ChatSeal.newIdentity()))
+        assertEquals(emptyMap<String, String>(), ProfileRepository.pictureKeys(json, null))
+        val opened = ProfileRepository.openedChats(kotlinx.serialization.json.Json.parseToJsonElement(json), robin).toString()
+        assertTrue(key !in opened)
     }
 }

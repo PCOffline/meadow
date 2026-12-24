@@ -63,8 +63,8 @@ class ChatPicturesTest : ScreenTest() {
             picture("p2", DemoGarden.robin.uid, "chats/c/robin/bbbbbbbb.gif", gif = true),
         )
         show {
-            ChatContent(DemoGarden.robin, DemoGarden.chat, messages, pictureFile = { path ->
-                if (path.endsWith(".jpg")) {
+            ChatContent(DemoGarden.robin, DemoGarden.chat, messages, pictureFile = { picture ->
+                if (picture.path.endsWith(".jpg")) {
                     null
                 } else {
                     tries++

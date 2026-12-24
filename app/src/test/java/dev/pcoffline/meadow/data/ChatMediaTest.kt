@@ -22,6 +22,17 @@ class ChatMediaTest {
     }
 
     @Test
+    fun `a fetched picture is opened with its key, and a plain one stays as it is`() {
+        val key = ChatSeal.newPictureKey()
+        val path = "chats/chat1/robin/0123456789abcdef.jpg"
+        val photo = byteArrayOf(9, 8, 7)
+        val sealed = ChatSeal.sealPicture(key, photo, path)
+        assertArrayEquals(photo, ChatMedia.opened(sealed, path, ChatSeal.encode(key)))
+        assertArrayEquals(photo, ChatMedia.opened(photo, path, null))
+        assertEquals(null, ChatMedia.opened(sealed, path, ChatSeal.encode(ChatSeal.newPictureKey())))
+    }
+
+    @Test
     fun `a picture's note is named after its path, as the rules require`() {
         val id = ChatMedia.noteIdFor("chats/a1_b2/a1/0123456789abcdef.jpg")
         assertEquals("chats~a1_b2~a1~0123456789abcdef.jpg", id)

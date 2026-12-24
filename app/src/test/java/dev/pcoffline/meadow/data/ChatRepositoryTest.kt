@@ -177,6 +177,43 @@ class ChatRepositoryTest : EmulatorTest() {
     }
 
     @Test
+    fun `in a chat that encrypts, a picture's key goes sealed and only the two open it`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        val robinKey = ChatSeal.newIdentity()
+        val beeKey = ChatSeal.newIdentity()
+        val asBee = ChatRepository(backend, MutableStateFlow(beeKey))
+        val asRobin = ChatRepository(backend, MutableStateFlow(robinKey))
+        val pictureKey = ChatSeal.encode(ChatSeal.newPictureKey())
+        val picture = ChatPicture("chats/$chatId/${robin.uid}/sealed1234.jpg", width = 640, height = 480, gif = false, key = pictureKey)
+
+        onBackend { asBee.publishKey(bee.uid, beeKey, replace = false) }
+        signInAs(robin)
+        onBackend {
+            asRobin.publishKey(robin.uid, robinKey, replace = false)
+            val chat = asRobin.chat(chatId).firstWhere { it?.encrypted == true }!!
+            assertTrue(asRobin.encrypts(chat))
+            asRobin.sendPicture(chatId, picture, chat)
+            val stored = backend.db.collection("chats").document(chatId).collection("messages")
+                .whereEqualTo("kind", "image").get().await().documents.single()
+            assertTrue(pictureKey !in stored.data.orEmpty().values.map { it.toString() })
+        }
+        signInAs(bee)
+        onBackend {
+            val opened = asBee.messages(chatId).firstWhere { list -> list.any { it.kind == MessageKind.IMAGE && !it.pending } }
+                .single { it.kind == MessageKind.IMAGE }
+            assertEquals(picture, opened.picture)
+            assertEquals("", opened.text)
+            val lost = ChatRepository(backend, MutableStateFlow(ChatSeal.newIdentity())).messages(chatId)
+                .firstWhere { list -> list.any { it.kind == MessageKind.IMAGE } }.single { it.kind == MessageKind.IMAGE }
+            assertTrue(lost.unreadable)
+            assertNull(lost.picture?.key)
+        }
+    }
+
+    @Test
     fun `a phone puts its key only where none of the person's is, unless it is the phone's first time`() {
         val robin = person("Robin")
         val bee = person("Bee")
