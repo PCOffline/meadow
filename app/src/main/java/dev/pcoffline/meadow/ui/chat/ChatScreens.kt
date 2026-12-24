@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.onLongClick
 import dev.pcoffline.meadow.ui.LocalSnackbar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,6 +105,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +120,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -160,7 +166,16 @@ class ChatViewModel(private val chatId: String, private val myUid: String) : Vie
 
     suspend fun askBee(uid: String, offer: Boolean) = AppGraph.social.inviteFromChat(uid, offer)
 
-    suspend fun send(text: String) = AppGraph.chats.send(chatId, text)
+    suspend fun send(text: String) = AppGraph.chats.send(chatId, text, chat.value?.chat)
+
+    init {
+        // Puts my chat key on the chat if it has none of mine yet (#256).
+        viewModelScope.launch {
+            val chat = combine(AppGraph.chats.chat(chatId), AppGraph.chatKeys.identity) { chat, mine -> chat.takeIf { mine != null } }
+                .filterNotNull().first()
+            AppGraph.chats.publishKey(chat)
+        }
+    }
 
     private val _uploading = MutableStateFlow(0)
 
@@ -272,6 +287,35 @@ private fun NewLine(modifier: Modifier) {
     }
 }
 
+/** Where end-to-end encryption starts in a chat (#256). */
+@Composable
+private fun EncryptedLine(modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+        Text(
+            stringResource(R.string.chat_encrypted_line),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp),
+        )
+    }
+}
+
+/** Under words or a picture sent before the chat encrypted (#256). */
+@Composable
+private fun NotEncrypted(modifier: Modifier) {
+    Text(
+        stringResource(R.string.chat_not_encrypted),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = 18.dp, vertical = 2.dp),
+    )
+}
+
 /**
  * A conversation, drawn from plain state (also used for previews and screenshots).
  * [onSend] gets the draft, which clears at once, and a callback to run if it fails to send (shown
@@ -329,8 +373,16 @@ fun ChatContent(
         readAt?.let { read -> messages.firstOrNull { it.senderId != profile.uid && it.createdAtMillis > read }?.id }
     }
     val reversed = messages.asReversed()
+    // The encryption line (#256) shows above the first encrypted words. With none yet in a chat
+    // that encrypts, it shows below the last message, where the next words will go.
+    val firstSealed = reversed.indexOfLast { it.sealed != null }.takeIf { it >= 0 }
+    val lineAtEnd = firstSealed == null && chat?.encrypted == true
+    val lineShown = firstSealed != null || lineAtEnd
     // In the list, the "New" line comes right after its message, so it shows just above it.
-    val newLineIndex = firstNewId?.let { id -> reversed.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.plus(1) }
+    // The encryption line goes before it when it is lower down.
+    val newLineIndex = firstNewId?.let { id -> reversed.indexOfFirst { it.id == id }.takeIf { it >= 0 } }?.let { at ->
+        at + 1 + (if (lineAtEnd) 1 else 0) + (if (firstSealed != null && firstSealed < at) 1 else 0)
+    }
 
     // The list is held at its bottom, the latest message (item 0). With new messages, it opens at
     // the "New" line, near the top, instead. Pictures and cards that grow as they load push older
@@ -387,10 +439,11 @@ fun ChatContent(
                 reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
             ) {
+                if (lineAtEnd) item(key = "encrypted-line") { EncryptedLine(Modifier.animateItem()) }
                 // Newest first, drawn from the bottom up.
-                reversed.forEach { message ->
+                reversed.forEachIndexed { index, message ->
                     item(key = message.id) {
-                        Box(Modifier.animateItem()) {
+                        Column(Modifier.animateItem()) {
                             when (message.kind) {
                                 MessageKind.REQUEST -> message.requestId?.let { requestCard(it, message.senderId == profile.uid) }
                                 MessageKind.SYSTEM -> SystemMessage(message)
@@ -404,9 +457,14 @@ fun ChatContent(
                                     )
                                 }
                             }
+                            // Words and pictures sent in plain text, in a chat that encrypts.
+                            if (lineShown && message.sealed == null && (message.kind == MessageKind.TEXT || message.kind == MessageKind.IMAGE)) {
+                                NotEncrypted(Modifier.align(if (message.senderId == profile.uid) Alignment.End else Alignment.Start))
+                            }
                         }
                     }
                     if (message.id == firstNewId) item(key = "new-line") { NewLine(Modifier.animateItem()) }
+                    if (index == firstSealed) item(key = "encrypted-line") { EncryptedLine(Modifier.animateItem()) }
                 }
                 // The last item, so it shows above the messages, as the chat's top.
                 if (chat == null && !loading) {
@@ -607,6 +665,7 @@ private fun PictureViewer(picture: ViewedPicture, onDismiss: () -> Unit) {
 
 @Composable
 private fun Bubble(message: ChatMessage, mine: Boolean) {
+    if (message.unreadable) return UnreadableBubble(message, mine)
     val copy = rememberCopyMessage(message.text)
     val copyLabel = stringResource(R.string.chat_copy_message)
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -634,6 +693,39 @@ private fun Bubble(message: ChatMessage, mine: Boolean) {
             Text(message.text, style = MaterialTheme.typography.bodyLarge)
             Text(
                 if (message.pending) stringResource(R.string.chat_sending) else relativeTime(message.createdAtMillis),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.End),
+            )
+        }
+    }
+}
+
+/** Encrypted words sealed to a key that this phone doesn't have (#256). */
+@Composable
+private fun UnreadableBubble(message: ChatMessage, mine: Boolean) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(
+            Modifier.widthIn(max = 300.dp)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(
+                        topStart = 20.dp, topEnd = 20.dp,
+                        bottomStart = if (mine) 20.dp else 6.dp,
+                        bottomEnd = if (mine) 6.dp else 20.dp,
+                    ),
+                )
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+        ) {
+            Text(
+                stringResource(R.string.chat_cant_open),
+                style = MaterialTheme.typography.bodyLarge,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                relativeTime(message.createdAtMillis),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.End),

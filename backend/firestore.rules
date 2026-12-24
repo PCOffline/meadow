@@ -352,6 +352,11 @@ service cloud.firestore {
     // look after each other the other way round), the backend closes it: it keeps their old
     // messages, readable by the two of them, but loses their names and pictures, and nobody
     // can write in it until they join up again. It's deleted with either person's account.
+    // An X25519 public key in Base64 (#256).
+    function publicKey(value) {
+      return value is string && value.size() == 44 && value.matches('[A-Za-z0-9+/]{43}=');
+    }
+
     match /chats/{chatId} {
       function chat() { return get(/databases/$(database)/documents/chats/$(chatId)).data; }
       function participant() { return signedIn() && me() in chat().participants; }
@@ -360,11 +365,15 @@ service cloud.firestore {
       allow read: if signedIn() && me() in resource.data.participants;
       allow create, delete: if false;
       // Each person updates only their own side of an open chat: the summary of a message they
-      // just sent, and when they last read the chat. Only older app versions send lastMessage,
-      // the message's words, so it may be missing; the backend deletes it (onChatMessage).
+      // just sent, when they last read the chat, and their public chat key (#256). Only older app
+      // versions send lastMessage, the message's words, so it may be missing; the backend deletes
+      // it (onChatMessage).
       allow update: if signedIn() && me() in resource.data.participants
         && !resource.data.get('closed', false)
-        && changed().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'lastRead'])
+        && changed().hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'lastRead', 'publicKeys'])
+        && (!('publicKeys' in changed())
+            || (request.resource.data.publicKeys.diff(resource.data.get('publicKeys', {})).affectedKeys().hasOnly([me()])
+                && publicKey(request.resource.data.publicKeys[me()])))
         && (!changed().hasAny(['lastMessage', 'lastMessageAt', 'lastSenderId'])
             || (request.resource.data.lastSenderId == me()
                 && request.resource.data.lastMessageAt == request.time
@@ -381,6 +390,17 @@ service cloud.firestore {
             && request.resource.data.text is string
             && request.resource.data.text.size() > 0
             && request.resource.data.text.size() <= 2000;
+        }
+        // End-to-end encrypted words (#256): the ciphertext and the two public keys it was sealed
+        // with. The server can't read them.
+        function sealedMessage() {
+          return request.resource.data.keys().hasOnly(['senderId', 'kind', 'createdAt', 'sealed', 'from', 'to'])
+            && request.resource.data.kind == 'text'
+            && request.resource.data.sealed is string
+            && request.resource.data.sealed.size() > 0
+            && request.resource.data.sealed.size() <= 8200
+            && publicKey(request.resource.data.from)
+            && publicKey(request.resource.data.to);
         }
         // A photo or GIF the sender uploaded to this chat's own folder in Storage.
         function imageMessage() {
@@ -419,7 +439,7 @@ service cloud.firestore {
         allow create: if participant() && isOpen()
           && request.resource.data.senderId == me()
           && request.resource.data.createdAt == request.time
-          && (textMessage() || imageMessage() || limitMessage() || presetMessage());
+          && (textMessage() || sealedMessage() || imageMessage() || limitMessage() || presetMessage());
         allow update, delete: if false;
       }
     }

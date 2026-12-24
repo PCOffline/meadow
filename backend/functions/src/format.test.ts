@@ -96,6 +96,8 @@ test("a chat push says the words, a picture, or which app a limit card is for", 
   assert.equal(pushText({ kind: "limit", mode: "suggested" }), "Suggested a limit");
   assert.equal(pushText({ kind: "limit", mode: "preset", name: "No nights", limit: {} }), "Shared a limit preset: No nights");
   assert.equal(pushText({ kind: "limit", mode: "preset" }), "Shared a limit preset");
+  // End-to-end encrypted words (#256): the phone opens them, the server never has them.
+  assert.equal(pushText({ kind: "text", sealed: "c2VhbGVk" }), "New message");
 });
 
 test("a limit's breaks read as words, last in the list (#215)", () => {

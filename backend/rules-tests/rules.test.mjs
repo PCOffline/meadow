@@ -673,6 +673,35 @@ describe("chats", () => {
     await assertSucceeds(addDoc(collection(as("bee"), "chats/bee_sam/messages"), message("bee")));
   });
 
+  test("each person puts only their own public key on a chat, and only a key (#256)", async () => {
+    const key = "A".repeat(43) + "=";
+    const chat = doc(as("sam"), "chats/bee_sam");
+    await assertSucceeds(updateDoc(chat, { "publicKeys.sam": key }));
+    // With a message's summary, as the app sends it.
+    await assertSucceeds(updateDoc(chat, { lastMessageAt: serverTimestamp(), lastSenderId: "sam", "lastRead.sam": serverTimestamp(), "publicKeys.sam": "B".repeat(43) + "=" }));
+    await assertFails(updateDoc(chat, { "publicKeys.bee": key }));
+    await assertFails(updateDoc(chat, { "publicKeys.sam": "short" }));
+    await assertFails(updateDoc(chat, { "publicKeys.sam": "!".repeat(43) + "=" }));
+    await assertFails(updateDoc(chat, { publicKeys: { sam: key, bee: key } }));
+  });
+
+  test("encrypted words are stored as ciphertext and the two public keys, nothing else (#256)", async () => {
+    const messages = collection(as("sam"), "chats/bee_sam/messages");
+    const key = "A".repeat(43) + "=";
+    const sealed = { senderId: "sam", kind: "text", sealed: "c2VhbGVk", from: key, to: "B".repeat(43) + "=", createdAt: serverTimestamp() };
+    await assertSucceeds(addDoc(messages, sealed));
+    await assertSucceeds(addDoc(messages, { ...sealed, sealed: "x".repeat(8200) }));
+    await assertFails(addDoc(messages, { ...sealed, sealed: "x".repeat(8201) }));
+    await assertFails(addDoc(messages, { ...sealed, sealed: "" }));
+    // Words in plain text don't ride along.
+    await assertFails(addDoc(messages, { ...sealed, text: "Hi" }));
+    await assertFails(addDoc(messages, { ...sealed, from: "not a key" }));
+    const { to: _to, ...noRecipient } = sealed;
+    await assertFails(addDoc(messages, noRecipient));
+    await assertFails(addDoc(messages, { ...sealed, kind: "system" }));
+    await assertFails(addDoc(messages, { ...sealed, senderId: "bee" }));
+  });
+
   test("you can't put words in the other person's mouth or mark their messages read", async () => {
     await env.withSecurityRulesDisabled((ctx) =>
       updateDoc(doc(ctx.firestore(), "chats/bee_sam"), { lastMessage: "Hello", lastSenderId: "bee", lastMessageAt: Timestamp.now() }));

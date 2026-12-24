@@ -214,5 +214,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.konfetti.compose)
+    implementation(libs.tink.android)
+    implementation(libs.play.services.blockstore)
     implementation(libs.markdown.renderer.m3)
 }

@@ -281,7 +281,12 @@ data class Chat(
     val lastReadMillis: Map<String, Long>,
     /** The two parted ways: the chat is read-only and no longer carries their names or pictures. */
     val closed: Boolean = false,
+    /** Each person's public chat key (#256), once their app has one. */
+    val keys: Map<String, String> = emptyMap(),
 ) {
+    /** Both people have a key, so new words are end-to-end encrypted. */
+    val encrypted: Boolean get() = participants.size == 2 && participants.all { ChatSeal.publicKey(keys[it]) != null }
+
     fun otherId(me: String) = participants.firstOrNull { it != me } ?: me
     fun otherName(me: String) = names[otherId(me)] ?: "Friend"
     fun otherAvatar(me: String) = avatars[otherId(me)] ?: Avatar.Default
@@ -323,6 +328,10 @@ data class ChatMessage(
     val limitMode: LimitCardMode? = null,
     /** Set for a [LimitCardMode.PRESET] card: the preset's name. Its [limit] names no app. */
     val presetName: String? = null,
+    /** Set for end-to-end encrypted words (#256), as stored. [text] is empty until they're opened. */
+    val sealed: SealedText? = null,
+    /** True for encrypted words that this phone can't open: they were sealed to a key it doesn't have. */
+    val unreadable: Boolean = false,
 )
 
 /**

@@ -71,7 +71,8 @@ object AppGraph {
     val limits by lazy { LimitsRepository(backend, store, requests) }
     val presets by lazy { PresetsRepository(backend) }
     val social by lazy { SocialRepository(backend) { protection.current().strictReady } }
-    val chats by lazy { ChatRepository(backend) }
+    val chatKeys by lazy { ChatKeys(app) }
+    val chats by lazy { ChatRepository(backend, chatKeys.identity) }
     val chatMedia by lazy { ChatMedia(app) }
     val share by lazy { UsageShareRepository(backend) }
     val tracker by lazy { UsageTracker(app) }
