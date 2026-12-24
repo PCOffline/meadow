@@ -85,7 +85,8 @@ In a real emergency, unlock all your apps for up to one hour. You can do this th
 
 Invite a friend to be your Bumblebee. Only a Bumblebee can give you more time or make a limit
 easier. You can always make a limit stricter yourself. Your requests go to your chat with them,
-and they answer with one tap. Send messages, photos and GIFs. Look after a friend's garden too.
+and they answer with one tap. Send messages, photos and GIFs. The messages you write are
+end-to-end encrypted. Look after a friend's garden too.
 
 <p align="center">
   <img src="docs/images/screen-people.png" alt="People: two Bumblebees and a friend whose garden you look after" width="250">

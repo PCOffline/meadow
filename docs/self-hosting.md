@@ -115,6 +115,11 @@ Leave the database empty. The deploy in step 4 replaces the default rules with
 `backend/firestore.rules` and creates the indexes in `backend/firestore.indexes.json`. The app
 creates the collections when people use it.
 
+Chat messages that people write are end-to-end encrypted. Firestore keeps their ciphertext, and
+each person's public key on each chat (`publicKeys`). The private keys stay on the phones. Each
+phone backs up its key with Google's Block Store, so that a new phone set up from the old one gets
+it. You don't set up anything for this.
+
 ### 2.5 Cloud Storage
 
 1. Open **Build → Storage → Get started.**

@@ -43,6 +43,9 @@ export async function sweepUnsentPictures(now: number): Promise<number> {
   return deleted;
 }
 
+/** The longest encrypted words that fit in a push with the rest of it (FCM takes 4 KB of data). */
+const SEALED_PUSH_MAX = 3000;
+
 /** Pushes new chat messages, words, pictures or limit cards, to the other person, while the chat is open. */
 export const onChatMessage = onDocumentCreated("chats/{chatId}/messages/{messageId}", async (event) => {
   const message = event.data?.data();
@@ -52,6 +55,11 @@ export const onChatMessage = onDocumentCreated("chats/{chatId}/messages/{message
     await chatUploads().doc(uploadId(message.path)).delete().catch(() => undefined);
   }
   const text = pushText(message);
+  // End-to-end encrypted words (#256) travel as they are, for the phone to open.
+  const sealed: Record<string, string> = typeof message.sealed === "string" && message.sealed.length <= SEALED_PUSH_MAX
+    // A push's own "to" names its recipient (pushPayload), so the keys go as keyFrom and keyTo.
+    ? { sealed: message.sealed, keyFrom: String(message.from), keyTo: String(message.to), senderId: String(message.senderId) }
+    : {};
   const chat = await chats().doc(event.params.chatId).get();
   if (!chat.exists) return;
   // Older app versions still copy the message's words onto the chat. Nothing reads them, so they go.
@@ -69,6 +77,7 @@ export const onChatMessage = onDocumentCreated("chats/{chatId}/messages/{message
     type: "chat",
     chatId: event.params.chatId,
     ...pushes.chat(person, text.slice(0, 300)),
+    ...sealed,
   });
 });
 

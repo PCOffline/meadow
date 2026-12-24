@@ -283,6 +283,7 @@ fun DocumentSnapshot.toChat() = Chat(
     lastSenderId = getString("lastSenderId"),
     lastReadMillis = timestampMap("lastRead"),
     closed = getBoolean("closed") == true,
+    keys = stringMap("publicKeys"),
 )
 
 fun DocumentSnapshot.toMessage() = ChatMessage(
@@ -311,6 +312,7 @@ fun DocumentSnapshot.toMessage() = ChatMessage(
     limit = cardLimit(),
     limitMode = LimitCardMode.fromWire(getString("mode")),
     presetName = getString("name").takeIf { LimitCardMode.fromWire(getString("mode")) == LimitCardMode.PRESET },
+    sealed = getString("sealed")?.let { sealed -> SealedText(sealed, getString("from").orEmpty(), getString("to").orEmpty()) },
 )
 
 /** The limit on a limit card, or null when this version can't read the card. A preset's names no app. */
