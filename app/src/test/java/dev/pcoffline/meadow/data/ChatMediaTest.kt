@@ -30,6 +30,7 @@ class ChatMediaTest {
         assertArrayEquals(photo, ChatMedia.opened(sealed, path, ChatSeal.encode(key)))
         assertArrayEquals(photo, ChatMedia.opened(photo, path, null))
         assertEquals(null, ChatMedia.opened(sealed, path, ChatSeal.encode(ChatSeal.newPictureKey())))
+        assertEquals(null, ChatMedia.opened(sealed, path, "not a key"))
     }
 
     @Test

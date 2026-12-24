@@ -192,6 +192,10 @@ class ChatRepositoryTest : EmulatorTest() {
         onBackend { asBee.publishKey(bee.uid, beeKey, replace = false) }
         signInAs(robin)
         onBackend {
+            // Pictures go encrypted only with a key here and one from the other person on the chat.
+            assertFalse(asRobin.encrypts(null))
+            assertFalse(ChatRepository(backend).encrypts(asRobin.chat(chatId).firstWhere { it != null }))
+            assertFalse(asRobin.encrypts(asRobin.chat(chatId).firstWhere { it != null }!!.copy(keys = emptyMap())))
             asRobin.publishKey(robin.uid, robinKey, replace = false)
             val chat = asRobin.chat(chatId).firstWhere { it?.encrypted == true }!!
             assertTrue(asRobin.encrypts(chat))

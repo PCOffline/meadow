@@ -133,11 +133,15 @@ class ExportOpenedChatsTest {
         val sealed = ChatSeal.seal(bee, robin.public, "bee_robin", "bee", key)
         val json = """{ "profile": {}, "conversations": [ { "id": "bee_robin", "messages": [
             { "senderId": "bee", "kind": "image", "path": "chats/bee_robin/bee/plain123.jpg" },
-            { "senderId": "bee", "kind": "image", "path": "chats/bee_robin/bee/sealed12.jpg", "sealed": "${sealed.sealed}", "from": "${sealed.from}", "to": "${sealed.to}" }
-        ] } ] }"""
+            { "senderId": "bee", "kind": "image", "path": "chats/bee_robin/bee/sealed12.jpg", "sealed": "${sealed.sealed}", "from": "${sealed.from}", "to": "${sealed.to}" },
+            { "senderId": "bee", "kind": "text", "sealed": "${sealed.sealed}", "from": "${sealed.from}", "to": "${sealed.to}" },
+            { "senderId": "bee", "kind": "image", "sealed": "${sealed.sealed}", "from": "${sealed.from}", "to": "${sealed.to}" },
+            "not a message"
+        ] }, "not a chat", { "messages": [] } ] }"""
         assertEquals(mapOf("chats/bee_robin/bee/sealed12.jpg" to key), ProfileRepository.pictureKeys(json, robin))
         assertEquals(emptyMap<String, String>(), ProfileRepository.pictureKeys(json, ChatSeal.newIdentity()))
         assertEquals(emptyMap<String, String>(), ProfileRepository.pictureKeys(json, null))
+        assertEquals(emptyMap<String, String>(), ProfileRepository.pictureKeys("not json", robin))
         val opened = ProfileRepository.openedChats(kotlinx.serialization.json.Json.parseToJsonElement(json), robin).toString()
         assertTrue(key !in opened)
     }
