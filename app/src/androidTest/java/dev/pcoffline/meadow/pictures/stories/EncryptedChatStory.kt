@@ -55,7 +55,7 @@ class EncryptedChatStory : Story("Chats are end-to-end encrypted") {
         step("New messages go below the line, end-to-end encrypted.") {
             messages.value = before + sealed("m3", maya.uid, "Proud of you 🌸", 3) + sealed("m4", robin.uid, "Thanks! Reading hour tonight? 📖", 4)
         }
-        step("Photos go end-to-end encrypted too. A photo sent before says Not encrypted.") {
+        step("Photos go end-to-end encrypted too.") {
             messages.value = messages.value + photo("m5", maya.uid, 5, encrypted = true)
         }
         step("On a new phone with no backup, encrypted messages can't be opened. New ones work.") {

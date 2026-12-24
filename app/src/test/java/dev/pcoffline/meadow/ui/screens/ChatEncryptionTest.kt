@@ -77,7 +77,7 @@ class ChatEncryptionTest : ScreenTest() {
     }
 
     @Test
-    fun `an encrypted picture gets no mark, and one this phone can't open says so`() {
+    fun `an encrypted picture shows as a picture, and one this phone can't open says so`() {
         val photo = plain("m1", "", kind = MessageKind.IMAGE).copy(picture = ChatPicture("chats/c/maya/aaaaaaaa.jpg", 800, 600, gif = false))
         show {
             ChatContent(
@@ -91,9 +91,10 @@ class ChatEncryptionTest : ScreenTest() {
             )
         }
         compose.waitForIdle()
-        // Only the photo sent before encryption is marked.
-        assertEquals(1, count(text(R.string.chat_not_encrypted)))
+        // The plain photo and the encrypted one both show as pictures (here, already gone).
+        assertEquals(2, count(text(R.string.chat_picture_gone)))
         assertEquals(1, count(text(R.string.chat_cant_open)))
+        assertEquals(1, count(text(R.string.chat_encrypted_line)))
         assertAccessible()
     }
 
