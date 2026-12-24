@@ -305,17 +305,6 @@ private fun EncryptedLine(modifier: Modifier) {
     }
 }
 
-/** Under words or a picture sent before the chat encrypted (#256). */
-@Composable
-private fun NotEncrypted(modifier: Modifier) {
-    Text(
-        stringResource(R.string.chat_not_encrypted),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = 18.dp, vertical = 2.dp),
-    )
-}
-
 /**
  * A conversation, drawn from plain state (also used for previews and screenshots).
  * [onSend] gets the draft, which clears at once, and a callback to run if it fails to send (shown
@@ -377,7 +366,6 @@ fun ChatContent(
     // that encrypts, it shows below the last message, where the next words will go.
     val firstSealed = reversed.indexOfLast { it.sealed != null }.takeIf { it >= 0 }
     val lineAtEnd = firstSealed == null && chat?.encrypted == true
-    val lineShown = firstSealed != null || lineAtEnd
     // In the list, the "New" line comes right after its message, so it shows just above it.
     // The encryption line goes before it when it is lower down.
     val newLineIndex = firstNewId?.let { id -> reversed.indexOfFirst { it.id == id }.takeIf { it >= 0 } }?.let { at ->
@@ -443,7 +431,7 @@ fun ChatContent(
                 // Newest first, drawn from the bottom up.
                 reversed.forEachIndexed { index, message ->
                     item(key = message.id) {
-                        Column(Modifier.animateItem()) {
+                        Box(Modifier.animateItem()) {
                             when (message.kind) {
                                 MessageKind.REQUEST -> message.requestId?.let { requestCard(it, message.senderId == profile.uid) }
                                 MessageKind.SYSTEM -> SystemMessage(message)
@@ -456,10 +444,6 @@ fun ChatContent(
                                         savePreset = savePreset,
                                     )
                                 }
-                            }
-                            // Words and pictures sent in plain text, in a chat that encrypts.
-                            if (lineShown && message.sealed == null && (message.kind == MessageKind.TEXT || message.kind == MessageKind.IMAGE)) {
-                                NotEncrypted(Modifier.align(if (message.senderId == profile.uid) Alignment.End else Alignment.Start))
                             }
                         }
                     }

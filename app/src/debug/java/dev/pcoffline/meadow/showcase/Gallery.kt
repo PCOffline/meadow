@@ -603,7 +603,7 @@ internal object Scenarios {
             }
         },
         Scenario("Chats", "A preset I shared") { Page { ChatContent(d.robin, d.chat, listOf(Demo.presetCard(Demo.presets[0], mine = true))) } },
-        Scenario("Chats", "Encryption starts, with older words marked") {
+        Scenario("Chats", "Encryption starts after older words") {
             Page { ChatContent(d.robin, Demo.encryptedChat, Demo.encryptedMessages()) }
         },
         Scenario("Chats", "Encrypted, before the first encrypted words") {

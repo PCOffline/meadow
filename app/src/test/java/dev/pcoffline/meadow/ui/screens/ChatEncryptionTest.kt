@@ -1,7 +1,9 @@
 package dev.pcoffline.meadow.ui.screens
 
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.ChatMessage
@@ -10,13 +12,14 @@ import dev.pcoffline.meadow.data.SealedText
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.chat.ChatContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * An end-to-end encrypted chat (#256): a line where encryption starts, "Not encrypted" under the
- * words and pictures sent in plain text, and words this phone can't open.
+ * An end-to-end encrypted chat (#256): a line where encryption starts, and words this phone
+ * can't open. Older words carry no mark.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = android.app.Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
@@ -35,8 +38,10 @@ class ChatEncryptionTest : ScreenTest() {
 
     private fun count(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size
 
+    private fun top(text: String) = compose.onNodeWithText(text).getUnclippedBoundsInRoot().top
+
     @Test
-    fun `the line shows above the first encrypted words, and only the plain ones above it are marked`() {
+    fun `the line shows once, between the older words and the first encrypted ones`() {
         show {
             ChatContent(
                 robin, encrypted,
@@ -45,9 +50,12 @@ class ChatEncryptionTest : ScreenTest() {
             )
         }
         compose.waitForIdle()
-        assertEquals(1, count(text(R.string.chat_encrypted_line)))
-        assertEquals(2, count(text(R.string.chat_not_encrypted)))
-        assertEquals(1, count("Proud of you"))
+        val line = text(R.string.chat_encrypted_line)
+        assertEquals(1, count(line))
+        assertTrue(top("Great!") < top(line))
+        assertTrue(top(line) < top("Proud of you"))
+        // The older words carry no mark.
+        assertEquals(0, count("Not encrypted"))
         assertAccessible()
     }
 
@@ -55,8 +63,9 @@ class ChatEncryptionTest : ScreenTest() {
     fun `a chat that encrypts but has no encrypted words yet shows the line below the last message`() {
         show { ChatContent(robin, encrypted, listOf(plain("m1", "Hi"), plain("m2", "Hello", from = robin.uid))) }
         compose.waitForIdle()
-        assertEquals(1, count(text(R.string.chat_encrypted_line)))
-        assertEquals(2, count(text(R.string.chat_not_encrypted)))
+        val line = text(R.string.chat_encrypted_line)
+        assertEquals(1, count(line))
+        assertTrue(top("Hello") < top(line))
     }
 
     @Test
@@ -64,20 +73,6 @@ class ChatEncryptionTest : ScreenTest() {
         show { ChatContent(robin, DemoGarden.chat, listOf(plain("m1", "Hi"), plain("m2", "Hello", from = robin.uid))) }
         compose.waitForIdle()
         assertEquals(0, count(text(R.string.chat_encrypted_line)))
-        assertEquals(0, count(text(R.string.chat_not_encrypted)))
-    }
-
-    @Test
-    fun `system notes and plain words after the line are told apart`() {
-        show {
-            ChatContent(
-                robin, encrypted,
-                listOf(sealed("m1", "Hi"), plain("m2", "🌸 Maya approved 15 more minutes", kind = MessageKind.SYSTEM), plain("m3", "Hi again", from = robin.uid)),
-            )
-        }
-        compose.waitForIdle()
-        // Only the plain words are marked: a note from Meadow isn't something a person wrote.
-        assertEquals(1, count(text(R.string.chat_not_encrypted)))
     }
 
     @Test
