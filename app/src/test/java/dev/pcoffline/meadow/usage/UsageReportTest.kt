@@ -35,7 +35,7 @@ class UsageReportTest {
     )
 
     private fun report(android: Long? = 41 * 60_000L, launchable: Set<String> = setOf(game, chat)) = UsageReport.text(
-        apps = listOf(ReportedApp("Poker Night", game, 12 * 60_000L, android, 41 * 60_000L + 5_000L)),
+        apps = listOf(ReportedApp("Poker Night", game, 12 * 60_000L, 48 * 60_000L + 29_000L, android, 48 * 60_000L + 29_000L)),
         events = events,
         androidFrom = at(0, 12),
         launchable = launchable,
@@ -51,8 +51,9 @@ class UsageReportTest {
         assertTrue(text, text.startsWith("Meadow usage report\nSaved: 21 December 2026, 14:32 UTC+02:00\nPhone: Samsung SM-A566B, Android 16\nMeadow 3.4.0\n"))
         assertTrue(text, text.contains("Poker Night (com.example.poker)\n"))
         assertTrue(text, text.contains("  Usage log:              0h 12m 00s\n"))
+        assertTrue(text, text.contains("  Visible on screen:      0h 48m 29s\n"))
         assertTrue(text, text.contains("  Android's daily total:  0h 41m 00s (from 00:12)\n"))
-        assertTrue(text, text.contains("  The limit uses:         0h 41m 05s\n"))
+        assertTrue(text, text.contains("  The limit uses:         0h 48m 29s\n"))
         assertTrue(report(android = null).contains("  Android's daily total:  none that starts today\n"))
     }
 
@@ -77,7 +78,7 @@ class UsageReportTest {
     @Test
     fun `an app with no events today says so`() {
         val text = UsageReport.text(
-            listOf(ReportedApp("Feed", "com.example.feed", 0L, null, 0L)), events, null, emptySet(), at(14, 32), zone, "Pixel", "3.4.0",
+            listOf(ReportedApp("Feed", "com.example.feed", 0L, 0L, null, 0L)), events, null, emptySet(), at(14, 32), zone, "Pixel", "3.4.0",
         )
         assertTrue(text, text.contains("  Events:\n    none today\n"))
     }

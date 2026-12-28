@@ -44,9 +44,11 @@ A person can save a usage report from the phone, with no debug build. Ask them t
 
 The report covers today and limited apps only. For each limited app it has:
 
-- its time from the usage log;
+- its time in front, from the usage log;
+- its time visible on screen, from the usage log: also under another window, in split screen and
+  in picture-in-picture;
 - its time from Android's daily total, and when that total starts;
-- the time that its limits use, which is the larger of the two;
+- the time that its limits use, which is the largest of the three;
 - the usage log's events while the app was on screen.
 
 Other apps show as "another app". The phone's own system packages keep their names, because an

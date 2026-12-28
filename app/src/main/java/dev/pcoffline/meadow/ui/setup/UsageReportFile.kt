@@ -40,11 +40,12 @@ object UsageReportFile {
         val start = Days.startMillis(Days.today())
         val tracker = AppGraph.tracker
         val log = tracker.usageBetween(start, now).orEmpty()
+        val visible = tracker.visibleBetween(start, now)
         val android = tracker.androidToday(start, now)
         val used = AppGraph.engine.todayUsage(forceRefresh = true)
         val apps = limitedApps().map {
             val pkg = it.packageName
-            ReportedApp(it.appName, pkg, log[pkg] ?: 0L, android?.let { a -> a[pkg] ?: 0L }, used[pkg] ?: 0L)
+            ReportedApp(it.appName, pkg, log[pkg] ?: 0L, visible[pkg] ?: 0L, android?.let { a -> a[pkg] ?: 0L }, used[pkg] ?: 0L)
         }
         return UsageReport.text(
             apps = apps,

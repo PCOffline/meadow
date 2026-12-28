@@ -9,7 +9,7 @@ import java.util.Locale
 internal data class LogEvent(val time: Long, val type: Int, val packageName: String, val className: String?)
 
 /** A limited app in a usage report, with its time today by each measure. */
-internal data class ReportedApp(val name: String, val packageName: String, val logMs: Long, val androidMs: Long?, val limitMs: Long)
+internal data class ReportedApp(val name: String, val packageName: String, val logMs: Long, val visibleMs: Long, val androidMs: Long?, val limitMs: Long)
 
 /**
  * A usage report (#243): today's time of each limited app by each measure, with the usage log's
@@ -61,6 +61,7 @@ internal object UsageReport {
             appendLine()
             appendLine("${app.name} (${app.packageName})")
             appendLine("  Usage log:              ${duration(app.logMs)}")
+            appendLine("  Visible on screen:      ${duration(app.visibleMs)}")
             val android = app.androidMs?.let { "${duration(it)} (from ${clock.format(Instant.ofEpochMilli(androidFrom ?: 0L)).take(5)})" }
             appendLine("  Android's daily total:  ${android ?: "none that starts today"}")
             appendLine("  The limit uses:         ${duration(app.limitMs)}")
