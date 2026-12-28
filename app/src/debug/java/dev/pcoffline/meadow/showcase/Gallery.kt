@@ -50,6 +50,7 @@ import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.data.LimitCardMode
 import dev.pcoffline.meadow.data.LimitPreset
 import dev.pcoffline.meadow.data.ChatMessage
+import dev.pcoffline.meadow.data.SealedText
 import androidx.compose.material.icons.outlined.Bedtime
 import dev.pcoffline.meadow.ui.limits.BreaksCard
 import dev.pcoffline.meadow.data.Breaks
@@ -274,6 +275,9 @@ private fun Growth(start: StatsUiState) {
 /** Made-up states the screens need beyond [DemoGarden]'s. */
 private object Demo {
     private const val MIN = 60_000L
+
+    /** A public chat key for the gallery: any 32 bytes in Base64 count. */
+    const val DEMO_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     private val now get() = System.currentTimeMillis()
     val yesterday: LocalDate get() = LocalDate.now().minusDays(1)
 
@@ -308,6 +312,26 @@ private object Demo {
             AppLimit("", "", 30, 0, schedule = Schedule((1..5).associateWith { listOf(TimeWindow(0, 540), TimeWindow(1080, 1440)) })),
         ),
     )
+
+    /** Robin's chat with Maya once both have a chat key (#256). */
+    val encryptedChat = DemoGarden.chat.copy(keys = mapOf(DemoGarden.robin.uid to DEMO_KEY, DemoGarden.maya.uid to DEMO_KEY))
+
+    /**
+     * Robin's chat with Maya: two messages from before it encrypted (#256), then encrypted ones.
+     * With [unreadable], on a phone that doesn't have the key they were sealed to.
+     */
+    fun encryptedMessages(unreadable: Boolean = false): List<ChatMessage> {
+        fun plain(id: String, from: UserProfile, text: String, minsAgo: Int) =
+            ChatMessage(id, from.uid, text, MessageKind.TEXT, null, now - minsAgo * MIN, pending = false)
+        fun sealed(id: String, from: UserProfile, text: String, minsAgo: Int) = plain(id, from, if (unreadable) "" else text, minsAgo)
+            .copy(sealed = SealedText("c2VhbGVk", DEMO_KEY, DEMO_KEY), unreadable = unreadable)
+        return listOf(
+            plain("e1", DemoGarden.maya, "How was the weekend without TikTok?", 95),
+            plain("e2", DemoGarden.robin, "Great! I read a whole book 📚", 90),
+            sealed("e3", DemoGarden.maya, "Proud of you 🌸", 20),
+            sealed("e4", DemoGarden.robin, "Thanks! Reading hour tonight? 📖", 2),
+        )
+    }
 
     /** [preset] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
     fun presetCard(preset: LimitPreset, mine: Boolean = false) = ChatMessage(
@@ -579,6 +603,15 @@ internal object Scenarios {
             }
         },
         Scenario("Chats", "A preset I shared") { Page { ChatContent(d.robin, d.chat, listOf(Demo.presetCard(Demo.presets[0], mine = true))) } },
+        Scenario("Chats", "Encryption starts after older words") {
+            Page { ChatContent(d.robin, Demo.encryptedChat, Demo.encryptedMessages()) }
+        },
+        Scenario("Chats", "Encrypted, before the first encrypted words") {
+            Page { ChatContent(d.robin, Demo.encryptedChat, Demo.encryptedMessages().take(2)) }
+        },
+        Scenario("Chats", "Words this phone can't open") {
+            Page { ChatContent(d.robin, Demo.encryptedChat, Demo.encryptedMessages(unreadable = true)) }
+        },
         Scenario("Chats", "A closed chat") { Page { ChatContent(d.robin, null, emptyList()) } },
         Scenario("Chats", "Loading") { Page { ChatContent(d.robin, null, emptyList(), loading = true) } },
 

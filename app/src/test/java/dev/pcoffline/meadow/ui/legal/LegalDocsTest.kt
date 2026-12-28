@@ -118,6 +118,8 @@ class LegalDocsTest {
             "io.coil-kt" to "Coil",
             "nl.dionsegijn" to "Konfetti",
             "com.mikepenz" to "Multiplatform Markdown Renderer",
+            "com.google.crypto.tink" to "Tink",
+            "com.google.android.gms" to "Google Play services Block Store",
         )
 
         /** Libraries the direct dependencies bring along. */

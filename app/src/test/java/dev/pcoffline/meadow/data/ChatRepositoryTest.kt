@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -127,6 +129,69 @@ class ChatRepositoryTest : EmulatorTest() {
         }
         // A read mark the rules refuse is dropped quietly.
         onBackend { chats.markRead(chatId) }
+    }
+
+    @Test
+    fun `once both have a key, words go end-to-end encrypted and only the two open them`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        val robinKey = ChatSeal.newIdentity()
+        val beeKey = ChatSeal.newIdentity()
+        val asBee = ChatRepository(backend, MutableStateFlow(beeKey))
+        val asRobin = ChatRepository(backend, MutableStateFlow(robinKey))
+
+        onBackend {
+            // Robin has no key on the chat yet: Bee's words go as now, and Bee's key goes on the chat.
+            val before = asBee.chat(chatId).firstWhere { it != null }!!
+            assertFalse(before.encrypted)
+            asBee.send(chatId, "Plain hello", before)
+            assertEquals(beeKey.publicText, asBee.chat(chatId).firstWhere { it?.keys?.get(bee.uid) != null }!!.keys[bee.uid])
+        }
+        signInAs(robin)
+        onBackend {
+            asRobin.publishKey(robin.uid, robinKey, replace = false)
+            val chat = asRobin.chat(chatId).firstWhere { it?.encrypted == true }!!
+            asRobin.send(chatId, "Proud of you", chat)
+            val stored = backend.db.collection("chats").document(chatId).collection("messages")
+                .whereEqualTo("senderId", robin.uid).get().await().documents.single { it.getString("from") != null }
+            assertNull(stored.getString("text"))
+            assertEquals(robinKey.publicText, stored.getString("from"))
+            assertEquals(beeKey.publicText, stored.getString("to"))
+            // Robin's own phone opens what Robin sent.
+            val mine = asRobin.messages(chatId).firstWhere { list -> list.any { it.sealed != null } }.single { it.sealed != null }
+            assertEquals("Proud of you", mine.text)
+        }
+        signInAs(bee)
+        onBackend {
+            val messages = asBee.messages(chatId).firstWhere { list -> list.any { it.sealed != null && !it.pending } }
+            assertEquals("Proud of you", messages.single { it.sealed != null }.text)
+            assertEquals("Plain hello", messages.single { it.text == "Plain hello" }.text)
+            // A phone with another key, such as a new phone with no backup, can't open them.
+            val lost = ChatRepository(backend, MutableStateFlow(ChatSeal.newIdentity())).messages(chatId)
+                .firstWhere { list -> list.any { it.sealed != null } }.single { it.sealed != null }
+            assertTrue(lost.unreadable)
+            assertEquals("", lost.text)
+        }
+    }
+
+    @Test
+    fun `a phone puts its key only where none of the person's is, unless it is the phone's first time`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        val oldPhone = ChatSeal.newIdentity()
+        val newPhone = ChatSeal.newIdentity()
+        onBackend {
+            chats.publishKey(bee.uid, oldPhone, replace = false)
+            assertEquals(oldPhone.publicText, chats.chat(chatId).firstWhere { it?.keys?.get(bee.uid) != null }!!.keys[bee.uid])
+            chats.publishKey(bee.uid, newPhone, replace = false)
+            assertEquals(oldPhone.publicText, chats.chat(chatId).firstWhere { true }!!.keys[bee.uid])
+            chats.publishKey(bee.uid, newPhone, replace = true)
+            assertEquals(newPhone.publicText, chats.chat(chatId).firstWhere { it?.keys?.get(bee.uid) == newPhone.publicText }!!.keys[bee.uid])
+        }
     }
 
     private companion object {

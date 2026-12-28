@@ -1020,6 +1020,37 @@ describe("chat and alerts", () => {
     assert.deepEqual(sent.map((push) => push.body).sort(), ["Shared a limit preset", "Shared a limit preset: No nights"]);
   });
 
+  test("encrypted words are pushed as they are, with no words in plain text (#256)", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    const chatId = [sam.uid, bee.uid].toSorted().join("_");
+    const from = "A".repeat(43) + "=";
+    const to = "B".repeat(43) + "=";
+    await admin((db) => addDoc(collection(db, `chats/${chatId}/messages`), {
+      senderId: sam.uid, kind: "text", sealed: "c2VhbGVk", from, to, createdAt: serverTimestamp(),
+    }));
+    // Words too long for a push leave it with no ciphertext: the phone shows "New message".
+    await admin((db) => addDoc(collection(db, `chats/${chatId}/messages`), {
+      senderId: sam.uid, kind: "text", sealed: "x".repeat(3001), from, to, createdAt: serverTimestamp(),
+    }));
+    const sent = await eventually(async () => {
+      const pushes = await outbox(bee.uid, "chat");
+      assert.equal(pushes.length, 2);
+      return pushes;
+    });
+    const short = sent.find((push) => push.sealed === "c2VhbGVk");
+    assert.ok(short);
+    assert.equal(short.body, "New message");
+    assert.equal(short.keyFrom, from);
+    assert.equal(short.keyTo, to);
+    assert.equal(short.to, bee.uid);
+    assert.equal(short.senderId, sam.uid);
+    const long = sent.find((push) => push !== short);
+    assert.equal(long.body, "New message");
+    assert.equal(long.sealed, undefined);
+  });
+
   test("a chat keeps no copy of a message's words, even from an older app", async () => {
     const sam = await person("Sam");
     const bee = await person("Bee");

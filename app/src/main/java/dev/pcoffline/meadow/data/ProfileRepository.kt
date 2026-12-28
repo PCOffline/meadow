@@ -93,7 +93,8 @@ class ProfileRepository(
 
     /**
      * Everything the backend holds about you, as pretty-printed JSON. The backend writes it to
-     * your own private folder; it's fetched once and then deleted there.
+     * your own private folder; it's fetched once and then deleted there. Encrypted chat words
+     * (#256) are opened on this phone, which alone can.
      */
     suspend fun exportData(): String {
         val result = backend.call("exportMyData", timeoutSeconds = 130)
@@ -102,7 +103,8 @@ class ProfileRepository(
         val bytes = ref.getBytes(MAX_EXPORT_BYTES).await()
         runCatchingCancellable { ref.delete().await() }
         val data = Json.parseToJsonElement(bytes.decodeToString())
-        return PrettyJson.encodeToString(JsonElement.serializer(), data)
+        val mine = backend.uid?.let(AppGraph.chatKeys::saved)
+        return PrettyJson.encodeToString(JsonElement.serializer(), openedChats(data, mine))
     }
 
     /**
@@ -130,6 +132,7 @@ class ProfileRepository(
     suspend fun deleteAccount() {
         // The profile disappears mid-call; keep the app from offering to create a new one.
         sync().beginLeaving()
+        val uid = backend.uid
         try {
             backend.call("deleteAccount", timeoutSeconds = 310)
         } catch (e: Exception) {
@@ -137,6 +140,7 @@ class ProfileRepository(
             throw e
         }
         runCatchingCancellable { backend.auth.signOut() }
+        uid?.let { AppGraph.chatKeys.forget(it) }
         store.clearAll()
         AppGraph.sites.clear()
         listOf(UsageHistory.FILE, UsageHistory.LEGACY_FILE, UsageHistory.COUNTED_FILE).forEach { context.filesDir.resolve(it).delete() }
@@ -161,6 +165,32 @@ class ProfileRepository(
         private const val MAX_EXPORT_BYTES = 32L * 1024 * 1024
         private val PrettyJson = Json { prettyPrint = true }
         const val EXPORT_JSON = "meadow-data.json"
+
+        /** [export] with each encrypted message that [mine] can open given its words as `text`. */
+        fun openedChats(export: JsonElement, mine: Identity?): JsonElement {
+            val root = export as? JsonObject ?: return export
+            val conversations = root["conversations"] as? JsonArray ?: return export
+            if (mine == null) return export
+            return JsonObject(
+                root + ("conversations" to JsonArray(
+                    conversations.map { chat ->
+                        val fields = chat as? JsonObject ?: return@map chat
+                        val chatId = (fields["id"] as? JsonPrimitive)?.content ?: return@map chat
+                        val messages = fields["messages"] as? JsonArray ?: return@map chat
+                        JsonObject(fields + ("messages" to JsonArray(messages.map { openedMessage(it, mine, chatId) })))
+                    },
+                )),
+            )
+        }
+
+        private fun openedMessage(message: JsonElement, mine: Identity, chatId: String): JsonElement {
+            val fields = message as? JsonObject ?: return message
+            fun text(key: String) = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val sealed = text("sealed") ?: return message
+            val words = ChatSeal.open(mine, SealedText(sealed, text("from").orEmpty(), text("to").orEmpty()), chatId, text("senderId").orEmpty())
+                ?: return message
+            return JsonObject(fields + ("text" to JsonPrimitive(words)))
+        }
 
         /** The chat pictures an export mentions, each once. */
         fun picturePaths(json: String): List<String> {

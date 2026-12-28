@@ -50,6 +50,7 @@ class SyncManager(
         scope.launch {
             combine(auth.uid, attempt) { uid, _ -> uid }.collectLatest { uid ->
                 if (uid == null) {
+                    AppGraph.chatKeys.signedOut()
                     leaving = false
                     auth.finishCreatingProfile()
                     _profile.value = ProfileState.SignedOut
@@ -62,6 +63,7 @@ class SyncManager(
                     launch { syncProfile(uid) }
                     launch { syncLimits(uid) }
                     launch { syncGrants(uid) }
+                    launch { publishChatKey(uid) }
                 }
             }
         }
@@ -130,6 +132,19 @@ class SyncManager(
                 }
             }
             .collect()
+    }
+
+    /**
+     * Gets this phone's chat key (#256) and puts it on each chat, so the other people can encrypt
+     * to it. Until that works, chats that lack it stay as they are, and the next start tries again.
+     */
+    private suspend fun publishChatKey(uid: String) {
+        val keys = AppGraph.chatKeys
+        val mine = keys.ensure(uid)
+        val replace = keys.firstPublish(uid, mine)
+        runCatchingCancellable { AppGraph.chats.publishKey(uid, mine, replace) }
+            .onSuccess { if (replace) keys.published(uid, mine) }
+            .onFailure { Log.w(TAG, "Chat key not published", it) }
     }
 
     private suspend fun syncLimits(uid: String) {

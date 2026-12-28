@@ -143,7 +143,7 @@ export const uploadId = (path: string): string => path.replaceAll("/", "~");
 export const chatOfPicture = (path: string): string => path.split("/")[1] ?? "";
 
 /** What a chat message's push says: its words, a picture, which app a limit card is for, or a preset's name. */
-export function pushText(message: { kind?: unknown; gif?: unknown; text?: unknown; mode?: unknown; name?: unknown; limit?: { appName?: unknown; packageName?: unknown } }): string {
+export function pushText(message: { kind?: unknown; gif?: unknown; text?: unknown; sealed?: unknown; mode?: unknown; name?: unknown; limit?: { appName?: unknown; packageName?: unknown } }): string {
   if (message.kind === "image") return message.gif === true ? chatMedia.gif : chatMedia.photo;
   if (message.kind === "limit" && message.mode === "preset") return chatMedia.sharedPreset(typeof message.name === "string" ? message.name : "");
   if (message.kind === "limit") {
@@ -151,5 +151,6 @@ export function pushText(message: { kind?: unknown; gif?: unknown; text?: unknow
     const appName = typeof name === "string" ? name : "";
     return message.mode === "suggested" ? chatMedia.suggestedLimit(appName) : chatMedia.sharedLimit(appName);
   }
+  if (typeof message.sealed === "string") return chatMedia.sealed;
   return typeof message.text === "string" ? message.text : "";
 }

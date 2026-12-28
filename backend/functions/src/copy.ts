@@ -93,6 +93,8 @@ export const chatMedia = {
   sharedLimit: (appName: string) => (appName ? `Shared a limit for ${appName}` : "Shared a limit"),
   suggestedLimit: (appName: string) => (appName ? `Suggested a limit for ${appName}` : "Suggested a limit"),
   sharedPreset: (name: string) => (name ? `Shared a limit preset: ${name}` : "Shared a limit preset"),
+  // End-to-end encrypted words (#256): the phone opens them, else shows this.
+  sealed: "New message",
 };
 
 /** Push notification texts. Titles are short; bodies say what to do next. */

@@ -24,6 +24,8 @@ Source: github.com/PCOffline/meadow
 - **Multiplatform Markdown Renderer** by Mike Penz, Apache License 2.0
 - **JetBrains Markdown** by JetBrains, Apache License 2.0
 - **Konfetti** by Dion Segijn, ISC License
+- **Tink** by Google, Apache License 2.0
+- **Google Play services Block Store** by Google, Android Software Development Kit License
 - **gRPC Java** by the gRPC Authors, Apache License 2.0
 - **Protocol Buffers** by Google, BSD 3-Clause License
 - **Guava, Gson, Dagger and PerfMark** by Google, Apache License 2.0
