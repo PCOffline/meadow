@@ -434,15 +434,17 @@ fun WeekGrid(
                         bubble(gridClock(if (edge > DAY) edge - DAY else edge, is24), y(if (edge > DAY) edge - DAY else edge), scroll.value.toFloat(), height.toPx(), measurer, colors)
                     }
                 }
-                // One node for each day, for screen readers, with the day's actions.
+                // One node for each day, for screen readers, with the day's actions. Read out here: inside
+                // LeftToRight, the functions look unchanged when the limit changes, and nothing redraws.
+                val spoken = days.map { dayDescription(it) to dayActions(it) }
                 LeftToRight {
                     Row(Modifier.fillMaxSize().padding(start = AXIS_WIDTH)) {
-                        days.forEachIndexed { i, day ->
+                        spoken.forEachIndexed { i, (description, actions) ->
                             if (i > 0) Spacer(Modifier.width(DAY_GAP))
                             Box(
                                 Modifier.weight(1f).fillMaxSize().clearAndSetSemantics {
-                                    contentDescription = dayDescription(day)
-                                    customActions = dayActions(day)
+                                    contentDescription = description
+                                    customActions = actions
                                 },
                             )
                         }

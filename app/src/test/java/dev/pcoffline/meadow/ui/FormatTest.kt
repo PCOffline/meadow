@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 
 /** Words and numbers people read: durations, limits, request summaries, invite links, exports. */
 @RunWith(AndroidJUnit4::class)
@@ -33,6 +34,7 @@ class FormatTest {
     fun `a time follows the phone's 24-hour setting, not only its language`() {
         val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
         val before = Settings.System.getString(resolver, Settings.System.TIME_12_24)
+        val language = Locale.getDefault()
         PhoneClock.follow(ApplicationProvider.getApplicationContext())
         // Monday, 09:00.
         val now = ZonedDateTime.of(2026, 1, 5, 9, 0, 0, 0, ZoneId.of("UTC"))
@@ -43,7 +45,14 @@ class FormatTest {
             Settings.System.putString(resolver, Settings.System.TIME_12_24, "12")
             assertEquals("6:05 PM", clockText(18 * 60 + 5).replace('\u202F', ' '))
             assertEquals("6:00 PM", opensAtText(9 * 60 * 60_000L, now).replace('\u202F', ' '))
+            // Never set: the language decides.
+            Settings.System.putString(resolver, Settings.System.TIME_12_24, null)
+            Locale.setDefault(Locale.UK)
+            assertEquals("18:05", clockText(18 * 60 + 5))
+            Locale.setDefault(Locale.US)
+            assertEquals("6:05 PM", clockText(18 * 60 + 5).replace('\u202F', ' '))
         } finally {
+            Locale.setDefault(language)
             Settings.System.putString(resolver, Settings.System.TIME_12_24, before)
         }
     }

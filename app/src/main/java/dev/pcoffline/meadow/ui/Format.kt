@@ -1,7 +1,9 @@
 package dev.pcoffline.meadow.ui
 
 import android.app.Application
+import android.content.ContentResolver
 import android.content.res.Resources
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -98,20 +100,20 @@ fun shortDay(day: Int): String = DayOfWeek.of(day).getDisplayName(TextStyle.SHOR
 
 /** How the phone writes a time: with 24 hours or 12, as the person set it, in the phone's language. */
 object PhoneClock {
-    @Volatile private var phone: Application? = null
+    @Volatile private var settings: ContentResolver? = null
     private val styles = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
 
-    /** Follows the clock setting of [application]'s phone. Without it, the language decides. */
+    /** Follows the clock setting of [application]'s phone. When the person never set it, the language decides. */
     fun follow(application: Application) {
-        phone = application
+        settings = application.contentResolver
     }
 
     fun style(): DateTimeFormatter {
         val locale = Locale.getDefault()
-        val hours = when (phone?.let(DateFormat::is24HourFormat)) {
-            true -> "Hm"
-            false -> "hm"
-            null -> "jm"
+        val hours = when (settings?.let { Settings.System.getString(it, Settings.System.TIME_12_24) }) {
+            "24" -> "Hm"
+            "12" -> "hm"
+            else -> "jm"
         }
         return styles.getOrPut(locale to hours) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, hours), locale) }
     }
