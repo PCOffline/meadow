@@ -241,6 +241,9 @@ jobs:
       - name: Build the Cloud Functions for the emulators
         working-directory: backend
         run: npm ci && npm --prefix functions ci && npm --prefix functions run build
+      # From the cache that Warm caches saved. A download that fails stops here, before the emulators start.
+      - name: Get the unit tests' libraries
+        run: ./gradlew downloadUnitTestLibraries --stacktrace
       # The repository tests (EmulatorTest) talk to the Auth, Firestore and Functions emulators,
       # with the real rules and functions. The emulators stop when the tests end.
       - name: Unit test with coverage (against the Firebase emulators)
