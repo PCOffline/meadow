@@ -205,9 +205,13 @@ class SyncManager(
      */
     private suspend fun savePushId(uid: String, installationId: String) {
         val account = backend.account(uid)
-        val current = account.get().await().stringList(PUSH_IDS)
-        if (installationId in current) return
-        account.update(PUSH_IDS, (current + installationId).takeLast(MAX_PUSH_IDS)).awaitWrite()
+        // In a transaction, so that two phones that register at once both stay on the list.
+        backend.db.runTransaction { transaction ->
+            val current = transaction.get(account).stringList(PUSH_IDS)
+            if (installationId !in current) {
+                transaction.update(account, PUSH_IDS, (current + installationId).takeLast(MAX_PUSH_IDS))
+            }
+        }.await()
     }
 
     private companion object {

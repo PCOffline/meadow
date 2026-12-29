@@ -161,6 +161,15 @@ class SyncManagerTest : EmulatorTest() {
     }
 
     @Test
+    fun `phones that register at the same moment all stay on the list`() {
+        val robin = person("Robin")
+        onBackend { sync.profile.firstWhere { it is ProfileState.Ready } }
+        val ids = (1..3).map { "together-$it" }
+        ids.forEach(sync::onPushRegistered)
+        onBackend { waitForPushIds(robin.uid) { it.containsAll(ids) } }
+    }
+
+    @Test
     fun `signed out, a new push id is kept nowhere, and this phone can't register`() {
         onBackend { sync.profile.firstWhere { it == ProfileState.SignedOut } }
         sync.onPushRegistered("phone-1")
