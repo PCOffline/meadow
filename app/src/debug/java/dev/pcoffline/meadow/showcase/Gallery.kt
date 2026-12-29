@@ -322,7 +322,7 @@ private object Demo {
      */
     fun encryptedMessages(unreadable: Boolean = false): List<ChatMessage> {
         fun plain(id: String, from: UserProfile, text: String, minsAgo: Int) =
-            ChatMessage(id, from.uid, text, MessageKind.TEXT, null, now - minsAgo * MIN, pending = false)
+            ChatMessage(id, from.uid, text, MessageKind.TEXT, null, DemoGarden.now - minsAgo * MIN, pending = false)
         fun sealed(id: String, from: UserProfile, text: String, minsAgo: Int) = plain(id, from, if (unreadable) "" else text, minsAgo)
             .copy(sealed = SealedText("c2VhbGVk", DEMO_KEY, DEMO_KEY), unreadable = unreadable)
         return listOf(
@@ -335,13 +335,13 @@ private object Demo {
 
     /** [preset] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
     fun presetCard(preset: LimitPreset, mine: Boolean = false) = ChatMessage(
-        "preset", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false,
+        "preset", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, DemoGarden.now, pending = false,
         limit = preset.limit, limitMode = LimitCardMode.PRESET, presetName = preset.name,
     )
 
     /** [limit] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
     fun limitCard(limit: AppLimit, mode: LimitCardMode, mine: Boolean = false) = ChatMessage(
-        "limit", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false, limit = limit, limitMode = mode,
+        "limit", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, DemoGarden.now, pending = false, limit = limit, limitMode = mode,
     )
     private val youtubeBudget get() = AppBudget(youtube, 52 * MIN, 240 * MIN, 0, 0)
 

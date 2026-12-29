@@ -34,7 +34,9 @@ import dev.pcoffline.meadow.ui.stats.StatsUiState
  */
 object DemoGarden {
     private const val MIN = 60_000L
-    private val now = System.currentTimeMillis()
+
+    /** When the demo data was made: its messages and requests are from before this. */
+    val now = System.currentTimeMillis()
 
     /** Every part shared, so the showcase has a full page to show. */
     val sharesEverything = Privacy(shareLimits = true, shareTime = true, shareApps = true, shareProgress = true)
