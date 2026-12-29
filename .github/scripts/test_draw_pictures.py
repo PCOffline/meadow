@@ -4,7 +4,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+# Where the stand-in gradlew writes what it was asked to run.
+ARGS = "args.txt"
 SCRIPT = Path(__file__).with_name("draw-pictures.sh")
 
 
@@ -65,6 +68,14 @@ exit 0
         self.assertEqual(1, result.returncode)
         self.assertTrue((out / "gallery" / "a.png").exists(), result.stdout + result.stderr)
         self.assertFalse((out / ".complete").exists())
+
+    def test_draws_only_the_stories_it_is_asked_for(self):
+        for asked, passed in ((None, "all"), ("none", "none"), ("BreaksStory,CapsStory", "BreaksStory,CapsStory")):
+            with self.subTest(asked=asked), mock.patch.dict(os.environ, {"STORIES": asked} if asked else {}):
+                if asked is None:
+                    os.environ.pop("STORIES", None)
+                _, out, _ = self.run_script("true", gradle=f'echo "$@" > "{ARGS}"')
+                self.assertIn(f"RunnerArguments.stories={passed} ", (out.parent / "checkout" / ARGS).read_text())
 
     def test_tells_a_fresh_emulator_what_is_already_drawn(self):
         _, _, tmp = self.run_script('true', out_files=["gallery/meadow-day/a.png", "stories/HoursStory/story.json"])

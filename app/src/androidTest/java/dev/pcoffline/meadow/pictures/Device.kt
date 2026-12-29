@@ -59,6 +59,12 @@ internal object Device {
         assumeTrue(InstrumentationRegistry.getArguments().getString("pictures") == "true")
     }
 
+    /** Whether the Pictures workflow asks for the story [name]: its `stories` argument has names, `all` or `none`. */
+    fun wantsStory(name: String): Boolean {
+        val asked = InstrumentationRegistry.getArguments().getString("stories") ?: "all"
+        return asked == "all" || name in asked.split(',')
+    }
+
     /**
      * A screen that looks the same on every run: a fixed time, full signal and battery, no
      * notification icons and no "isn't responding" dialogs. [animations] off freezes the ambient

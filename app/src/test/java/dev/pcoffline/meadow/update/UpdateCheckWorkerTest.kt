@@ -1,18 +1,26 @@
 package dev.pcoffline.meadow.update
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.data.LocalStore
+import dev.pcoffline.meadow.notifications.Notifier
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 
@@ -37,6 +45,41 @@ class UpdateCheckWorkerTest {
         val work = scheduled()
         assertEquals(TimeUnit.HOURS.toMillis(12), work.periodicityInfo?.repeatIntervalMillis)
         assertEquals(NetworkType.UNMETERED, work.constraints.requiredNetworkType)
+    }
+
+    private fun titles() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+        .map { it.extras.getCharSequence("android.title").toString() }
+
+    @Test
+    fun `with automatic updates off, a scheduled check asks GitHub for nothing`() {
+        AppGraph.store.setAutoUpdate(false)
+        try {
+            val result = runBlocking { TestListenableWorkerBuilder<UpdateCheckWorker>(app as Context).build().doWork() }
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(0L, AppGraph.store.updateCheckedAt)
+        } finally {
+            AppGraph.store.clearAll()
+        }
+    }
+
+    @Test
+    fun `each version is offered in one notification, and a dismissed one in none`() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val store = LocalStore(app)
+        val notifier = Notifier(app, store).apply { createChannels() }
+        val manager = app.getSystemService(NotificationManager::class.java)
+
+        UpdateCheckWorker.offer("0.7.0", store, notifier)
+        assertEquals(listOf("Meadow 0.7.0 is ready 🌱"), titles())
+        manager.cancelAll()
+        UpdateCheckWorker.offer("0.7.0", store, notifier)
+        assertEquals(emptyList<String>(), titles())
+
+        UpdatePrompt(store).dismiss("0.8.0")
+        UpdateCheckWorker.offer("0.8.0", store, notifier)
+        assertEquals(emptyList<String>(), titles())
+        UpdateCheckWorker.offer("0.9.0", store, notifier)
+        assertEquals(listOf("Meadow 0.9.0 is ready 🌱"), titles())
     }
 
     @Test

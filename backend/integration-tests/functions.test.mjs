@@ -449,6 +449,17 @@ describe("managing Bumblebees is your own business", () => {
     await rejects(sam.call("cancelRemoval", { approverUid: bee.uid }), "failed-precondition");
   });
 
+  test("removals are rate limited, so nobody can be sent the news all day", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    for (let i = 0; i < 10; i++) {
+      await sam.call("removeApprover", { approverUid: bee.uid });
+      await sam.call("cancelRemoval", { approverUid: bee.uid });
+    }
+    await rejects(sam.call("removeApprover", { approverUid: bee.uid }), "resource-exhausted");
+  });
+
   test("stepping down tells only the owner", async () => {
     const sam = await person("Sam");
     const [bee, other] = [await person("Bee"), await person("Other")];
@@ -1100,6 +1111,23 @@ describe("emergency unlocks", () => {
     assert.equal((await outbox(bee.uid, "emergency")).length, 6);
   });
 
+  test("a second offline unlock within 30 days is reported, but opens nothing", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    const offline = (reportId) => sam.call("emergencyUnlock", { minutes: 60, reason: "Was offline and needed maps", startedAt: Date.now() - 60_000, reportId });
+    const first = await offline("offline-report-0001");
+    assert.ok(first.until > Date.now());
+    await admin((db) => updateDoc(doc(db, `users/${sam.uid}/private/account`), { emergencyUntil: null }));
+
+    const second = await offline("offline-report-0002");
+    assert.ok(second.until <= Date.now());
+    const until = (await read(`users/${sam.uid}/private/account`)).emergencyUntil?.toMillis() ?? 0;
+    assert.ok(until <= Date.now());
+    assert.equal((await read(`users/${sam.uid}/emergencies/offline-report-0002`)).overAllowance, true);
+    assert.equal((await outbox(bee.uid, "emergency")).length, 2);
+  });
+
   test("Bumblebees are told what was really unlocked, whatever name the phone gives", async () => {
     const sam = await person("Sam");
     const bee = await person("Bee");
@@ -1373,6 +1401,12 @@ describe("your data", () => {
     assert.equal(data.conversations.length, 1);
     assert.ok(data.conversations[0].messages.length >= 1);
     assert.doesNotMatch(await readFile(path), /secret-phone-id|secret-old-token/);
+  });
+
+  test("exports are rate limited", async () => {
+    const sam = await person("Sam");
+    for (let i = 0; i < 5; i++) await sam.call("exportMyData");
+    await rejects(sam.call("exportMyData"), "resource-exhausted");
   });
 
   test("deleting an account removes it everywhere and tells only the people it affects", async () => {

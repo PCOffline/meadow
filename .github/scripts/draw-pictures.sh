@@ -7,6 +7,7 @@
 # pictures=true. Used by the Pictures workflow, once for the pull request and once for its base.
 # The default, basic, draws one theme by day, large text and a narrow phone. LOOKS adds more, such
 # as "themes,night" (.github/scripts/pictures_scope.py), and LOOKS=all draws every look and weather.
+# STORIES names the stories to draw, such as "BreaksStory,CapsStory", or none. The default is all.
 #
 # The emulator can stop partway through. So:
 # - While the tests run, each picture is copied to the folder once it's written (every
@@ -54,6 +55,7 @@ status=0
   -Pandroid.testInstrumentationRunnerArguments.pictures=true \
   -Pandroid.testInstrumentationRunnerArguments.package=dev.pcoffline.meadow.pictures \
   -Pandroid.testInstrumentationRunnerArguments.looks="${LOOKS:-basic}" \
+  -Pandroid.testInstrumentationRunnerArguments.stories="${STORIES:-all}" \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   --stacktrace) || status=$?
 kill "$copier" 2> /dev/null

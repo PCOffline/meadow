@@ -322,8 +322,8 @@ class EngineBudgetsTest {
         val cap = pebbles.capRemainingMs!!
         assertTrue(cap in 1 until 30 * 60_000L)
         assertEquals(20 * 60_000L, pebbles.outsideHoursAllowanceMs)
-        // Away from its hours' edges, the other app is outside them, with its extra time to spend.
-        assertTrue(other.outsideHoursAllowanceMs <= 5 * 60_000L)
+        // The other app wasn't used, so it has all of its extra time to spend.
+        assertEquals(5 * 60_000L, other.outsideHoursAllowanceMs)
     }
 
     private companion object {

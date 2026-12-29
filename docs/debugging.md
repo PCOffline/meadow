@@ -93,10 +93,18 @@ touch your real project.
    This starts them with demo people to sign in as. It keeps your data between runs. Read
    [Developing against the emulators](self-hosting.md#developing-against-the-emulators).
 3. Connect a debug build to the emulators. From an Android emulator, `10.0.2.2` is your
-   computer. From a phone, use the address of your computer on the local network:
+   computer:
 
    ```bash
    ./gradlew installDebug -Pmeadow.emulatorHost=10.0.2.2
+   ```
+
+   The emulators listen only on your computer. For a phone, connect it with USB debugging, then
+   send its ports to your computer:
+
+   ```bash
+   for port in 9099 8080 5001 9199; do adb reverse tcp:$port tcp:$port; done
+   ./gradlew installDebug -Pmeadow.emulatorHost=127.0.0.1
    ```
 
 4. Open <http://localhost:4000>. It shows the data, the logs of each function, and the Firestore

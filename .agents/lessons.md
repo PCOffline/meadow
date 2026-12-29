@@ -126,8 +126,6 @@ Write the rule that prevents the mistake in each task, not the story of this one
   action that made it ended (its message, or its button on again). A Cloud Function writes before
   it answers, so the data can arrive while the action still runs, and `ActionState.run` drops each
   tap until it ends. The lost tap shows only as a wait that runs out.
-- Test an editor with several edits in a row. A bug that keeps the first state, such as a
-  callback that holds the first value, passes each test with one edit (#239).
 
 - The end-to-end tests run a debug build with the network on. Background work, such as the
   daily update check, finds real data there. Keep anything that opens over a screen by itself
@@ -176,8 +174,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - The Pictures emulator has no Firebase and none of the apps that the demo data names. Replace
   each default parameter that reaches `AppGraph` or a repository. Set app state in
   `AppGraph.store`, and put it back at the end of the story.
-- A story that fails partway still lets the Pictures job pass: its table ends early. Read the
-  job's log for `failed test(s)` each time.
+- A pull request draws only the stories that it adds or changes. When you change a screen, run
+  through the stories that use it too: `main` draws all of them, and fails there.
 - Name no clock time in a story caption. The Pictures emulator says times in its own clock style
   (6:00 PM), so a caption that says 18:00 doesn't match its picture.
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
@@ -192,8 +190,10 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## CI and pull requests
 
 - Push in batches. Each push cancels the CI run before it.
-- Run each CI linter locally, at the version that `build.yml` pins. Install `shellcheck` first
-  (`pip install shellcheck-py`): without it, actionlint skips the scripts in the workflows and passes.
+- Run each CI linter locally, at the version that `.github/requirements.txt` or the lock file of
+  `backend/` pins. Install `shellcheck` first (`pip install shellcheck-py`): without it, actionlint
+  skips the scripts in the workflows and passes. Run Biome in `backend/` too: the functions' own
+  lint is oxlint.
 - Read a failed job with `get_job_logs` and `return_content`. The proxy blocks the log download
   URL. Search the log for `FAILED`, `error` and `✖` (a failed end-to-end test): its tail is the
   clean-up. A long log comes back as a file of JSON: read its `logs_content` with Python and
@@ -205,6 +205,11 @@ Write the rule that prevents the mistake in each task, not the story of this one
   the next. Re-run the failed job once, after the whole run ends: GitHub refuses a re-run while
   other jobs of the run go on. When it fails again, find the cause. Look for the same failure in
   `main`'s latest run of the job first: when `main` has it, say so in the pull request.
+- The `integration` job also fails when the integration tests take less than 90% of the functions'
+  branches. A new branch in `backend/functions/src` needs an integration test, not only a unit
+  test. The coverage table at the end of the log lists the lines that no test runs.
+- The integration tests run in a cloud session: install `openjdk-25-jre-headless` with `apt`, set
+  `JAVA_HOME` to it, then run `npm run test:integration` in `backend/`.
 - A stacked pull request: when its base is squash-merged, merge `main` into it. Compare the old
   base with `main` (`git diff <old base> origin/main`). For each file that `main` changed only
   through the base, take your branch's side of each conflict. Then set the base to `main`.
@@ -241,6 +246,12 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - The rulesets of `main` refuse a commit without passing checks, so a workflow can't push to
   `main`. Publish what a workflow makes on a branch of its own, as `pictures/readme`. Look at the
   runs of a workflow on `main` after a ruleset changes: nothing else shows that they fail.
+
+## Cloud Functions
+
+- Make each document reference before the reads of a `Promise.all` start. A reference with a broken
+  id throws at once. Inside the array, the reads before it go on alone, and their failure stops the
+  whole function.
 
 ## Cloud sessions
 

@@ -52,9 +52,8 @@ sealed interface UpdateState {
  *
  * Checks read the public releases API (no account or token). A download stops at the size the
  * release gives. Downloads are verified against GitHub's published SHA-256 and must be signed with
- * the same key as the installed app;
- * Android's installer enforces the signature too. An update only installs after a tap on Update
- * in Settings; Android asks to confirm too, unless (from Android 12) Meadow installed the version
+ * the same key as the installed app; Android's installer enforces the signature too. An update only
+ * installs after a tap on Update, in Settings or in the pop-up; Android asks to confirm too, unless (from Android 12) Meadow installed the version
  * it replaces itself.
  */
 class Updater(
@@ -242,8 +241,13 @@ class Updater(
         val pm = context.packageManager
         val archive = pm.packageArchiveInfo(apk.path, signatureFlags())
             ?: throw FriendlyException(R.string.update_failed_checksum)
-        if (archive.packageName != context.packageName) throw FriendlyException(R.string.update_failed_signature)
-        val mine = signatures(pm.packageInfo(context.packageName, signatureFlags()))
+        checkSameApp(archive, pm.packageInfo(context.packageName, signatureFlags()))
+    }
+
+    /** Refuses an [archive] of another app, or one signed with another key than [installed]. */
+    internal fun checkSameApp(archive: PackageInfo, installed: PackageInfo) {
+        if (archive.packageName != installed.packageName) throw FriendlyException(R.string.update_failed_signature)
+        val mine = signatures(installed)
         val theirs = signatures(archive)
         // Some Android versions can't read an archive's signatures; the installer still checks them.
         if (theirs.isNotEmpty() && theirs != mine) throw FriendlyException(R.string.update_failed_signature)

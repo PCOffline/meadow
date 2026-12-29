@@ -5,13 +5,14 @@ and writing.
 
 ## Set up
 
-1. Install Java 21 or newer and Node 24. `mise install` installs both. CI uses Java 25.
+1. Install Java 25 or newer and Node 24. `mise install` installs both. The Firebase emulators refuse
+   an older Java.
 2. Run `just` to see the shortcuts for build, install, test and deploy.
 
 ## Checks
 
-CI runs all checks on each pull request and on each push to `main`. Before you push, run the
-checks for the parts you changed. `just check` runs most of them.
+CI runs the checks for the parts that a pull request changes. A push to `main` runs none of them.
+Before you push, run the checks for the parts you changed. `just check` runs most of them.
 
 | Part | Command |
 |---|---|
@@ -23,7 +24,7 @@ checks for the parts you changed. `just check` runs most of them.
 | Hosted pages (legal, invite and sign-in) | `cd backend && npm run test:hosting` |
 | Deploy scripts | `cd backend && npm run test:deploy` |
 | End to end, on an Android emulator | Start the Firebase emulators (`npm run emulators` in `backend/`). Then run `./gradlew connectedDebugAndroidTest -Pmeadow.emulatorHost=10.0.2.2` |
-| CI scripts and workflows | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`, `actionlint`, `shellcheck` and `ruff check` |
+| CI scripts and workflows | `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`, `actionlint`, `zizmor --offline .github/workflows`, `shellcheck` and `ruff check`. `pip install -r .github/requirements.txt` installs all of them but `shellcheck` |
 
 Run the end-to-end tests on an emulator only. Some of these tests turn Meadow's permissions on
 and off.

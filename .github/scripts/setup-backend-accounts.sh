@@ -100,8 +100,9 @@ done
 
 # A function still running as the Compute Engine default account needs its roles until the next
 # deploy moves it.
-if gcloud run services list --project "$PROJECT" --format 'value(spec.template.spec.serviceAccountName)' \
-  | grep -qx "$BUILDER"; then
+if ! running="$(gcloud run services list --project "$PROJECT" --format 'value(spec.template.spec.serviceAccountName)')"; then
+  echo "Couldn't list the functions, so $BUILDER keeps its old roles. Run this again after the next deploy."
+elif grep -qx "$BUILDER" <<< "$running"; then
   echo "Some functions still run as $BUILDER. Deploy, then run this again to remove its old roles."
 else
   echo "Removing the roles that $BUILDER held to run the functions"
