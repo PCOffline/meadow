@@ -41,7 +41,7 @@ class LimitsRepository(
         }
         // Rules can't compare hours, days' own limits or caps, so with Bumblebees a change to them
         // goes through the backend, which only accepts stricter ones.
-        if (current != null && hasBumblebees && !current.sameUncomparable(limit)) {
+        if (current != null && hasBumblebees && LimitRules.needsBackend(current, limit)) {
             backend.call(
                 "saveLimit",
                 mapOf(

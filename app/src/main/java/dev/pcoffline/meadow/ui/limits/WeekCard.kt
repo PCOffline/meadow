@@ -334,9 +334,10 @@ fun WeekCard(
         return res.getString(R.string.week_day_a11y, dayName(day), parts) +
             if (waiting) " " + res.getString(R.string.week_a11y_waiting) else ""
     }
-    fun dayActions(day: Int): List<CustomAccessibilityAction> = if (!enabled) emptyList() else listOf(
+    fun dayActions(day: Int): List<CustomAccessibilityAction> = if (!enabled) emptyList() else listOfNotNull(
         CustomAccessibilityAction(res.getString(R.string.week_add_hours)) { tuning = Tuning(FineTune(listOf(day), 600, 960), null); true },
-        CustomAccessibilityAction(res.getString(R.string.week_add_cap)) { tuning = Tuning(FineTune(listOf(day), 600, 960, 30), null); true },
+        CustomAccessibilityAction(res.getString(R.string.week_add_cap)) { tuning = Tuning(FineTune(listOf(day), 600, 960, 30), null); true }
+            .takeIf { limit.caps.size < TimeCap.MAX },
         CustomAccessibilityAction(res.getString(R.string.week_day_limit)) { amount = Amount.Day(day); true },
         CustomAccessibilityAction(res.getString(R.string.week_day_all)) { setMode(day, DayMode.ALL_DAY); true },
         CustomAccessibilityAction(res.getString(R.string.week_day_resting)) { setMode(day, DayMode.RESTING); true },

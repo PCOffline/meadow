@@ -68,6 +68,25 @@ class RecentEventsTest {
     }
 
     @Test
+    fun `starts that take turns ask only for what is new`() {
+        // Today, and a cap from last evening that still goes on after midnight.
+        val evening = from - 2 * hour
+        now = midnight + hour
+        open("app.feed", midnight - 4 * hour)
+        open("app.chat", midnight - hour)
+        recent.between(from, now, now)
+        recent.between(evening, now, now)
+        repeat(3) {
+            now += 20_000
+            open("app.feed", now - 5_000)
+            asked.clear()
+            assertEquals(whole(from, now), recent.between(from, now, now))
+            assertEquals(whole(evening, now), recent.between(evening, now, now))
+            assertTrue("$asked", asked.all { it.last - it.first <= 20_000 + RecentEvents.OVERLAP_MS })
+        }
+    }
+
+    @Test
     fun `an event the log gains a moment late is still counted`() {
         open("app.feed", midnight + hour)
         recent.between(from, now, now)

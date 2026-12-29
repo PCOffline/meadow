@@ -93,6 +93,12 @@ data class Breaks(val afterMinutes: Int, val restMinutes: Int) {
         const val DEFAULT_AFTER = 30
         const val DEFAULT_REST = 60
 
+        /**
+         * How far before midnight today's breaks can start to count: the longest use in a row, then
+         * the longest break, and an hour for the short times away.
+         */
+        val LOOKBACK_MS = (AFTER_RANGE.last + REST_RANGE.last + 60) * 60_000L
+
         /** Both stored fields, as Firestore holds them, or null: anything malformed is no breaks. */
         fun fromFirestore(after: Any?, rest: Any?): Breaks? {
             val a = (after as? Number)?.toInt() ?: return null
@@ -107,13 +113,23 @@ fun AppLimit.sameUncomparable(other: AppLimit): Boolean =
     schedule == other.schedule && dayMinutes == other.dayMinutes && caps == other.caps
 
 object LimitRules {
+    /**
+     * Whether a change from [old] to [new], which isn't looser, goes through the backend when the
+     * person has Bumblebees. The rules compare only the everyday limit, not the days' own.
+     */
+    fun needsBackend(old: AppLimit, new: AppLimit): Boolean =
+        !old.sameUncomparable(new) || !stricter(old.dailyMinutes, new.dailyMinutes)
+
     /** 0 means no limit, so anything is at least as strict as 0. */
     private fun stricter(old: Int, new: Int) = old == 0 || (new in 1..old)
 
-    /** Whether [new] still holds back no less than [cap] did on [day]. */
+    /**
+     * Whether [new] still holds back no less than [cap] did on [day]. A daily limit starts again at
+     * midnight, so it can't stand in for a cap that goes past it.
+     */
     private fun capKept(cap: TimeCap, day: Int, new: AppLimit): Boolean {
         val daily = new.dailyMinutesOn(day)
-        if (daily in 1..cap.minutes) return true
+        if (!cap.pastMidnight && daily in 1..cap.minutes) return true
         return new.caps.any { day in it.days && it.from <= cap.from && cap.to <= it.to && it.minutes <= cap.minutes }
     }
 

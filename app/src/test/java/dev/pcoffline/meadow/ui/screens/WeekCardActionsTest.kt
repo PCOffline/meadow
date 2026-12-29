@@ -223,6 +223,15 @@ class WeekCardActionsTest : ScreenTest() {
     }
 
     @Test
+    fun `with as many caps as a limit can have, a day offers no other`() {
+        limit = limit.copy(caps = (0 until TimeCap.MAX).map { TimeCap(listOf(1), it * 120, it * 120 + 60, 10) })
+        card()
+        val actions = day(1).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+        assertTrue(text(R.string.week_add_cap) !in actions)
+        assertTrue(text(R.string.week_add_hours) in actions)
+    }
+
+    @Test
     fun `Fine-tune saves only hours on some day, and Cancel changes nothing`() {
         card()
         day(1).act(R.string.week_add_cap)
