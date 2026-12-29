@@ -2,6 +2,7 @@ package dev.pcoffline.meadow.ui.requests
 
 import android.app.Application
 import android.content.res.Resources
+import androidx.compose.ui.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
@@ -14,6 +15,7 @@ import dev.pcoffline.meadow.ui.limits.WeekMarks
 import dev.pcoffline.meadow.ui.limits.legendItems
 import dev.pcoffline.meadow.ui.limits.weekMarks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,6 +141,15 @@ class LimitLinesTest {
             "Hours, Mon–Fri: from 09:00–10:00, 11:00–12:00 to 08:00–10:00, 11:00–12:00",
             res.limitLines(new, old).single { it.label == "Hours, Mon–Fri" }.description,
         )
+    }
+
+    @Test
+    fun `a line can break after the dash of a row's hours, and a screen reader hears them plain`() {
+        val line = res.limitLines(hours(TimeWindow(480, 600), TimeWindow(660, 720)), hours(TimeWindow(540, 600), TimeWindow(660, 720)))
+            .single { it.label == "Hours, Mon–Fri" }
+        assertEquals("09:00 08:00–\u200B10:00, 11:00–\u200B12:00", tokensText(line.tokens, Color.Gray).text)
+        assertEquals("up to 30m 18:00–\u200B22:00 on weekdays", "up to 30m 18:00–22:00 on weekdays".breakAfterDash())
+        assertFalse('\u200B' in line.description)
     }
 
     @Test

@@ -316,28 +316,35 @@ private fun LimitLineRow(line: LimitLine, tinted: Boolean) {
         )
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             when (line.change) {
-                LineChange.SAME -> Text(line.value, style = body, color = onTint)
+                LineChange.SAME -> Text(line.value.breakAfterDash(), style = body, color = onTint)
                 LineChange.CHANGED -> Text(tokensText(line.tokens, onTint.copy(alpha = 0.75f)), style = body, color = onTint)
                 LineChange.ADDED -> {
                     Badge(R.string.limit_line_new, colors.primary, colors.onPrimary)
-                    Text(line.value, style = body, color = onTint, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+                    Text(line.value.breakAfterDash(), style = body, color = onTint, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
                 }
                 LineChange.REMOVED -> {
                     Badge(R.string.limit_line_removed, colors.error, colors.onError)
-                    Text(line.value, style = body.copy(textDecoration = TextDecoration.LineThrough), color = onTint, modifier = Modifier.padding(start = 6.dp))
+                    Text(line.value.breakAfterDash(), style = body.copy(textDecoration = TextDecoration.LineThrough), color = onTint, modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
     }
 }
 
+/**
+ * Lets a line break after each dash in "8:00 AM–10:00 AM", with a zero-width space. Android doesn't
+ * break there by itself: hours too long for a line would split inside "AM".
+ */
+internal fun String.breakAfterDash() = replace("–", "–\u200B")
+
 /** [tokens] as one text: what was struck in [struck], what will be in bold, a space after each struck piece. */
-private fun tokensText(tokens: List<Token>, struck: Color) = buildAnnotatedString {
+internal fun tokensText(tokens: List<Token>, struck: Color) = buildAnnotatedString {
     tokens.forEachIndexed { i, token ->
+        val text = token.text.breakAfterDash()
         when (token.kind) {
-            TokenKind.SAME -> append(token.text)
-            TokenKind.OLD -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = struck)) { append(token.text) }
-            TokenKind.NEW -> withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(token.text) }
+            TokenKind.SAME -> append(text)
+            TokenKind.OLD -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = struck)) { append(text) }
+            TokenKind.NEW -> withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) { append(text) }
         }
         if (token.kind == TokenKind.OLD && i < tokens.lastIndex && tokens[i + 1].text != ", ") append(" ")
     }
