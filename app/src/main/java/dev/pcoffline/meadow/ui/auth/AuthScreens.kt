@@ -68,6 +68,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import dev.pcoffline.meadow.AppGraph
@@ -259,7 +261,7 @@ private fun NameStep(onBack: () -> Unit, onSignIn: () -> Unit) {
     var reading by remember { mutableStateOf<LegalDoc?>(null) }
     val action = rememberAction()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().imePadding().padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -346,7 +348,7 @@ private fun BigFlower(flower: String) {
 @Composable
 private fun SignInStep(onBack: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().imePadding().padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) }
@@ -355,6 +357,7 @@ private fun SignInStep(onBack: () -> Unit) {
             passwordButton = R.string.sign_in_button,
             linkSent = R.string.auth_email_link_sent,
             offerPasswordReset = true,
+            newPassword = false,
             onPassword = { email, password -> AppGraph.auth.signIn(email, password) },
         )
     }
@@ -369,6 +372,7 @@ private fun SignInOptions(
     @StringRes passwordButton: Int,
     @StringRes linkSent: Int,
     offerPasswordReset: Boolean,
+    newPassword: Boolean,
     onPassword: suspend (email: String, password: String) -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
@@ -390,7 +394,8 @@ private fun SignInOptions(
             shape = RoundedCornerShape(18.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = if (usePassword) ImeAction.Next else ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (canSendLink) sendLink() }),
-            modifier = Modifier.fillMaxWidth(),
+            // Tells a password manager what goes here.
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
         )
         if (usePassword) {
             OutlinedTextField(
@@ -400,7 +405,9 @@ private fun SignInOptions(
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (canUsePassword) usePasswordNow() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentType = if (newPassword) ContentType.NewPassword else ContentType.Password
+                },
             )
         }
         ErrorNote(action.error)
@@ -446,6 +453,7 @@ fun SecureAccountForm() = SignInOptions(
     passwordButton = R.string.secure_button,
     linkSent = R.string.secure_link_sent,
     offerPasswordReset = false,
+    newPassword = true,
     onPassword = { email, password -> AppGraph.auth.addEmail(email, password) },
 )
 
@@ -541,8 +549,9 @@ fun ProfileSetupScreen() {
     var agreed by rememberSaveable { mutableStateOf(false) }
     var reading by remember { mutableStateOf<LegalDoc?>(null) }
     val action = rememberAction()
+    val leaving = rememberAction()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().imePadding().padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().imePadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -558,7 +567,7 @@ fun ProfileSetupScreen() {
         FlowerPicker(flower) { flower = it }
         WeekStartChoice()
         ConsentCheckbox(agreed, onChange = { agreed = it }, onOpen = { reading = it })
-        ErrorNote(action.error)
+        ErrorNote(action.error ?: leaving.error)
         Button(
             onClick = {
                 action.run {
@@ -569,7 +578,9 @@ fun ProfileSetupScreen() {
             enabled = !action.busy && name.isNotBlank() && agreed,
             modifier = Modifier.fillMaxWidth().height(54.dp),
         ) { Text(stringResource(R.string.profile_setup_continue)) }
-        TextButton(onClick = { action.run { AppGraph.auth.signOut() } }) { Text(stringResource(R.string.profile_setup_other_account)) }
+        TextButton(onClick = { leaving.run { AppGraph.auth.signOut() } }, enabled = !leaving.busy && !action.busy) {
+            Text(stringResource(if (leaving.busy) R.string.settings_signing_out else R.string.profile_setup_other_account))
+        }
     }
     reading?.let { LegalDialog(it, onDismiss = { reading = null }) }
 }

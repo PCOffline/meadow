@@ -134,7 +134,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
             NotificationCompat.Builder(context, CH_WARNINGS)
                 .setSmallIcon(R.drawable.ic_flower)
                 .setContentTitle(context.getString(R.string.notify_time_up_title, budget.limit.appName))
-                .setContentText(context.getString(R.string.notify_time_up_body))
+                .setContentText(context.getString(R.string.notify_time_up_body, budget.limit.appName))
                 .setOnlyAlertOnce(true)
                 .setContentIntent(
                     PendingIntent.getActivity(

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -14,6 +15,8 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.notifications.Notifier
+import dev.pcoffline.meadow.ui.SnackbarScope
+import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import dev.pcoffline.meadow.ui.update.UpdateDialog
 import dev.pcoffline.meadow.ui.update.UpdatePhase
 import dev.pcoffline.meadow.ui.update.UpdatePromptHost
@@ -237,5 +240,40 @@ class UpdateDialogTest : ScreenTest() {
         // The notification shows the release that the check found, with no second call.
         assertEquals(1, calls)
         assertNull(AppGraph.store.dismissedUpdate)
+    }
+
+    private fun shown(what: String) = compose.waitUntil(5_000) { compose.onAllNodes(hasText(what, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun `turning the phone keeps the pop-up open`() {
+        val updater = Updater(app, { Notifier(app, AppGraph.store) }, Updater.INSTALL_TIMEOUT_MS, FakeWeb { FakeWeb.Answer(200, release()) }::open)
+        val turn = StateRestorationTester(compose)
+        turn.setContent { MeadowTheme { AppBackground { UpdatePromptHost(false, {}, updater, UpdatePrompt(AppGraph.store), showOnOpen = true) } } }
+        shown(text(R.string.notify_update_title, "99.0.0"))
+
+        turn.emulateSavedInstanceStateRestore()
+
+        node(R.string.notify_update_title, "99.0.0").assertExists()
+        tap(R.string.update_remind_later)
+        turn.emulateSavedInstanceStateRestore()
+        node(R.string.notify_update_title, "99.0.0").assertDoesNotExist()
+    }
+
+    /** Taps the update notification, with GitHub giving [answer]. */
+    private fun tapNotification(answer: FakeWeb.Answer) {
+        val updater = Updater(app, { Notifier(app, AppGraph.store) }, Updater.INSTALL_TIMEOUT_MS, FakeWeb { answer }::open)
+        compose.setContent { MeadowTheme { SnackbarScope { UpdatePromptHost(true, {}, updater, UpdatePrompt(AppGraph.store), showOnOpen = false) } } }
+    }
+
+    @Test
+    fun `the notification says so when the check fails`() {
+        tapNotification(FakeWeb.Answer(500))
+        shown(text(R.string.update_failed_check))
+    }
+
+    @Test
+    fun `the notification says so when the phone has the latest version already`() {
+        tapNotification(FakeWeb.Answer(200, "[]".toByteArray()))
+        shown(text(R.string.settings_updates_current))
     }
 }

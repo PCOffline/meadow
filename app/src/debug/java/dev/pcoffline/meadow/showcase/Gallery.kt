@@ -299,6 +299,8 @@ private object Demo {
         s.copy(stats = stats.copy(days = stats.days.mapIndexed { i, (d, ms) -> d to ms.takeIf { i > 1 } }, previousTotalMs = null))
     }
 
+    val sameAsBefore: StatsUiState = DemoGarden.stats.let { s -> s.copy(stats = s.stats!!.let { it.copy(previousTotalMs = it.totalMs) }) }
+
     val emergencyGarden: GardenState
         get() = DemoGarden.garden.copy(budgets = DemoGarden.garden.budgets.map { it.copy(emergencyUntilMillis = now + 30 * MIN) })
 
@@ -578,6 +580,7 @@ internal object Scenarios {
         Scenario("Growth", "Month") { Growth(d.monthStats) },
         Scenario("Growth", "A day") { Growth(Demo.day(Demo.yesterday)) },
         Scenario("Growth", "Days with no record") { Growth(Demo.missingDays) },
+        Scenario("Growth", "About the same as before") { Growth(Demo.sameAsBefore) },
         Scenario("Growth", "No usage access") { WithTabs(Tab.STATS) { StatsContent(StatsUiState(hasPermission = false)) } },
         Scenario("Growth", "Loading") { WithTabs(Tab.STATS) { StatsContent(StatsUiState()) } },
 

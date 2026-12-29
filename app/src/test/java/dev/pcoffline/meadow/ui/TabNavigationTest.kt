@@ -99,4 +99,18 @@ class TabNavigationTest {
         act { popBackStack() }
         assertOn<GardenRoute>()
     }
+
+    @Test
+    fun `a second tap on Back, as the screen fades out, does nothing`() {
+        showApp()
+        act { navigate(SettingsRoute) }
+        val settings = compose.runOnIdle { nav.currentBackStackEntry!! }
+        act { leave(settings) }
+        assertOn<GardenRoute>()
+
+        act { leave(settings) }
+
+        assertOn<GardenRoute>()
+        compose.onNodeWithText("Garden screen").assertIsDisplayed()
+    }
 }

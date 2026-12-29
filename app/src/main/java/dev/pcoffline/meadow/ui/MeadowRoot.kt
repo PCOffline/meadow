@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,9 +53,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -90,6 +93,7 @@ import dev.pcoffline.meadow.ui.profile.ProfileScreen
 import dev.pcoffline.meadow.ui.limits.LimitEditorScreen
 import dev.pcoffline.meadow.ui.limits.PresetsScreen
 import dev.pcoffline.meadow.data.ChatRepository
+import dev.pcoffline.meadow.data.Connectivity
 import dev.pcoffline.meadow.ui.navigation.SuggestRoute
 import dev.pcoffline.meadow.ui.limits.SuggestLimitScreen
 import dev.pcoffline.meadow.ui.limits.LimitMenuActions
@@ -129,12 +133,15 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MeadowRoot(pendingRoute: MutableStateFlow<String?>) {
-    if (!AppGraph.backendReady) {
-        BackendMissingScreen()
-        return
+    // The page's colour is the app's own, day or night. The window behind it follows the phone's.
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        if (AppGraph.backendReady) {
+            // Onboarding and the sign-in link dialog show their snackbars here; the tabs have their own.
+            SnackbarScope { MeadowScreens(pendingRoute) }
+        } else {
+            BackendMissingScreen()
+        }
     }
-    // Onboarding and the sign-in link dialog show their snackbars here; the tabs have their own.
-    SnackbarScope { MeadowScreens(pendingRoute) }
 }
 
 @Composable
@@ -145,10 +152,7 @@ private fun MeadowScreens(pendingRoute: MutableStateFlow<String?>) {
     val s = state
     val signInLink by AppGraph.auth.incomingLink.collectAsStateWithLifecycle()
     signInLink?.let { EmailLinkDialog(it) }
-    // Onboarding stays put while a new garden is planted, and after a failed try (so its error
-    // shows), instead of flashing the "Almost there" screen meant for accounts with an email.
-    val onboarding = s == ProfileState.SignedOut || creating || (s == ProfileState.Missing && anonymous)
-    if (onboarding) {
+    if (showsOnboarding(s, creating, anonymous)) {
         AuthScreen()
     } else {
         when (s) {
@@ -160,6 +164,14 @@ private fun MeadowScreens(pendingRoute: MutableStateFlow<String?>) {
         }
     }
 }
+
+/**
+ * Whether onboarding shows. It stays while a new garden is planted, and after a failed try (so its
+ * error shows), instead of the "Almost there" screen for accounts with an email. Someone who then
+ * signs in with an email leaves it, even though that try never finished.
+ */
+internal fun showsOnboarding(state: ProfileState, creating: Boolean, anonymous: Boolean): Boolean =
+    state == ProfileState.SignedOut || (anonymous && (creating || state == ProfileState.Missing))
 
 internal enum class Tab(
     val route: Any,
@@ -218,7 +230,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
         if (!AppGraph.protection.current().essentialsReady) nav.navigate(SetupRoute)
     }
     var askFor by rememberSaveable { mutableStateOf<String?>(null) }
-    var updateRequested by remember { mutableStateOf(false) }
+    var updateRequested by rememberSaveable { mutableStateOf(false) }
     val link by pendingRoute.collectAsStateWithLifecycle()
     LaunchedEffect(link) {
         val l = link ?: return@LaunchedEffect
@@ -274,13 +286,13 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                         popEnterTransition = { fadeIn(tween(260)) },
                         popExitTransition = { fadeOut(tween(200)) + slideOutVertically(tween(260)) { it / 28 } },
                     ) {
-                        composable<SetupRoute> {
-                            SetupScreen(onDone = { nav.popBackStack() }, onTroubleshoot = { nav.navigate(TroubleshootRoute) }, profile = profile)
+                        composable<SetupRoute> { entry ->
+                            SetupScreen(onDone = { nav.leave(entry) }, onTroubleshoot = { nav.navigate(TroubleshootRoute) }, profile = profile)
                         }
-                        composable<TroubleshootRoute> {
-                            TroubleshootScreen(onBack = { nav.popBackStack() }, onOpenSetup = { nav.navigate(SetupRoute) })
+                        composable<TroubleshootRoute> { entry ->
+                            TroubleshootScreen(onBack = { nav.leave(entry) }, onOpenSetup = { nav.navigate(SetupRoute) })
                         }
-                        composable<BeeStatsRoute> { BeeStatsScreen(profile, onBack = { nav.popBackStack() }) }
+                        composable<BeeStatsRoute> { entry -> BeeStatsScreen(profile, onBack = { nav.leave(entry) }) }
                         composable<GardenRoute> {
                             GardenScreen(
                                 profile = profile,
@@ -296,10 +308,10 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                         composable<PeopleRoute> {
                             PeopleScreen(profile, onOpenChat = { nav.navigate(ChatRoute(it)) }, onOpenBeeStats = { nav.navigate(BeeStatsRoute) })
                         }
-                        composable<SettingsRoute> {
+                        composable<SettingsRoute> { entry ->
                             SettingsScreen(
                                 profile = profile,
-                                onBack = { nav.popBackStack() },
+                                onBack = { nav.leave(entry) },
                                 onOpenSetup = { nav.navigate(SetupRoute) },
                                 onOpenProfile = { nav.navigate(ProfileRoute) },
                                 onOpenLegal = { nav.navigate(LegalRoute(it.name)) },
@@ -308,17 +320,17 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                                 onOpenPresets = { nav.navigate(PresetsRoute) },
                             )
                         }
-                        composable<PresetsRoute> { PresetsScreen(onBack = { nav.popBackStack() }) }
-                        composable<PrivacyPreviewRoute> { PrivacyPreviewScreen(profile, onBack = { nav.popBackStack() }) }
-                        composable<ProfileRoute> { ProfileScreen(profile, onBack = { nav.popBackStack() }) }
+                        composable<PresetsRoute> { entry -> PresetsScreen(onBack = { nav.leave(entry) }) }
+                        composable<PrivacyPreviewRoute> { entry -> PrivacyPreviewScreen(profile, onBack = { nav.leave(entry) }) }
+                        composable<ProfileRoute> { entry -> ProfileScreen(profile, onBack = { nav.leave(entry) }) }
                         composable<LegalRoute> { entry ->
-                            LegalScreen(LegalDoc.fromName(entry.toRoute<LegalRoute>().doc), onBack = { nav.popBackStack() })
+                            LegalScreen(LegalDoc.fromName(entry.toRoute<LegalRoute>().doc), onBack = { nav.leave(entry) })
                         }
                         composable<PickAppRoute> { entry ->
                             // A copy keeps its limit when another app is picked for it.
                             val template = entry.toRoute<PickAppRoute>().template
                             AppPickerScreen(
-                                onBack = { nav.popBackStack() },
+                                onBack = { nav.leave(entry) },
                                 onPick = { pkg ->
                                     val moved = LimitTemplate.decode(template)?.let { LimitTemplate.encode(LimitTemplate.forApp(it, pkg, AppGraph.catalog.label(pkg))) }
                                     nav.navigate(LimitRoute(pkg, moved)) { popUpTo<PickAppRoute> { inclusive = true } }
@@ -330,7 +342,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                             val start = LimitTemplate.decode(route.template)
                             LimitEditorScreen(
                                 route.packageName,
-                                onDone = { nav.popBackStack() },
+                                onDone = { nav.leave(entry) },
                                 start = start,
                                 onChangeApp = route.template?.let { t ->
                                     { nav.navigate(PickAppRoute(t)) { popUpTo<LimitRoute> { inclusive = true } } }
@@ -340,11 +352,11 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                         }
                         composable<SuggestRoute> { entry ->
                             val route = entry.toRoute<SuggestRoute>()
-                            SuggestLimitScreen(route.chatId, route.packageName, route.appName, LimitTemplate.decode(route.template), onDone = { nav.popBackStack() })
+                            SuggestLimitScreen(route.chatId, route.packageName, route.appName, LimitTemplate.decode(route.template), onDone = { nav.leave(entry) })
                         }
                         composable<ChatRoute> { entry ->
                             ChatScreen(
-                                profile, entry.toRoute<ChatRoute>().chatId, onBack = { nav.popBackStack() }, onOpenGarden = { nav.navigate(FriendRoute(it)) },
+                                profile, entry.toRoute<ChatRoute>().chatId, onBack = { nav.leave(entry) }, onOpenGarden = { nav.navigate(FriendRoute(it)) },
                                 onCopyLimit = { nav.navigate(LimitRoute(it.packageName, LimitTemplate.encode(it))) },
                             )
                         }
@@ -352,7 +364,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                             FriendScreen(
                                 me = profile,
                                 uid = entry.toRoute<FriendRoute>().uid,
-                                onBack = { nav.popBackStack() },
+                                onBack = { nav.leave(entry) },
                                 onOpenChat = { nav.navigate(ChatRoute(it)) },
                                 limitMenu = LimitMenuActions(
                                     onCopy = { nav.navigate(LimitRoute(it.packageName, LimitTemplate.encode(it))) },
@@ -376,10 +388,24 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
         } else {
             UpdatePromptHost(requested = updateRequested, onRequestHandled = { updateRequested = false })
         }
-        pendingInvite?.let { token ->
-            AcceptInviteDialog(token = token, onClose = { AppGraph.store.setPendingInvite(null) })
-        }
+        pendingInvite?.let { InviteHost(it) }
     }
+}
+
+/**
+ * The invite whose link was opened. One that can't load offline is kept: it shows again once the
+ * phone is online, and when Meadow opens again.
+ */
+@Composable
+private fun InviteHost(token: String) {
+    val online by Connectivity.online.collectAsStateWithLifecycle()
+    var later by remember(token) { mutableStateOf(false) }
+    LaunchedEffect(token, online) { if (online) later = false }
+    LifecycleStartEffect(token) {
+        later = false
+        onStopOrDispose { }
+    }
+    if (!later) AcceptInviteDialog(token, onClose = { AppGraph.store.setPendingInvite(null) }, onLater = { later = true })
 }
 
 /**
@@ -419,6 +445,14 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(tab: Tab, select
         label = { Text(label) },
         colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
     )
+}
+
+/**
+ * Goes back from [entry]'s screen. A screen that already closed can still get a tap while it fades
+ * out. That second tap does nothing, where it would close the screen under it, or the last one.
+ */
+fun NavController.leave(entry: NavBackStackEntry) {
+    if (currentBackStackEntry?.id == entry.id) popBackStack()
 }
 
 /**

@@ -1,6 +1,8 @@
 package dev.pcoffline.meadow.data
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -30,5 +32,25 @@ class SignOutStepsTest {
             { done += "delete installation" },
         )
         assertEquals(listOf("unregister", "delete installation"), done)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `offline, the steps that wait for a server take one limit together`() = runTest {
+        val done = mutableListOf<String>()
+        runEachBriefly(
+            4_000L,
+            { together({ awaitCancellation() }, { awaitCancellation() }) },
+            { done += "delete installation" },
+        )
+        assertEquals(listOf("delete installation"), done)
+        assertEquals(4_000L, currentTime)
+    }
+
+    @Test
+    fun `of two steps together, a failing one doesn't stop the other`() = runTest {
+        val done = mutableListOf<String>()
+        together({ error("no network") }, { done += "unregister" })
+        assertEquals(listOf("unregister"), done)
     }
 }

@@ -1,19 +1,31 @@
 package dev.pcoffline.meadow.ui.screens
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.auth.ProfileSetupScreen
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -52,5 +64,22 @@ class ProfileSetupTest : ScreenTest() {
         show { ProfileSetupScreen() }
         node(R.string.profile_setup_other_account).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `the last button ends above the navigation bar`() {
+        val bar = 100
+        val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, bar)).build()
+        show {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
+                Box(Modifier.fillMaxSize().testTag("page")) { ProfileSetupScreen() }
+            }
+        }
+        val page = compose.onNodeWithTag("page")
+        page.performTouchInput { repeat(4) { swipeUp() } }
+        compose.waitForIdle()
+        val end = node(R.string.profile_setup_other_account).fetchSemanticsNode().boundsInRoot.bottom
+        val bottom = page.fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("ends at $end, over the bar at ${bottom - bar}", end <= bottom - bar)
     }
 }

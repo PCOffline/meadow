@@ -75,6 +75,15 @@ class StatsTest : ScreenTest() {
     }
 
     @Test
+    fun `a change under 1 percent is about the same, not less`() {
+        val total = week.stats!!.totalMs
+        // A little more than before: 0.5%.
+        show { StatsContent(week.copy(stats = week.stats!!.copy(previousTotalMs = total - total / 200))) }
+        compose.onNodeWithText("About the same as", substring = true).assertExists()
+        compose.onNodeWithText("less than", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `a day with no record is said so, left out of the average, and nothing is compared`() {
         val s = week.stats!!
         // Monday has no record: the rest add up to 6 days of 60 minutes.

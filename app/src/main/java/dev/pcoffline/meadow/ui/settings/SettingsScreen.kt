@@ -57,6 +57,7 @@ import dev.pcoffline.meadow.ui.components.ErrorNote
 import dev.pcoffline.meadow.ui.components.MeadowCard
 import dev.pcoffline.meadow.ui.limits.WeekGuide
 import dev.pcoffline.meadow.ui.components.PersonAvatar
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.emergency.EmergencyBanner
 import dev.pcoffline.meadow.ui.emergency.EmergencyDialog
 import dev.pcoffline.meadow.ui.legal.LegalDoc
@@ -84,6 +85,7 @@ fun SettingsScreen(
     var showEmergency by rememberSaveable { mutableStateOf(false) }
     val anonymous by AppGraph.auth.anonymous.collectAsStateWithLifecycle()
     val action = rememberAction()
+    val leaving = rememberAction()
     val strictOn = stringResource(R.string.settings_strict_on)
     val strictOff = stringResource(R.string.settings_strict_off_done)
 
@@ -98,7 +100,7 @@ fun SettingsScreen(
             HelpCard()
             WeekStartCard()
             MeadowCard(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.settings_limits_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_limits_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
                 LinkRow(stringResource(R.string.presets_title), onClick = onOpenPresets)
             }
 
@@ -122,7 +124,7 @@ fun SettingsScreen(
 
             EmergencyBanner()
             MeadowCard(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.emergency_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.emergency_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
                 Text(
                     pluralStringResource(R.plurals.settings_emergency_left, profile.emergenciesLeft, profile.emergenciesLeft, Emergency.ALLOWANCE),
                     style = MaterialTheme.typography.labelLarge,
@@ -137,7 +139,7 @@ fun SettingsScreen(
             }
 
             MeadowCard(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.settings_protections_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_protections_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpenSetup) { Text(stringResource(R.string.settings_protections_button)) }
                     TextButton(onClick = onOpenTroubleshoot) { Text(stringResource(R.string.trouble_button)) }
@@ -152,8 +154,9 @@ fun SettingsScreen(
             ErrorNote(action.error)
             // A guest has nothing to sign back in with, so there's no signing out; securing comes first.
             if (!anonymous) {
-                OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.settings_sign_out))
+                ErrorNote(leaving.error)
+                OutlinedButton(onClick = { confirmSignOut = true }, enabled = !leaving.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (leaving.busy) R.string.settings_signing_out else R.string.settings_sign_out))
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -197,7 +200,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmSignOut = false
-                    action.run { AppGraph.auth.signOut() }
+                    leaving.run { AppGraph.auth.signOut() }
                 }) { Text(stringResource(R.string.settings_sign_out)) }
             },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(R.string.settings_sign_out_stay)) } },
@@ -247,7 +250,7 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
     }
 
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.settings_updates_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_updates_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         Text(
             stringResource(R.string.settings_updates_version, updater.currentVersion),
             style = MaterialTheme.typography.bodySmall,
@@ -353,7 +356,7 @@ private fun HelpCard() {
     var guide by rememberSaveable { mutableStateOf(false) }
     val week by AppGraph.store.weekRule.collectAsStateWithLifecycle()
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.settings_help_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_help_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         LinkRow(stringResource(R.string.week_help)) { guide = true }
     }
     if (guide) WeekGuide(stringResource(R.string.guide_sample_app), week.first) { guide = false }
@@ -374,7 +377,7 @@ private fun DataCard(onOpenLegal: (LegalDoc) -> Unit, onDelete: () -> Unit) {
         }
     }
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.settings_legal_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_legal_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         LegalDoc.entries.forEach { doc ->
             LinkRow(stringResource(doc.title)) { onOpenLegal(doc) }
         }

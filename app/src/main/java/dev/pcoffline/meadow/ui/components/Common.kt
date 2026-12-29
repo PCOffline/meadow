@@ -270,7 +270,7 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier, textColor: C
 }
 
 /**
- * What went wrong, scrolled into view when it appears: it often sits below the button that
+ * What went wrong, said by a screen reader and scrolled into view when it appears: it often sits below the button that
  * failed, under the keyboard or the fold, where a tap would otherwise seem to do nothing.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -282,7 +282,8 @@ fun ErrorNote(message: String?, modifier: Modifier = Modifier) {
     Text(
         "🍂 $message",
         modifier = modifier.bringIntoViewRequester(requester).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp),
+            .background(MaterialTheme.colorScheme.errorContainer).padding(12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.onErrorContainer,
         style = MaterialTheme.typography.bodyMedium,
     )

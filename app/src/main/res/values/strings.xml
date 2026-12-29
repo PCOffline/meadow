@@ -61,7 +61,7 @@
     <string name="error_photo">Meadow can\'t open this picture. Choose a different one.</string>
     <string name="error_emergency_minutes">Choose 15, 30 or 60 minutes.</string>
     <string name="error_emergency_reason">Write a short reason for the emergency.</string>
-    <string name="error_emergency_offline_used">Meadow can\'t connect now, and you used this month\'s offline emergency unlock.</string>
+    <string name="error_emergency_offline_used">Meadow can\'t connect now, and you used your offline emergency unlock for the last 30 days.</string>
 
     <!-- Durations -->
     <string name="duration_minutes">%1$dm</string>

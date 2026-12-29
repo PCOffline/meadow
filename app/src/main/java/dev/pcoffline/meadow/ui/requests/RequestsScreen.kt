@@ -76,7 +76,15 @@ private fun cardTitle(request: LimitRequest): String =
     }
 
 @Composable
-fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun RequestCard(
+    request: LimitRequest,
+    myUid: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    decide: suspend (id: String, approve: Boolean, note: String, minutes: Int?) -> Unit = { id, approve, note, minutes ->
+        AppGraph.requests.decide(id, approve, note, minutes)
+    },
+) {
     val mine = request.requesterId == myUid
     // A Bumblebee's own copy: theirs to answer while it's waiting.
     val canDecide = !mine && request.status == RequestStatus.PENDING
@@ -147,7 +155,8 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        ErrorNote(action.error, Modifier.padding(top = 8.dp))
+        // While the answer's dialog is open, the dialog says it.
+        ErrorNote(action.error.takeIf { deciding == null }, Modifier.padding(top = 8.dp))
         if (canDecide) {
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { deciding = true }, enabled = !action.busy, modifier = Modifier.weight(1f)) {
@@ -183,12 +192,16 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
             initialOpen = request.open,
         )
     }
-    deciding?.let { approve ->
-        DecideDialog(request, approve, onDismiss = { deciding = null }) { note, minutes ->
-            deciding = null
-            action.run(successMessage = if (approve) sentYes else sentNo, onSuccess = { if (approve) celebrate() }) {
-                AppGraph.requests.decide(request.id, approve, note, minutes)
-            }
+    // It closes once the answer is sent, so a failed one keeps the note and the time.
+    deciding?.takeIf { canDecide }?.let { approve ->
+        DecideDialog(request, approve, action.busy, action.error, onDismiss = { deciding = null }) { note, minutes ->
+            action.run(
+                successMessage = if (approve) sentYes else sentNo,
+                onSuccess = {
+                    deciding = null
+                    if (approve) celebrate()
+                },
+            ) { decide(request.id, approve, note, minutes) }
         }
     }
 }
@@ -229,7 +242,14 @@ private fun StatusPill(status: RequestStatus) {
 }
 
 @Composable
-private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () -> Unit, onConfirm: (String, Int?) -> Unit) {
+private fun DecideDialog(
+    request: LimitRequest,
+    approve: Boolean,
+    busy: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Int?) -> Unit,
+) {
     var note by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableIntStateOf(request.minutes) }
     val open = request.open
@@ -244,6 +264,8 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // First, so a failed answer is seen even with the keyboard over the bottom.
+                ErrorNote(error)
                 Text(requestSummary(request).replaceFirstChar { it.uppercase() })
                 open?.let { OpenRules(it) }
                 usageText(request)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -267,7 +289,7 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(note, if (approve && timed) minutes else null) }) {
+            TextButton(onClick = { onConfirm(note, if (approve && timed) minutes else null) }, enabled = !busy) {
                 Text(stringResource(if (approve) R.string.request_say_yes else R.string.action_send))
             }
         },

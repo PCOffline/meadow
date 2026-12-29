@@ -15,6 +15,7 @@ import dev.pcoffline.meadow.data.Progress
 import dev.pcoffline.meadow.ui.components.GrowthBar
 import dev.pcoffline.meadow.ui.components.MeadowCard
 import dev.pcoffline.meadow.ui.components.Pill
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.theme.Garden
 
 /**
@@ -27,7 +28,7 @@ fun ProgressCard(progress: Progress, modifier: Modifier = Modifier, showWeekChan
     if (change == null && progress.calmerWeeks == 0 && progress.limitDays == 0) return
     MeadowCard(modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.progress_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.progress_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
             if (change != null) WeekChangePill(change, stringResource(R.string.stats_so_far_week))
             if (progress.calmerWeeks > 0) {
                 Text(
@@ -48,10 +49,12 @@ fun ProgressCard(progress: Progress, modifier: Modifier = Modifier, showWeekChan
     }
 }
 
-/** "12% less than [previous]" in green, or "more" in red: less screen time is the good news. */
+/** "12% less than [previous]" in green, or "more" in red: less screen time is the good news. Under 1% is neither. */
 @Composable
 internal fun WeekChangePill(change: Int, previous: String) {
-    if (change <= 0) {
+    if (change == 0) {
+        Pill(stringResource(R.string.stats_same_as, previous), MaterialTheme.colorScheme.surfaceVariant)
+    } else if (change < 0) {
         Pill(stringResource(R.string.stats_less_than, -change, previous), Garden.colors.better, textColor = Garden.colors.onBetter)
     } else {
         Pill(

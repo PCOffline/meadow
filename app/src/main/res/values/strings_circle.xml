@@ -37,7 +37,7 @@
     <string name="join_code_copy">Copy your friend code</string>
     <string name="join_code_copied">Code copied</string>
     <string name="join_code_share">Share your friend code</string>
-    <string name="join_code_share_text">Want me as your Bumblebee on Meadow? 🐝 My friend code is %1$s</string>
+    <string name="join_code_share_text">Want me as your Bumblebee on Meadow? My friend code is %1$s</string>
 
     <string name="accept_invite_loading_title">Opening your invite…</string>
     <string name="accept_invite_title">Be %1$s\'s Bumblebee?</string>

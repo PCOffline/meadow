@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +44,7 @@ import coil3.compose.AsyncImage
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.BuildConfig
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.ui.LocalSnackbar
 import dev.pcoffline.meadow.ui.components.ErrorNote
 import dev.pcoffline.meadow.update.AvailableUpdate
 import dev.pcoffline.meadow.update.Highlight
@@ -52,6 +54,7 @@ import dev.pcoffline.meadow.update.UpdateReminderWorker
 import dev.pcoffline.meadow.update.UpdateState
 import dev.pcoffline.meadow.update.Updater
 import dev.pcoffline.meadow.update.Version
+import dev.pcoffline.meadow.update.about
 import kotlinx.coroutines.launch
 
 /** What the update pop-up's buttons offer, from the update's progress. */
@@ -87,26 +90,38 @@ fun UpdatePromptHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by updater.state.collectAsStateWithLifecycle()
-    var showing by remember { mutableStateOf<AvailableUpdate?>(null) }
-    var needsPermission by remember { mutableStateOf(false) }
+    val snackbar = LocalSnackbar.current
+    val upToDate = stringResource(R.string.settings_updates_current)
+    // Turning the phone keeps the pop-up open: the update comes from [updater] again.
+    var open by rememberSaveable { mutableStateOf(false) }
+    var showing by remember { mutableStateOf(updater.state.value.about.takeIf { open }) }
+    var needsPermission by rememberSaveable { mutableStateOf(false) }
+
+    fun show(update: AvailableUpdate?) {
+        showing = update
+        open = update != null
+    }
 
     suspend fun offer(fromNotification: Boolean) {
         if (showing != null || !(fromNotification || showOnOpen)) return
-        val known = when (val s = updater.state.value) {
-            is UpdateState.Available -> s.update
-            is UpdateState.Downloading -> s.update
-            is UpdateState.Installing -> s.update
-            else -> null
-        }
+        val known = updater.state.value.takeUnless { it is UpdateState.Failed }?.about
         val update = known ?: run {
             val auto = AppGraph.store.autoUpdate.value
             if (!fromNotification && !(auto && prompt.shouldCheck())) return
             prompt.checked()
             updater.check()
-        } ?: return
+        }
+        if (update == null) {
+            // Without this, a tap on the notification would seem to do nothing.
+            if (fromNotification) {
+                val why = (updater.state.value as? UpdateState.Failed)?.message ?: upToDate
+                scope.launch { snackbar.showSnackbar(why) }
+            }
+            return
+        }
         if (!prompt.mayShow(update.version.toString(), fromNotification)) return
         prompt.shown()
-        showing = update
+        show(update)
     }
 
     LifecycleStartEffect(Unit) {
@@ -129,7 +144,7 @@ fun UpdatePromptHost(
     }
     val remindLater = {
         UpdateReminderWorker.schedule(context, update.version.toString())
-        showing = null
+        show(null)
     }
     UpdateDialog(
         update = update,
@@ -138,7 +153,7 @@ fun UpdatePromptHost(
         onRemindLater = remindLater,
         onDismiss = {
             prompt.dismiss(update.version.toString())
-            showing = null
+            show(null)
         },
         onAllow = {
             try {
@@ -148,7 +163,7 @@ fun UpdatePromptHost(
             }
         },
         // During a download, Close hides the pop-up; the download goes on, and Settings shows it.
-        onClose = { showing = null },
+        onClose = { show(null) },
     )
 }
 

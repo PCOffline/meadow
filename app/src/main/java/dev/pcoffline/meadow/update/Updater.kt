@@ -47,6 +47,16 @@ sealed interface UpdateState {
     data class Failed(val message: String, val update: AvailableUpdate?) : UpdateState
 }
 
+/** The update that this state is about, or null when there is none. */
+val UpdateState.about: AvailableUpdate?
+    get() = when (this) {
+        is UpdateState.Available -> update
+        is UpdateState.Downloading -> update
+        is UpdateState.Installing -> update
+        is UpdateState.Failed -> update
+        UpdateState.Idle, UpdateState.Checking, UpdateState.UpToDate -> null
+    }
+
 /**
  * Keeps Meadow up to date from its GitHub releases.
  *

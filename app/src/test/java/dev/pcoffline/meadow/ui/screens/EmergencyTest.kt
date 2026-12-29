@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.Emergency
+import dev.pcoffline.meadow.data.ProfileState
 import dev.pcoffline.meadow.ui.emergency.EmergencyBanner
 import dev.pcoffline.meadow.ui.emergency.EmergencyDialog
 import dev.pcoffline.meadow.ui.minutesText
@@ -37,7 +38,7 @@ class EmergencyTest : ScreenTest() {
     @Test
     fun `signed out, unlocking waits for a reason and five seconds`() {
         compose.mainClock.autoAdvance = false
-        show { EmergencyDialog("com.example.app", "Pebbles", onDismiss = {}) }
+        show { EmergencyDialog("com.example.app", "Pebbles", onDismiss = {}, profileState = ProfileState.SignedOut) }
         compose.mainClock.advanceTimeByFrame()
 
         node(R.string.emergency_dialog_signed_out).assertExists()
@@ -130,5 +131,12 @@ class EmergencyTest : ScreenTest() {
     fun `with no unlock on, there is no banner`() {
         show { EmergencyBanner() }
         node(R.string.emergency_title).assertDoesNotExist()
+    }
+
+    @Test
+    fun `while the garden loads, the dialog doesn't say that they're signed out`() {
+        show { EmergencyDialog(null, null, onDismiss = {}, profileState = ProfileState.Loading) }
+        node(R.string.emergency_dialog_body).assertExists()
+        node(R.string.emergency_dialog_signed_out).assertDoesNotExist()
     }
 }
