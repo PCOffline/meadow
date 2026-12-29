@@ -19,6 +19,7 @@ import dev.pcoffline.meadow.usage.Visit
 import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 /** Where one limited app stands right now. */
 data class AppBudget(
@@ -204,7 +205,9 @@ internal fun AppBudget.withHoursAfterRest(now: ZonedDateTime): AppBudget {
     val schedule = limit.schedule ?: return this
     val ends = askReasons.firstOrNull()?.let { endsInMs(it) }?.takeIf { it < Long.MAX_VALUE / 4 } ?: return this
     if (outsideHoursAllowanceMs > 0 && ends < (untilDayEndsMs ?: 0L)) return this
-    return copy(closedAfterRestMs = schedule.closedFrom(now.plus(Duration.ofMillis(ends)))?.toMillis() ?: (Long.MAX_VALUE / 2))
+    // The ends count from whole milliseconds. With the rest of the clock's time, a closed day is just short of 24h.
+    val end = now.truncatedTo(ChronoUnit.MILLIS).plus(Duration.ofMillis(ends))
+    return copy(closedAfterRestMs = schedule.closedFrom(end)?.toMillis() ?: (Long.MAX_VALUE / 2))
 }
 
 /** A cap whose hours are on: when they end (epoch millis), and the time left in it. */

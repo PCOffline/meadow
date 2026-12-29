@@ -200,6 +200,9 @@ class AppBudgetTest {
             assertEquals(840 * minute + 33 * 60 * minute, monday.wakesInMs)
         }
         assertFalse(b.withHoursAfterRest(monday(10).plusDays(2)).opensAfterTomorrow)
+        // Closed on Tuesday alone, seen from a clock that is between two milliseconds.
+        val tuesday = b.copy(limit = splitDay.copy(schedule = Schedule(mapOf(2 to emptyList()))))
+        assertTrue(tuesday.withHoursAfterRest(monday(10).plusNanos(500_000)).opensAfterTomorrow)
     }
 
     @Test
