@@ -322,6 +322,8 @@ describe("friend codes", () => {
     assert.deepEqual((await read(`users/${sam.uid}/private/account`)).approverIds, [bee.uid]);
     assert.equal((await outbox(sam.uid, "invite_accepted")).length, 1);
     await rejects(bee.call("respondInvite", { inviteId: invite.inviteId, accept: true }), "failed-precondition");
+    // Someone who is a Bumblebee already can't be invited again.
+    await rejects(sam.call("sendInvite", { friendCode: code }), "already-exists", /already your Bumblebee/);
   });
 
   test("a double tap invites once", async () => {
@@ -714,6 +716,42 @@ describe("requests", () => {
     assert.deepEqual([grant.reasons, grant.capFrom, grant.capTo], [["cap", "day"], 840, 1080]);
   });
 
+  test("a Bumblebee reads why the app rests, whatever the reason", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const asks = {
+      day: "15m more today on Day",
+      week: "15m more this week on Week",
+      hours: "Hours open for 15m outside its hours",
+      cap: "15m more in a cap on Cap",
+      break: "an end to a break on Break, for 15m",
+    };
+    for (const reason of Object.keys(asks)) {
+      const packageName = `com.${reason}`;
+      const appName = reason[0].toUpperCase() + reason.slice(1);
+      await admin((db) => setDoc(doc(db, `users/${sam.uid}/limits/${packageName}`), { packageName, appName, dailyMinutes: 30, weeklyMinutes: 0 }));
+      await sam.call("createRequest", { type: "extra_time", packageName, minutes: 15, dayKey: today(), reasons: [reason] });
+    }
+    const chatId = [sam.uid, bee.uid].toSorted().join("_");
+    const notes = await admin(async (db) => (await getDocs(collection(db, `chats/${chatId}/messages`))).docs.map((d) => d.get("text")));
+    for (const words of Object.values(asks)) assert.ok(notes.some((t) => t.includes(`asks for ${words}`)), `${words}\n${notes.join("\n")}`);
+  });
+
+  test("a change to the hours says the hours when each day has the same, and the days of a cap", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const week = (windows) => Object.fromEntries(["1", "2", "3", "4", "5", "6", "7"].map((d) => [d, windows]));
+    const ask = (change) => sam.call("createRequest", {
+      type: "change_limit", packageName: "com.insta", dailyMinutes: 60, weeklyMinutes: 0, dayKey: today(), ...change,
+    });
+    const caps = [{ days: [3, 1], from: 600, to: 960, minutes: 30 }];
+    const { requestId } = await ask({ schedule: week([{ from: 540, to: 720 }, { from: 1080, to: 1320 }]), caps });
+    await sam.call("cancelRequest", { requestId });
+    await ask({ schedule: week([]) });
+    const titles = (await outbox(bee.uid, "request_new")).map((p) => p.title).join("\n");
+    assert.match(titles, /only 09:00–12:00 and 18:00–22:00/);
+    assert.match(titles, /up to 30m 10:00–16:00 on Mon and Wed/);
+    assert.match(titles, /not at all/);
+  });
+
   test("extra time from an older phone names no reason, and its yes raises each limit", async () => {
     const { sam, bee } = await gardenWithLimit();
     const { requestId } = await sam.call("createRequest", { type: "extra_time", packageName: "com.insta", minutes: 5, dayKey: today() });
@@ -759,6 +797,9 @@ describe("requests", () => {
     await bee.call("decideRequest", { requestId, approve: true });
     await rejects(sam.call("createRequest", { ...ask, openFrom: 120, startsAt: ask.startsAt + 120 * 60_000 }), "failed-precondition");
     await rejects(sam.call("createRequest", { ...ask, startsAt: ask.startsAt - 86_400_000, openDay: today() }), "invalid-argument");
+    // More than 7 days ahead.
+    const far = ask.startsAt + 9 * 86_400_000;
+    await rejects(sam.call("createRequest", { ...ask, startsAt: far, openDay: new Date(far).toISOString().slice(0, 10) }), "invalid-argument", /next 7 days/);
   });
 
   test("a time to come expires when it starts, not after half an hour", async () => {
@@ -1352,6 +1393,8 @@ describe("your data", () => {
       await setDoc(doc(db, `users/${friend.uid}/grants/answered-by-sam`), { packageName: "com.insta", minutes: 5, grantedBy: sam.uid });
       await setDoc(doc(db, "requests/only-sam"), { ...asked, approverIds: [sam.uid], status: "pending" });
       await setDoc(doc(db, "requests/sam-and-another"), { ...asked, approverIds: [sam.uid, bystander.uid], status: "pending" });
+      await setDoc(doc(db, "requests/sams-own"), { ...asked, requesterId: sam.uid, requesterName: "Sam", approverIds: [bee.uid], status: "pending" });
+      await setDoc(doc(db, `users/${bee.uid}/inbox/sams-own`), { requesterId: sam.uid, requesterName: "Sam", status: "pending" });
     });
 
     await sam.call("deleteAccount");
@@ -1363,6 +1406,9 @@ describe("your data", () => {
     assert.deepEqual(await read(`users/${friend.uid}/grants/answered-by-sam`), { packageName: "com.insta", minutes: 5 });
     assert.equal((await read("requests/only-sam")).status, "expired");
     assert.equal((await read("requests/sam-and-another")).status, "pending");
+    // Sam's own question goes, and so does the copy that the Bumblebee has.
+    assert.equal(await read("requests/sams-own"), undefined);
+    assert.equal(await read(`users/${bee.uid}/inbox/sams-own`), undefined);
 
     assert.equal(await read(`users/${sam.uid}`), undefined);
     assert.equal(await read(`users/${sam.uid}/private/account`), undefined);
@@ -1378,6 +1424,22 @@ describe("your data", () => {
     assert.equal((await outbox(bee.uid, "approver_left")).length, 1);
     assert.equal((await outbox(friend.uid, "approver_left")).length, 1);
     assert.equal((await outbox(bystander.uid)).length, 0);
+    await assert.rejects(signInWithEmailAndPassword(sam.auth, sam.email, "petals-and-bees"));
+  });
+
+  test("a deletion that can't finish says so, keeps the account and tells nobody; trying again finishes it", async () => {
+    const [sam, bee] = [await person("Sam"), await person("Bee")];
+    await link(sam, bee);
+    // Firestore refuses each write to an id like this one, so the step for Bumblebees fails.
+    await admin((db) => updateDoc(doc(db, `users/${sam.uid}/private/account`), { approverIds: [bee.uid, "__refused__"] }));
+    await rejects(sam.call("deleteAccount"), "failed-precondition");
+    assert.ok(await read(`users/${sam.uid}`));
+    assert.equal((await outbox(bee.uid, "approver_left")).length, 0);
+
+    await admin((db) => updateDoc(doc(db, `users/${sam.uid}/private/account`), { approverIds: [bee.uid] }));
+    await sam.call("deleteAccount");
+    assert.equal(await read(`users/${sam.uid}`), undefined);
+    assert.equal((await outbox(bee.uid, "approver_left")).length, 1);
     await assert.rejects(signInWithEmailAndPassword(sam.auth, sam.email, "petals-and-bees"));
   });
 
