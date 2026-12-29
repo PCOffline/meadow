@@ -81,6 +81,8 @@ data class AppBudget(
     val open: OpenNow? = null,
     /** The next time approved ahead that hasn't started. */
     val opensLater: OpenTime? = null,
+    /** Until [opensLater] starts; null without one. */
+    val opensLaterInMs: Long? = null,
 ) {
     val emergency: Boolean get() = emergencyUntilMillis > System.currentTimeMillis()
 
@@ -133,12 +135,20 @@ data class AppBudget(
 
     /**
      * When a resting app opens again, from now: when the last of its rests ends or, when the
-     * allowed hours are closed then, at their next start. Null when nothing changes within a week.
+     * allowed hours are closed then, at their next start. A time approved ahead opens it sooner when
+     * it starts before that. Null when nothing changes within a week.
      * Each text that says when an app opens uses this: the end of one limit doesn't open the app
      * while another one rests it.
      */
     val wakesInMs: Long?
+        get() = listOfNotNull(limitWakesInMs, opensLaterInMs).minOrNull()
+
+    /** The same by the app's limit alone. */
+    private val limitWakesInMs: Long?
         get() = askReasons.firstOrNull()?.let { endsInMs(it) }?.let { it + closedAfterRestMs }?.takeIf { it < Long.MAX_VALUE / 4 }
+
+    /** A time approved ahead opens the app before its own limit does. */
+    val approvedFirst: Boolean get() = opensLaterInMs != null && opensLaterInMs < (limitWakesInMs ?: Long.MAX_VALUE)
 
     /** Today's time is used, and no hours are open tomorrow. */
     val opensAfterTomorrow: Boolean get() = askReasons.firstOrNull() == RestReason.DAY && closedAfterRestMs >= DAY
@@ -418,7 +428,8 @@ class LimitEngine(
         val pkg = limit.packageName
         val at = now.toInstant().toEpochMilli()
         val times = grants.filter { it.packageName == pkg }.mapNotNull { it.open }
-        val own = copy(opensLater = times.filter { it.startMillis(now.zone) > at }.minByOrNull { it.startMillis(now.zone) })
+        val next = times.filter { it.startMillis(now.zone) > at }.minByOrNull { it.startMillis(now.zone) }
+        val own = copy(opensLater = next, opensLaterInMs = next?.let { it.startMillis(now.zone) - at })
         val time = times.firstOrNull { at >= it.startMillis(now.zone) && at < it.endMillis(now.zone) } ?: return own
         val start = time.startMillis(now.zone)
         val end = time.endMillis(now.zone)

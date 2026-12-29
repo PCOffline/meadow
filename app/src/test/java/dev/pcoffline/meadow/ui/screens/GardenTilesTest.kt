@@ -115,6 +115,21 @@ class GardenTilesTest : ScreenTest() {
     }
 
     @Test
+    fun `a resting card says when a time approved ahead opens the app first`() {
+        val minute = 60_000L
+        fun budget(name: String, limit: AppLimit) =
+            AppBudget(limit.copy(packageName = "demo.$name", appName = name), 30 * minute, 30 * minute, 0, 0,
+                untilDayEndsMs = 300 * minute, untilWeekEndsMs = 3000 * minute, opensLaterInMs = 5 * minute)
+        val budgets = listOf(
+            budget("Reader", AppLimit("", "", 30, 0)),
+            budget("News", AppLimit("", "", 0, 30)),
+            budget("Video", AppLimit("", "", 60, 0)).copy(breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 60 * minute),
+        )
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = budgets, loaded = true)) }
+        compose.onAllNodes(hasText(text(R.string.garden_tile_resting_until, ""), substring = true)).assertCountEquals(3)
+    }
+
+    @Test
     fun `an open card says the limit that rests the app next`() {
         val minute = 60_000L
         fun budget(name: String, daily: Int = 60) = AppBudget(AppLimit("demo.$name", name, daily, 0), 10 * minute, 10 * minute, 0, 0)

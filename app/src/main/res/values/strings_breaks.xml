@@ -17,4 +17,5 @@
     <string name="rest_body_break">You used %1$s for %2$s. It rests until %3$s.</string>
     <string name="notify_warning_title_break">A break in %1$s on %2$s 🌷</string>
     <string name="notify_warning_body_break">It rests for %1$s after that.</string>
+    <string name="notify_warning_body_break_until">After that, it rests until %1$s.</string>
 </resources>

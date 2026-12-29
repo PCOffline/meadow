@@ -391,8 +391,10 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                     budget.wakesInMs
                         ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
                         ?: stringResource(R.string.rest_body_hours_closed, state.appName)
+                reason == RestReason.WEEK && budget.approvedFirst ->
+                    stringResource(R.string.rest_body_week_until, minutesText(budget.limit.weeklyMinutes), opensAtText(budget.wakesInMs ?: 0L))
                 reason == RestReason.WEEK -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes))
-                reason == RestReason.DAY && budget.opensAfterTomorrow && budget.wakesInMs != null ->
+                reason == RestReason.DAY && (budget.opensAfterTomorrow || budget.approvedFirst) && budget.wakesInMs != null ->
                     stringResource(R.string.rest_body_today_until, minutesText(budget.dailyMinutesToday), opensAtText(budget.wakesInMs ?: 0L))
                 reason == RestReason.DAY -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday))
                 else -> stringResource(R.string.rest_body_generic)

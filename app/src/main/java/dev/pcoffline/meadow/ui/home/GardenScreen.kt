@@ -412,10 +412,12 @@ private fun FlowerTile(budget: AppBudget, modifier: Modifier, onAsk: (() -> Unit
             Text(
                 when {
                     budget.emergency -> stringResource(R.string.garden_tile_emergency)
-                    budget.restingByBreak && budget.closedAfterRestMs == 0L -> stringResource(R.string.garden_tile_on_break, opensAtText(budget.wakesInMs ?: 0L))
+                    budget.restingByBreak && budget.closedAfterRestMs == 0L && !budget.approvedFirst -> stringResource(R.string.garden_tile_on_break, opensAtText(budget.wakesInMs ?: 0L))
                     budget.sleeping -> budget.wakesInMs
                         ?.let { stringResource(R.string.garden_tile_resting_until, opensAtText(it)) }
                         ?: stringResource(R.string.garden_tile_resting_hours)
+                    budget.exhausted && budget.approvedFirst ->
+                        stringResource(R.string.garden_tile_resting_until, opensAtText(budget.wakesInMs ?: 0L))
                     budget.exhausted && RestReason.WEEK in budget.askReasons -> stringResource(R.string.garden_tile_resting_week)
                     budget.exhausted && budget.opensAfterTomorrow && budget.wakesInMs != null ->
                         stringResource(R.string.garden_tile_resting_until, opensAtText(budget.wakesInMs ?: 0L))

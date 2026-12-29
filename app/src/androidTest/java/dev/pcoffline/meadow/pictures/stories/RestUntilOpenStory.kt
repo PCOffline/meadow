@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.Days
+import dev.pcoffline.meadow.data.OpenTime
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.RestContent
@@ -53,6 +55,10 @@ class RestUntilOpenStory : Story("A resting app says when it really opens") {
         }
         step("The garden says the same time.") { compose.runOnIdle { garden = true } }
         step("When the hours are open after the cap, the screen still says when the cap ends.") { rest(cap.copy(closedAfterRestMs = 0)) }
+        step("A Bumblebee approved a time that starts before the cap ends: the screen says when that time starts.") {
+            rest(cap.copy(opensLater = OpenTime(Days.key(Device.now.toLocalDate()), 11 * 60, 60), opensLaterInMs = untilClock(11)))
+        }
+        step("The garden says the same start.") { compose.runOnIdle { garden = true } }
         step("The hours end during a break: the screen says when the next hours start.") {
             rest(budget(30 * minute).copy(breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 60 * minute, closedAfterRestMs = 3 * 60 * minute))
         }

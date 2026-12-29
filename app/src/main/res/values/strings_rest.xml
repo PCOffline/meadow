@@ -6,6 +6,7 @@
     <string name="rest_body_today">You used the %1$s you set for today. It opens again tomorrow.</string>
     <string name="rest_body_today_until">You used the %1$s you set for today. It rests until %2$s.</string>
     <string name="rest_body_week">You used the %1$s you set for this week. It opens again next week.</string>
+    <string name="rest_body_week_until">You used the %1$s you set for this week. It rests until %2$s.</string>
     <string name="rest_body_generic">You used the time you set.</string>
     <string name="rest_body_yes">You have %1$s more.</string>
     <string name="rest_body_emergency">%1$s is open for %2$s.</string>

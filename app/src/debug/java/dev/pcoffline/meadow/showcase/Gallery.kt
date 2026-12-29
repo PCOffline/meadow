@@ -132,6 +132,7 @@ import dev.pcoffline.meadow.ui.theme.DarkMode
 import dev.pcoffline.meadow.ui.theme.GardenTheme
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.pcoffline.meadow.data.Weather
 import dev.pcoffline.meadow.ui.components.LocalSkyWeather
@@ -536,6 +537,12 @@ private object Demo {
         )
     }
 
+    /** The cap ends in 2 hours, and a time approved ahead starts in one. */
+    fun restApprovedFirst(now: ZonedDateTime) = now.plusHours(1).let { at ->
+        val later = OpenTime(Days.key(at.toLocalDate()), at.hour * 60 + at.minute, 60)
+        rest.copy(budget = restCap.budget!!.copy(opensLater = later, opensLaterInMs = 60 * MIN))
+    }
+
     fun restOpensLater(today: LocalDate) = rest.copy(budget = DemoGarden.tiktok.copy(opensLater = nightAfterNext(today)))
     val restOpen get() = rest.copy(budget = DemoGarden.tiktok.copy(open = OpenNow(endsInMs = 120 * MIN)))
     val restOpenTotal get() = rest.copy(budget = DemoGarden.tiktok.copy(open = OpenNow(endsInMs = 120 * MIN, totalLeftMs = 40 * MIN, usedMs = 20 * MIN)))
@@ -745,6 +752,7 @@ internal object Scenarios {
         Scenario("Resting app", "A Bumblebee approved more this week") { RestContent("demo.tiktok", Demo.restYesWeek) },
         Scenario("Resting app", "A Bumblebee approved it outside its hours") { RestContent("demo.tiktok", Demo.restYesHours) },
         Scenario("Resting app", "A Bumblebee approved more in a cap") { RestContent("demo.tiktok", Demo.restYesCap) },
+        Scenario("Resting app", "A time approved ahead comes before the cap ends") { RestContent("demo.tiktok", Demo.restApprovedFirst(LocalNow.current())) },
         Scenario("Resting app", "A time approved ahead is to come") { RestContent("demo.tiktok", Demo.restOpensLater(LocalNow.current().toLocalDate())) },
         Scenario("Resting app", "A time approved ahead is on") { RestContent("demo.tiktok", Demo.restOpen) },
         Scenario("Resting app", "A time approved ahead is on, with a total") { RestContent("demo.tiktok", Demo.restOpenTotal) },

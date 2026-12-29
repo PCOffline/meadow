@@ -56,6 +56,9 @@ class OpeningTimesTest {
                 }
             }
             val on = if (caps.isEmpty()) null else decidingCap(caps)
+            // A time approved ahead opens the app whatever its limits are.
+            val approved = if (random.nextInt(4) == 0) (1 + random.nextInt(200)) * 10 else null
+            val approvedMinutes = 10 * (1 + random.nextInt(12))
             val budget = AppBudget(
                 AppLimit("app", "App", 60, 300, schedule = schedule, breaks = Breaks(30, 60)),
                 usedTodayMs = if (dayUsed) 60 * minute else 0, usedWeekMs = if (weekUsed) 300 * minute else 0, bonusTodayMinutes = 0, bonusWeekMinutes = 0,
@@ -65,11 +68,13 @@ class OpeningTimesTest {
                 breakLeftMs = if (breakEnds > 0) 0 else 30 * minute,
                 breakUntilMillis = if (breakEnds > 0) System.currentTimeMillis() + breakEnds * minute else 0L,
                 untilDayEndsMs = dayEnds * minute, untilWeekEndsMs = weekEnds * minute,
+                opensLaterInMs = approved?.let { it * minute },
             ).withHoursAfterRest(now)
 
-            fun opens(at: Int) = !(dayUsed && at < dayEnds) && !(weekUsed && at < weekEnds) && at >= breakEnds &&
+            fun limitOpens(at: Int) = !(dayUsed && at < dayEnds) && !(weekUsed && at < weekEnds) && at >= breakEnds &&
                 caps.none { it.leftMs <= 0 && at * minute < it.endsAt } &&
                 (schedule == null || schedule.allows(now.plusMinutes(at.toLong())) || (extra > 0 && at < dayEnds))
+            fun opens(at: Int) = limitOpens(at) || (approved != null && at in approved until approved + approvedMinutes)
 
             assertEquals("seed $seed: rests now", !opens(0), budget.exhausted)
             if (opens(0)) return@repeat

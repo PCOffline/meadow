@@ -421,4 +421,14 @@ class EngineBudgetsTest {
         store.setGrants(listOf(opened(ago = 30, minutes = 35, breaks = hour)))
         assertEquals(0L, engine.budget(APP)!!.closedAfterRestMs)
     }
+
+    @Test
+    fun `a time approved ahead is when a resting app opens, when it comes first`() {
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = neverOpen)))
+        store.setGrants(listOf(opened(ago = -240, minutes = 60), opened(ago = -120, minutes = 60)))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(budget.exhausted)
+        assertTrue(budget.approvedFirst)
+        assertTrue("${budget.wakesInMs}", budget.wakesInMs!! in 118 * 60_000L..120 * 60_000L)
+    }
 }

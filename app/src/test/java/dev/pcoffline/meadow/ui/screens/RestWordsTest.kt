@@ -96,6 +96,23 @@ class RestWordsTest : ScreenTest() {
     }
 
     @Test
+    fun `a time approved ahead that comes first is when the app opens`() {
+        val now = ZonedDateTime.of(2026, 12, 29, 10, 0, 0, 0, ZoneOffset.UTC)
+        val words = opensAtText(60 * minute, now)
+        val used = AppBudget(limit, 30 * minute, 30 * minute, 0, 0, untilDayEndsMs = 840 * minute, untilWeekEndsMs = 3000 * minute, opensLaterInMs = 60 * minute)
+        var state by mutableStateOf(DemoGarden.rest.copy(budget = used))
+        show { CompositionLocalProvider(LocalNow provides { now }) { RestContent("demo.tiktok", state) } }
+        assertTrue(says(text(R.string.rest_body_today_until, "30m", words)))
+        state = DemoGarden.rest.copy(budget = used.copy(limit = limit.copy(weeklyMinutes = 30)))
+        assertTrue(says(text(R.string.rest_body_week_until, "30m", words)))
+        state = DemoGarden.rest.copy(budget = used.copy(usedTodayMs = 0, capRemainingMs = 0, untilCapEndsMs = 240 * minute))
+        assertTrue(says(text(R.string.rest_body_hours, "TikTok", words)))
+        // Today's time comes back first.
+        state = DemoGarden.rest.copy(budget = used.copy(opensLaterInMs = 900 * minute))
+        assertTrue(says(text(R.string.rest_body_today, "30m")))
+    }
+
+    @Test
     fun `signed out, the screen still rests the app, without asking anyone`() {
         show { RestContent("demo.tiktok", RestState(appName = "TikTok", budget = AppBudget(limit, 30 * minute, 30 * minute, 0, 0))) }
         assertTrue(says(text(R.string.rest_title, "TikTok")))

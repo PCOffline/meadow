@@ -85,6 +85,8 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val breakFirst = budget.breakComesFirst && (budget.breakLeftMs ?: Long.MAX_VALUE) <= remaining
         // The end of a time approved ahead is no news when the app's own limit keeps it open.
         if (budget.open?.staysOpen == true && !breakFirst) return
+        // A time approved ahead starts before this time runs out: the app doesn't rest then.
+        if (budget.opensLaterInMs != null && budget.opensLaterInMs <= remaining) return
         val today = Days.todayKey()
         // Extra time from a Bumblebee changes the allowance, and earns its own reminders.
         // Each cap's hours earn their own reminders, and so does each use before a break.
@@ -97,12 +99,18 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val app = budget.limit.appName
         val title = if (breakFirst) R.string.notify_warning_title_break else R.string.notify_warning_title
         val body = when {
-            breakFirst -> context.getString(R.string.notify_warning_body_break, res.minutesText(budget.breaksNow?.restMinutes ?: 0))
+            breakFirst -> {
+                val rest = budget.breaksNow?.restMinutes ?: 0
+                // A time approved ahead that starts during the break ends it.
+                val opens = budget.opensLaterInMs?.takeIf { budget.open == null && it < remaining + rest * AppBudget.MINUTE }
+                if (opens == null) context.getString(R.string.notify_warning_body_break, res.minutesText(rest))
+                else context.getString(R.string.notify_warning_body_break_until, opensAtText(opens, now))
+            }
             budget.open != null -> context.getString(R.string.notify_warning_body_open, app)
             budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)
             budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> {
-                // When the hours are closed after the cap, it doesn't open when the cap ends.
-                val opens = budget.wakesInMs?.takeIf { budget.closedAfterRestMs > 0L }
+                // With hours closed after the cap, or a time approved ahead before its end, it doesn't open when the cap ends.
+                val opens = budget.wakesInMs?.takeIf { budget.closedAfterRestMs > 0L || budget.approvedFirst }
                 if (opens == null) context.getString(R.string.notify_warning_body_cap, app)
                 else context.getString(R.string.notify_warning_body_cap_until, app, opensAtText(opens, now))
             }

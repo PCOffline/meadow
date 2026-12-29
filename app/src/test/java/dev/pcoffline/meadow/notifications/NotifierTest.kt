@@ -295,6 +295,27 @@ class NotifierTest {
     }
 
     @Test
+    fun `a reminder counts a time approved ahead`() {
+        val minute = 60_000L
+        val now = ZonedDateTime.of(2026, 1, 5, 9, 41, 0, 0, ZoneOffset.UTC)
+        val limit = AppLimit("demo.app", "Demo", 60, 0, breaks = Breaks(30, 60))
+        val capped = AppBudget(limit, 0, 0, 0, 0, capRemainingMs = 9 * minute, untilCapEndsMs = 120 * minute, opensLaterInMs = 60 * minute)
+        notifier.maybeWarn(capped, now)
+        assertEquals(app.getString(R.string.notify_warning_body_cap_until, "Demo", opensAtText(60 * minute, now)), body())
+        manager.cancelAll()
+
+        // It starts during the break, so the break ends then.
+        val using = AppBudget(limit, 10 * minute, 0, 0, 0, breakLeftMs = 5 * minute, useStartedAt = 1_000L, opensLaterInMs = 30 * minute)
+        notifier.maybeWarn(using, now)
+        assertEquals(app.getString(R.string.notify_warning_body_break_until, opensAtText(30 * minute, now)), body())
+        manager.cancelAll()
+
+        // It starts before the time runs out: the app doesn't rest.
+        notifier.maybeWarn(capped.copy(capRemainingMs = 4 * minute, opensLaterInMs = 3 * minute), now)
+        assertEquals(0, posted())
+    }
+
+    @Test
     fun `a push missing its kind is dropped, and one missing its title is Meadow's`() {
         notifier.fromPush(mapOf("to" to "sam", "title" to "No kind"), signedInUid = "sam")
         assertEquals(0, posted())
