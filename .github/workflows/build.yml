@@ -299,14 +299,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install -q -r .github/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
       - name: Check workflows (actionlint, with shellcheck on their scripts)
-        run: pipx run actionlint-py==1.7.12.25 -color
+        run: actionlint -color
       - name: Check workflow security (zizmor)
-        run: pipx run zizmor==1.30.1 --offline --min-severity low .github/workflows
+        run: zizmor --offline --min-severity low .github/workflows
       - name: Check shell scripts (shellcheck)
         run: find . -name '*.sh' -not -path '*/node_modules/*' -print0 | xargs -0 -r shellcheck
       - name: Check the Python scripts (ruff)
-        run: pipx run ruff==0.17.0 check .github/scripts docs/art
+        run: ruff check .github/scripts docs/art
       - name: Check the CI Python scripts
         run: |
           python3 -m py_compile .github/scripts/*.py

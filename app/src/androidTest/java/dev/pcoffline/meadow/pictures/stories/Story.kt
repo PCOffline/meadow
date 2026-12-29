@@ -26,13 +26,16 @@ import dev.pcoffline.meadow.ui.theme.GardenTheme
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import org.junit.After
 import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 
 /**
  * A pull request's story: a change shown step by step, as a person meets it. The Pictures
- * workflow runs each story on the pull request and on its base, and puts each step's screenshot,
+ * workflow runs each story that the pull request adds or changes, there and on its base, and puts each step's screenshot,
  * its caption and a video of the whole story in the pull request. AGENTS.md says when a pull
  * request needs one.
  *
@@ -57,6 +60,10 @@ import org.junit.runner.RunWith
 abstract class Story(private val title: String) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @get:Rule val whole = object : TestWatcher() {
+        override fun succeeded(description: Description) = writeStory()
+    }
+
     private val dir get() = "stories/${javaClass.simpleName}"
     private val captions = mutableListOf<String>()
     private var recording: ParcelFileDescriptor? = null
@@ -64,6 +71,7 @@ abstract class Story(private val title: String) {
     @Before
     fun setUpStory() {
         Device.requirePictures()
+        assumeTrue("The pull request doesn't touch this story", Device.wantsStory(javaClass.simpleName))
         // An earlier emulator drew the whole story before it stopped.
         assumeFalse("$dir was drawn by an earlier emulator", "$dir/story.json" in Device.drawn)
         Device.prepare(animations = true)
@@ -137,6 +145,13 @@ abstract class Story(private val title: String) {
     @After
     fun finishStory() {
         recording?.let(Device::stopRecording)
+    }
+
+    /**
+     * Writes story.json, which says that the story is whole. A story that failed partway has none,
+     * so a fresh emulator draws it again, and the job fails when it fails there too.
+     */
+    private fun writeStory() {
         if (captions.isEmpty()) return
         val steps = captions.joinToString(",") { "\"${escape(it)}\"" }
         Device.write("$dir/story.json", "{\"title\": \"${escape(title)}\", \"steps\": [$steps]}")

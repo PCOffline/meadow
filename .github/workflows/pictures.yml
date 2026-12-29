@@ -111,12 +111,20 @@ jobs:
           # draws the looks its change shows in, and shows only the stories it adds or changes.
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             looks=all
+            draw=all
           else
             looks="$(python3 .github/scripts/pictures_scope.py looks "$BASE")"
             stories="$(python3 .github/scripts/pictures_scope.py stories "$BASE")"
             echo "Stories: ${stories:-none}"
             echo "stories=$stories" >> "$GITHUB_OUTPUT"
+            # The phone draws only those stories: drawing all of them takes most of the run.
+            case "$stories" in
+              "") draw=none ;;
+              "*") draw=all ;;
+              *) draw="$stories" ;;
+            esac
           fi
+          echo "draw=$draw" >> "$GITHUB_OUTPUT"
           echo "Looks: $looks"
           echo "looks=$looks" >> "$GITHUB_OUTPUT"
       - name: Check out the base
@@ -169,6 +177,7 @@ jobs:
         env:
           DRAW_BASE: ${{ steps.draw-base.outputs.yes }}
           LOOKS: ${{ steps.looks.outputs.looks }}
+          STORIES: ${{ steps.looks.outputs.draw }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           # Android 15: the newest phones' behaviour, such as edge to edge and how emoji draw.
@@ -193,6 +202,7 @@ jobs:
         env:
           DRAW_BASE: ${{ steps.draw-base.outputs.yes }}
           LOOKS: ${{ steps.looks.outputs.looks }}
+          STORIES: ${{ steps.looks.outputs.draw }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -211,6 +221,7 @@ jobs:
         env:
           DRAW_BASE: ${{ steps.draw-base.outputs.yes }}
           LOOKS: ${{ steps.looks.outputs.looks }}
+          STORIES: ${{ steps.looks.outputs.draw }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -229,6 +240,7 @@ jobs:
         env:
           DRAW_BASE: ${{ steps.draw-base.outputs.yes }}
           LOOKS: ${{ steps.looks.outputs.looks }}
+          STORIES: ${{ steps.looks.outputs.draw }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -247,6 +259,7 @@ jobs:
         env:
           DRAW_BASE: ${{ steps.draw-base.outputs.yes }}
           LOOKS: ${{ steps.looks.outputs.looks }}
+          STORIES: ${{ steps.looks.outputs.draw }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
