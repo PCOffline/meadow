@@ -165,6 +165,23 @@ describe("writing someone else's data", () => {
     }
     assert.deepEqual(wrong, []);
   });
+  test("nobody deletes what only the backend keeps, not even its owner", async () => {
+    const kept = [
+      "users/sam", "users/sam/private/account", "users/sam/inbox/r9", "users/sam/grants/g1", "users/sam/emergencies/e1",
+      "users/sam/alerts/a1", "heartbeats/sam", "friendCodes/ABC234", "removals/x", "rateLimits/sam",
+      "chatUploads/chats~bee_sam~sam~abc12345.jpg", "inviteLinks/AbCdEfGh12345678", "invites/i1", "requests/r1",
+      "chats/bee_sam", "chats/bee_sam/messages/m1", "_testOutbox/p1",
+      // With a Bumblebee, a limit goes only after a yes.
+      "users/sam/limits/com.insta",
+    ];
+    for (const path of kept) await expectOnly(`delete ${path}`, [], (db) => deleteDoc(doc(db, path)));
+  });
+  test("a sent message, an alert and who is in a chat never change", async () => {
+    // bee sent the message, and sam the alert.
+    await expectOnly("edit a message", [], (db) => updateDoc(doc(db, "chats/bee_sam/messages/m1"), { text: "Bye" }));
+    await expectOnly("edit an alert", [], (db) => updateDoc(doc(db, "users/sam/alerts/a1"), { kind: "other" }));
+    await expectOnly("add someone to a chat", [], (db) => updateDoc(doc(db, "chats/bee_sam"), { participants: ["bee", "sam", "stranger"] }));
+  });
   test("nobody creates documents in another person's space", async () => {
     const wrong = [];
     const paths = [

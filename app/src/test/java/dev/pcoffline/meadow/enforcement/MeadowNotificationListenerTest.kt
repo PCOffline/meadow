@@ -2,6 +2,10 @@ package dev.pcoffline.meadow.enforcement
 
 import android.app.Application
 import android.app.Notification
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -9,6 +13,7 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeWindow
+import java.lang.reflect.Proxy
 import java.time.ZonedDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -23,10 +28,13 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowNotificationListenerService
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /** Resting apps' notifications are hidden, without the main thread waiting on the usage log. */
 @RunWith(AndroidJUnit4::class)
@@ -164,22 +172,40 @@ class MeadowNotificationListenerTest {
 
     @Test
     fun `only a resting app's playing media is paused`() {
-        val playing = android.media.session.MediaSession(app, "playing").apply {
-            setPlaybackState(android.media.session.PlaybackState.Builder().setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build())
-            isActive = true
-        }
-        val paused = android.media.session.MediaSession(app, "paused").apply {
-            setPlaybackState(android.media.session.PlaybackState.Builder().setState(android.media.session.PlaybackState.STATE_PAUSED, 0, 1f).build())
-        }
-        val sessions = org.robolectric.Shadows.shadowOf(app.getSystemService(android.media.session.MediaSessionManager::class.java))
-        sessions.addController(playing.controller)
-        sessions.addController(paused.controller)
-        // Nothing to pause: none of these apps rest.
+        val paused = mutableListOf<String>()
+        val sessions = shadowOf(app.getSystemService(MediaSessionManager::class.java))
+        sessions.addController(player(RESTING, PlaybackState.STATE_PLAYING, paused))
+        sessions.addController(player(OPEN, PlaybackState.STATE_PLAYING, paused))
+        sessions.addController(player(BUSY, PlaybackState.STATE_PAUSED, paused))
+
         MeadowNotificationListener.pauseMedia(app, emptySet())
-        MeadowNotificationListener.pauseMedia(app, setOf(OPEN))
-        MeadowNotificationListener.pauseMedia(app, setOf(app.packageName))
-        playing.release()
-        paused.release()
+        assertEquals(emptyList<String>(), paused)
+        MeadowNotificationListener.pauseMedia(app, setOf(RESTING, BUSY))
+        assertEquals(listOf(RESTING), paused)
+    }
+
+    /** The player of [pkg] in [state], as Android lists it. It adds [pkg] to [paused] when it's told to pause. */
+    private fun player(pkg: String, state: Int, paused: MutableList<String>): MediaController {
+        // What a controller sends its commands to. Android's class for it isn't public.
+        val type = Class.forName("android.media.session.ISessionController")
+        val session = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            when (method.name) {
+                "pause" -> { paused += pkg; null }
+                "hashCode" -> System.identityHashCode(self)
+                "equals" -> self === args[0]
+                "toString" -> pkg
+                else -> null
+            }
+        }
+        val token = ReflectionHelpers.callConstructor(
+            MediaSession.Token::class.java,
+            ClassParameter.from(Int::class.javaPrimitiveType, 0),
+            ClassParameter.from(type, session),
+        )
+        return MediaController(app, token).also {
+            shadowOf(it).setPackageName(pkg)
+            shadowOf(it).setPlaybackState(PlaybackState.Builder().setState(state, 0, 1f).build())
+        }
     }
 
     private val shadow: ShadowNotificationListenerService
@@ -225,6 +251,7 @@ class MeadowNotificationListenerTest {
         const val RESTING = "demo.resting"
         const val OPEN = "demo.open"
         const val FREE = "demo.free"
+        const val BUSY = "demo.busy"
         const val BUSY_MS = 5_000L
     }
 }

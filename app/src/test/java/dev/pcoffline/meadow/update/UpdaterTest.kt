@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.pcoffline.meadow.data.FriendlyException
 import dev.pcoffline.meadow.data.LocalStore
 import dev.pcoffline.meadow.notifications.Notifier
 import dev.pcoffline.meadow.R
@@ -24,7 +25,11 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.Signature
+import android.content.pm.SigningInfo
+import org.robolectric.shadow.api.Shadow
 
 /** An update handed to Android's installer must never leave Meadow waiting for ever. */
 @RunWith(AndroidJUnit4::class)
@@ -113,7 +118,7 @@ class UpdaterTest {
 
         val cut = java.io.ByteArrayOutputStream()
         val failure = runCatching { Updater.copyUpTo(bytes.inputStream(), cut, limit = 100_000) }.exceptionOrNull()
-        assertTrue("$failure", failure is dev.pcoffline.meadow.data.FriendlyException)
+        assertTrue("$failure", failure is FriendlyException)
         // Nothing past the limit was written.
         assertTrue("${cut.size()}", cut.size() <= 100_000)
     }
@@ -203,6 +208,24 @@ class UpdaterTest {
         val updater = online(FakeWeb { FakeWeb.Answer(200, apk) })
         updater.startInstall(right)
         assertEquals(UpdateState.Failed(app.getString(R.string.update_failed_checksum), right), settled(updater))
+    }
+
+    private fun app(name: String, key: Int?) = PackageInfo().apply {
+        packageName = name
+        signingInfo = Shadow.newInstanceOf(SigningInfo::class.java).also { info ->
+            key?.let { shadowOf(info).setSignatures(arrayOf(Signature(byteArrayOf(it.toByte())))) }
+        }
+    }
+
+    @Test
+    fun `an update must be the same app, signed with the same key`() {
+        fun refused(archive: PackageInfo): Int? =
+            (runCatching { updater().checkSameApp(archive, app("meadow", key = 1)) }.exceptionOrNull() as FriendlyException?)?.messageRes
+        assertNull(refused(app("meadow", key = 1)))
+        assertEquals(R.string.update_failed_signature, refused(app("other.app", key = 1)))
+        assertEquals(R.string.update_failed_signature, refused(app("meadow", key = 2)))
+        // Some Android versions can't read an archive's signatures. Android's installer checks them.
+        assertNull(refused(app("meadow", key = null)))
     }
 
     @Test
