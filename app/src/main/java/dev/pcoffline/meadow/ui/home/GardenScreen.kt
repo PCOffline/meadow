@@ -74,6 +74,7 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.components.ShareCommitment
 import dev.pcoffline.meadow.ui.components.asHeading
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.UserProfile
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.ui.components.AppIcon
@@ -409,19 +410,17 @@ private fun FlowerTile(budget: AppBudget, modifier: Modifier, onAsk: (() -> Unit
             Text(
                 when {
                     budget.emergency -> stringResource(R.string.garden_tile_emergency)
-                    budget.restingByBreak -> stringResource(R.string.garden_tile_on_break, opensAtText(budget.wakesInMs ?: 0L))
+                    budget.restingByBreak && budget.closedAfterRestMs == 0L -> stringResource(R.string.garden_tile_on_break, opensAtText(budget.wakesInMs ?: 0L))
                     budget.sleeping -> budget.wakesInMs
                         ?.let { stringResource(R.string.garden_tile_resting_until, opensAtText(it)) }
                         ?: stringResource(R.string.garden_tile_resting_hours)
-                    budget.exhausted && budget.weeklyIsTighter -> stringResource(R.string.garden_tile_resting_week)
+                    budget.exhausted && RestReason.WEEK in budget.askReasons -> stringResource(R.string.garden_tile_resting_week)
+                    budget.exhausted && budget.opensAfterTomorrow && budget.wakesInMs != null ->
+                        stringResource(R.string.garden_tile_resting_until, opensAtText(budget.wakesInMs ?: 0L))
                     budget.exhausted -> stringResource(R.string.garden_tile_resting_today)
                     // A break that comes before the day's time, or with nothing else to say, is the news.
                     budget.showsBreak -> stringResource(R.string.garden_tile_until_break, durationText(budget.breakLeftMs ?: 0L))
-                    // Only hours limit it: when it closes says more than a countdown of hours.
-                    budget.allowedTodayMs == null && budget.untilScheduleChangeMs != null ->
-                        stringResource(R.string.garden_tile_open_until, opensAtText(budget.untilScheduleChangeMs))
-                    budget.weeklyIsTighter -> stringResource(R.string.garden_tile_left_week, durationText(budget.remainingMs))
-                    else -> stringResource(R.string.garden_tile_left_today, durationText(budget.remainingMs))
+                    else -> openText(budget)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (budget.exhausted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -473,4 +472,16 @@ private fun Notice(modifier: Modifier, emoji: String, text: String, action: Stri
             }
         }
     }
+}
+
+/** What an open app's card says: the limit that rests it next, and the time left under that limit. */
+@Composable
+private fun openText(budget: AppBudget): String = when (budget.nextRest) {
+    RestReason.HOURS if !budget.outsideHours -> stringResource(R.string.garden_tile_open_until, opensAtText(budget.untilScheduleChangeMs ?: 0L))
+    // Extra time outside the hours.
+    RestReason.HOURS -> stringResource(R.string.garden_tile_left_today, durationText(budget.outsideHoursAllowanceMs))
+    RestReason.CAP -> stringResource(R.string.garden_tile_left_cap, durationText(budget.capRemainingMs ?: 0L), opensAtText(budget.untilCapEndsMs ?: 0L))
+    RestReason.WEEK -> stringResource(R.string.garden_tile_left_week, durationText(budget.weeklyRemainingMs ?: 0L))
+    RestReason.DAY -> stringResource(R.string.garden_tile_left_today, durationText(budget.dailyRemainingMs ?: 0L))
+    RestReason.BREAK, null -> stringResource(R.string.garden_tile_open)
 }

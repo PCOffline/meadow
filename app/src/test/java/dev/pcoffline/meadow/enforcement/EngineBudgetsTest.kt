@@ -250,21 +250,34 @@ class EngineBudgetsTest {
     }
 
     @Test
-    fun `a cap on now knows how long the hours stay closed after it`() {
-        val caps = listOf(TimeCap((1..7).toList(), 0, 1440, 10))
-        store.setLimits(
-            listOf(
-                AppLimit(APP, "Pebbles", 60, 0, schedule = Schedule.everyDay(TimeWindow(3 * 60, 23 * 60)), caps = caps),
-                AppLimit("com.open", "Open", 60, 0, schedule = Schedule.everyDay(TimeWindow(0, 23 * 60)), caps = caps),
-                AppLimit("com.free", "Free", 60, 0, caps = caps),
-            ),
-        )
-        // Each cap ends at midnight.
-        val (closed, open, free) = engine().budgets(forceRefresh = true)
-        assertEquals(3 * 60 * 60_000L, closed.closedAfterCapMs)
-        assertEquals(closed.untilCapEndsMs!! + 3 * 60 * 60_000L, closed.opensAfterCapMs)
-        assertEquals(0L, open.closedAfterCapMs)
-        assertEquals(0L, free.closedAfterCapMs)
+    fun `of two used-up caps, the one that ends last says when, and an ask is for each`() {
+        val now = System.currentTimeMillis()
+        assumeTrue("the events are today's", now - Days.startMillis(today) > 5 * 60_000L)
+        val usm = shadowOf(app.getSystemService(UsageStatsManager::class.java))
+        usm.addEvent(APP, now - 200_000, UsageEvents.Event.ACTIVITY_RESUMED)
+        usm.addEvent(APP, now - 20_000, UsageEvents.Event.ACTIVITY_PAUSED)
+        usm.addEvent(APP, now - 20_000, UsageEvents.Event.ACTIVITY_STOPPED)
+        val all = (1..7).toList()
+        // The first is over by more, and ends a minute earlier.
+        val caps = listOf(TimeCap(all, 0, 1439, 1), TimeCap(all, 0, 1440, 2))
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 60, 0, caps = caps)))
+        val both = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(both.restingByCap)
+        assertEquals(both.untilDayEndsMs, both.wakesInMs)
+        assertNull(both.cap)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 60, 0, caps = caps.drop(1))))
+        assertEquals(caps[1], engine.budget(APP)!!.cap)
+    }
+
+    @Test
+    fun `an app with today's time used knows that tomorrow has no hours`() {
+        androidToday(APP, 40)
+        val closedTomorrow = Schedule(mapOf(today.plusDays(1).dayOfWeek.value to emptyList()))
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 0, schedule = closedTomorrow)))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(budget.opensAfterTomorrow)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 0, schedule = Schedule())))
+        assertFalse(engine.budget(APP)!!.opensAfterTomorrow)
     }
 
     @Test

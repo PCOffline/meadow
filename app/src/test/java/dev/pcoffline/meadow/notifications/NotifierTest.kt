@@ -16,6 +16,7 @@ import dev.pcoffline.meadow.ui.navigation.DeepLinks
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.BlockActivity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -274,6 +275,12 @@ class NotifierTest {
         notifier.maybeWarn(AppBudget(limit.copy(dailyMinutes = 60), 0, 0, 0, 0, capRemainingMs = 9 * 60_000L, untilCapEndsMs = 60 * 60_000L,
             cap = TimeCap(listOf(1, 2, 3, 4, 5, 6, 7), 0, 1440, 30)))
         assertEquals(app.getString(R.string.notify_warning_body_cap, "Demo"), body())
+        manager.cancelAll()
+
+        // The hours are closed when the cap ends, so it says when they open.
+        notifier.maybeWarn(AppBudget(limit.copy(packageName = "demo.closed", dailyMinutes = 60), 0, 0, 0, 0, capRemainingMs = 9 * 60_000L,
+            untilCapEndsMs = 60 * 60_000L, closedAfterRestMs = 3 * 60 * 60_000L))
+        assertTrue(body().startsWith(app.getString(R.string.notify_warning_body_cap_until, "Demo", "|").substringBefore("|")))
         manager.cancelAll()
 
         notifier.maybeWarn(AppBudget(limit.copy(weeklyMinutes = 120), 0, 116 * 60_000L, 0, 0))

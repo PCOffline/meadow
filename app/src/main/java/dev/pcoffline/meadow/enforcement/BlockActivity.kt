@@ -383,14 +383,15 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                 state.unlocked -> yesText(budget, state.grant)
                 reason == RestReason.BREAK -> stringResource(
                     R.string.rest_body_break, state.appName, minutesText(budget.limit.breaks?.afterMinutes ?: 0),
-                    opensAtText((budget.breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)),
+                    opensAtText(budget.wakesInMs ?: 0L),
                 )
                 reason == RestReason.HOURS || reason == RestReason.CAP ->
-                    (if (reason == RestReason.CAP) budget.opensAfterCapMs else budget.untilScheduleChangeMs)
-                        ?.takeIf { it < Long.MAX_VALUE / 4 }
+                    budget.wakesInMs
                         ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
                         ?: stringResource(R.string.rest_body_hours_closed, state.appName)
                 reason == RestReason.WEEK -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes))
+                reason == RestReason.DAY && budget.opensAfterTomorrow && budget.wakesInMs != null ->
+                    stringResource(R.string.rest_body_today_until, minutesText(budget.dailyMinutesToday), opensAtText(budget.wakesInMs ?: 0L))
                 reason == RestReason.DAY -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday))
                 else -> stringResource(R.string.rest_body_generic)
             },

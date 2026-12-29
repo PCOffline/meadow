@@ -14,7 +14,7 @@
     <string name="garden_tile_until_break">%1$s until a break</string>
     <string name="garden_tile_on_break">On a break until %1$s ☕</string>
     <string name="rest_title_break">Time for a break ☕</string>
-    <string name="rest_body_break">You used %1$s for %2$s. It opens again at %3$s.</string>
+    <string name="rest_body_break">You used %1$s for %2$s. It rests until %3$s.</string>
     <string name="notify_warning_title_break">A break in %1$s on %2$s 🌷</string>
     <string name="notify_warning_body_break">It rests for %1$s after that.</string>
 </resources>

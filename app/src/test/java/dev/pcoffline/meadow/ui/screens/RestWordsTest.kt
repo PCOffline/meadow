@@ -76,7 +76,7 @@ class RestWordsTest : ScreenTest() {
     fun `a used-up cap rests the app until its hours are next open`() {
         val now = ZonedDateTime.of(2026, 12, 29, 10, 0, 0, 0, ZoneOffset.UTC)
         val capped = AppBudget(limit, 15 * minute, 15 * minute, 0, 0, capRemainingMs = 0, untilCapEndsMs = 240 * minute)
-        var state by mutableStateOf(DemoGarden.rest.copy(budget = capped.copy(closedAfterCapMs = 180 * minute)))
+        var state by mutableStateOf(DemoGarden.rest.copy(budget = capped.copy(closedAfterRestMs = 180 * minute)))
         show { CompositionLocalProvider(LocalNow provides { now }) { RestContent("demo.tiktok", state) } }
         // The cap ends at 14:00, and the hours open at 17:00.
         assertTrue(says(text(R.string.rest_body_hours, "TikTok", opensAtText(420 * minute, now))))
@@ -84,6 +84,11 @@ class RestWordsTest : ScreenTest() {
         // The hours are open when the cap ends.
         state = DemoGarden.rest.copy(budget = capped)
         assertTrue(says(text(R.string.rest_body_hours, "TikTok", opensAtText(240 * minute, now))))
+        // Today's time is used, and the hours are closed tomorrow: it opens on Thursday at 9:00.
+        state = DemoGarden.rest.copy(
+            budget = AppBudget(limit, 30 * minute, 30 * minute, 0, 0, untilDayEndsMs = 840 * minute, closedAfterRestMs = 33 * 60 * minute),
+        )
+        assertTrue(says(text(R.string.rest_body_today_until, "30m", opensAtText(840 * minute + 33 * 60 * minute, now))))
     }
 
     @Test

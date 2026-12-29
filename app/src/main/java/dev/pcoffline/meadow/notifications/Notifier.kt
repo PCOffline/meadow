@@ -17,6 +17,8 @@ import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.BlockActivity
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.navigation.DeepLinks
+import dev.pcoffline.meadow.ui.opensAtText
+import java.time.ZonedDateTime
 
 class Notifier(private val context: Context, private val store: LocalStore) {
     private val manager = NotificationManagerCompat.from(context)
@@ -94,7 +96,12 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val body = when {
             breakFirst -> context.getString(R.string.notify_warning_body_break, res.minutesText(budget.limit.breaks?.restMinutes ?: 0))
             budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)
-            budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> context.getString(R.string.notify_warning_body_cap, app)
+            budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> {
+                // When the hours are closed after the cap, it doesn't open when the cap ends.
+                val opens = budget.wakesInMs?.takeIf { budget.closedAfterRestMs > 0L }
+                if (opens == null) context.getString(R.string.notify_warning_body_cap, app)
+                else context.getString(R.string.notify_warning_body_cap_until, app, opensAtText(opens, ZonedDateTime.now()))
+            }
             budget.weeklyIsTighter -> context.getString(R.string.notify_warning_body_week, app)
             else -> context.getString(R.string.notify_warning_body_today, app)
         }

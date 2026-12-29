@@ -476,7 +476,13 @@ private object Demo {
         )
 
     /** The same cap, with no allowed hours for 3h after it. */
-    val restCapThenClosed get() = rest.copy(budget = restCap.budget!!.copy(closedAfterCapMs = 3 * 60 * MIN))
+    val restCapThenClosed get() = rest.copy(budget = restCap.budget!!.copy(closedAfterRestMs = 3 * 60 * MIN))
+
+    /** A break, with no allowed hours for 3h after it. */
+    val restBreakThenClosed get() = rest.copy(budget = restBreak.budget!!.copy(closedAfterRestMs = 3 * 60 * MIN))
+
+    /** Today's time is used, and tomorrow has no allowed hours. */
+    val restDayThenClosed get() = rest.copy(budget = rest.budget!!.copy(untilDayEndsMs = 10 * 60 * MIN, closedAfterRestMs = 34 * 60 * MIN))
 
     /** Today's and this week's time are both used: the week ends last, so the ask is for it (#254). */
     val restDayAndWeek
@@ -690,6 +696,8 @@ internal object Scenarios {
         Scenario("Resting app", "Outside its hours") { RestContent("demo.tiktok", Demo.restHours) },
         Scenario("Resting app", "A cap is used") { RestContent("demo.tiktok", Demo.restCap) },
         Scenario("Resting app", "A cap is used, and the hours are closed after it") { RestContent("demo.tiktok", Demo.restCapThenClosed) },
+        Scenario("Resting app", "On a break, and the hours are closed after it") { RestContent("demo.tiktok", Demo.restBreakThenClosed) },
+        Scenario("Resting app", "Today is used, and the hours are closed tomorrow") { RestContent("demo.tiktok", Demo.restDayThenClosed) },
         Scenario("Resting app", "Today's and this week's time are used") { RestContent("demo.tiktok", Demo.restDayAndWeek) },
         Scenario("Resting app", "A Bumblebee approved more this week") { RestContent("demo.tiktok", Demo.restYesWeek) },
         Scenario("Resting app", "A Bumblebee approved it outside its hours") { RestContent("demo.tiktok", Demo.restYesHours) },
