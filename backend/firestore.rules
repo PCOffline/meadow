@@ -241,10 +241,12 @@ service cloud.firestore {
       // What the owner shares with their Bumblebees, each part in a document of its own so these
       // rules can hold each choice: today's total (usage), today's top apps (appUsage) and how
       // the weeks compare (progress). Each holds only its part, and only the latest copy: one
-      // document, "today", that says which day it is. Earlier days never leave the phone.
+      // document, "today", that says which day it is. Earlier days never leave the phone. A part
+      // is written only while the account shares it: a second phone that hasn't heard that sharing
+      // was turned off can't put it back.
       match /usage/{docId} {
         allow read: if signedIn() && (me() == uid || (isApproverOf(uid) && shares(uid, 'shareTime')));
-        allow create, update: if signedIn() && me() == uid && docId == 'today'
+        allow create, update: if signedIn() && me() == uid && docId == 'today' && shares(uid, 'shareTime')
           && request.resource.data.keys().hasOnly(['dayKey', 'totalMinutes', 'updatedAt'])
           && isString(request.resource.data.dayKey, 10)
           && request.resource.data.totalMinutes is int && request.resource.data.totalMinutes >= 0 && request.resource.data.totalMinutes <= 1440;
@@ -253,7 +255,7 @@ service cloud.firestore {
 
       match /appUsage/{docId} {
         allow read: if signedIn() && (me() == uid || (isApproverOf(uid) && shares(uid, 'shareApps')));
-        allow create, update: if signedIn() && me() == uid && docId == 'today'
+        allow create, update: if signedIn() && me() == uid && docId == 'today' && shares(uid, 'shareApps')
           && request.resource.data.keys().hasOnly(['dayKey', 'apps', 'updatedAt'])
           && isString(request.resource.data.dayKey, 10)
           && request.resource.data.apps is list && request.resource.data.apps.size() <= 15;
@@ -262,7 +264,7 @@ service cloud.firestore {
 
       match /progress/{docId} {
         allow read: if signedIn() && (me() == uid || (isApproverOf(uid) && shares(uid, 'shareProgress')));
-        allow create, update: if signedIn() && me() == uid && docId == 'current'
+        allow create, update: if signedIn() && me() == uid && docId == 'current' && shares(uid, 'shareProgress')
           && request.resource.data.keys().hasOnly(['weekChange', 'calmerWeeks', 'keptDays', 'limitDays', 'updatedAt'])
           && (request.resource.data.weekChange == null || request.resource.data.weekChange is int)
           && request.resource.data.calmerWeeks is int

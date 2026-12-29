@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow.data
 
+import android.os.SystemClock
 import android.util.Log
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -12,37 +13,52 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.tasks.await
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "MeadowFirestore"
 
 /** Shares how someone is doing, part by part, so their Bumblebees can see it. */
 class UsageShareRepository(private val backend: Backend) {
+    private class Sent(val data: Map<String, Any?>, val at: Long)
+
+    /** What this phone last sent of each part, by the document's path. */
+    private val sent = ConcurrentHashMap<String, Sent>()
 
     /**
      * Uploads today's copy of each part [privacy] shares, over yesterday's: only the latest is ever
      * kept, so earlier days never leave the phone. [today] and [progress] are only read for parts
      * that are shared. A part that isn't shared was taken down when it was turned off ([takeDown]).
+     * A part that is the same as this phone's last copy is sent again after [SEND_AGAIN_MS] only.
      */
     suspend fun share(privacy: Privacy, today: () -> SharedUsage, progress: () -> Progress) {
         val uid = backend.uid ?: return
         val user = backend.user(uid)
         val usage = if (privacy.shareTime || privacy.shareApps) today() else null
-        val updatedAt = "updatedAt" to FieldValue.serverTimestamp()
         val parts = listOfNotNull(
             usage?.let { u ->
-                Sharing.minutes(privacy, u)?.let { user.collection(TIME).document(TODAY) to mapOf("dayKey" to u.dayKey, "totalMinutes" to it, updatedAt) }
+                Sharing.minutes(privacy, u)?.let { user.collection(TIME).document(TODAY) to mapOf("dayKey" to u.dayKey, "totalMinutes" to it) }
             },
             usage?.let { u ->
                 Sharing.apps(privacy, u)?.let { apps ->
-                    user.collection(APPS).document(TODAY) to mapOf("dayKey" to u.dayKey, "apps" to apps.map { it.toFirestore() }, updatedAt)
+                    user.collection(APPS).document(TODAY) to mapOf("dayKey" to u.dayKey, "apps" to apps.map { it.toFirestore() })
                 }
             },
-            if (privacy.shareProgress) user.collection(PROGRESS).document(PROGRESS_DOC) to progress().toFirestore() + updatedAt else null,
-        )
+            if (privacy.shareProgress) user.collection(PROGRESS).document(PROGRESS_DOC) to progress().toFirestore() else null,
+        ).filterNot { (doc, data) -> sent[doc.path]?.let { it.data == data && SystemClock.elapsedRealtime() - it.at < SEND_AGAIN_MS } == true }
         if (parts.isEmpty()) return
         val batch = backend.db.batch()
-        parts.forEach { (doc, data) -> batch.set(doc, data) }
-        batch.commit().awaitWrite()
+        parts.forEach { (doc, data) ->
+            batch.set(doc, data + ("updatedAt" to FieldValue.serverTimestamp()))
+            sent[doc.path] = Sent(data, SystemClock.elapsedRealtime())
+        }
+        try {
+            batch.commit().awaitWrite()
+        } catch (e: Exception) {
+            parts.forEach { (doc, _) -> sent.remove(doc.path) }
+            // Turned off on another phone, and this one hasn't heard yet. The rules keep it off.
+            if (refusal(e)?.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            Log.w(TAG, "No longer shared", e)
+        }
     }
 
     /**
@@ -61,6 +77,7 @@ class UsageShareRepository(private val backend: Backend) {
         val batch = backend.db.batch()
         parts.forEach { batch.delete(it) }
         batch.commit().awaitWrite()
+        parts.forEach { sent.remove(it.path) }
     }
 
     /** Tells the backend this phone is alive. Only when, never what is switched on. */
@@ -156,6 +173,9 @@ class UsageShareRepository(private val backend: Backend) {
         const val PROGRESS = "progress"
         const val PROGRESS_DOC = "current"
         private const val RECHECK_MS = 30_000L
+
+        /** How long an unchanged copy stands before it is sent again, in case another phone wrote over it. */
+        private const val SEND_AGAIN_MS = 60 * 60_000L
         private const val MAX_CAUSES = 8
     }
 }

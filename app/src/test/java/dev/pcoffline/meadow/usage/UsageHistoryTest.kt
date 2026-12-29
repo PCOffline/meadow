@@ -2,6 +2,8 @@ package dev.pcoffline.meadow.usage
 
 import android.app.AppOpsManager
 import android.app.Application
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
@@ -9,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.Days
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,6 +50,18 @@ class UsageHistoryTest {
         val old = Days.today().minusDays(30)
         assertNull(history().day(old))
         assertFalse(stored().contains(Days.key(old)))
+    }
+
+    @Test
+    fun `a day without a record isn't asked for again at once`() {
+        val old = Days.today().minusDays(30)
+        val history = history()
+        assertNull(history.day(old))
+        // A log that covers the day now: only a history that asks again sees it.
+        shadowOf(context.getSystemService(UsageStatsManager::class.java))
+            .addEvent("com.example.app", Days.startMillis(old) - 60 * 60_000L, UsageEvents.Event.ACTIVITY_RESUMED)
+        assertNull(history.day(old))
+        assertNotNull(history().day(old))
     }
 
     @Test

@@ -4,14 +4,17 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import dev.pcoffline.meadow.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -77,6 +80,7 @@ class SharingRepositoriesTest : EmulatorTest() {
             share.share(Privacy(), { error("Today isn't shared") }, { error("Progress isn't shared") })
             assertNull(share.minutes(robin.uid, DAY).first())
 
+            profiles.setPrivacy(Privacy(shareApps = true))
             share.share(Privacy(shareApps = true), { today }, { error("Progress isn't shared") })
             assertEquals(today.apps, share.apps(robin.uid, DAY).firstWhere { it != null })
             share.takeDown(Privacy())
@@ -91,12 +95,57 @@ class SharingRepositoriesTest : EmulatorTest() {
         onBackend {
             // Shared, but nothing sent yet: there's no progress to show.
             assertNull(share.progress(robin.uid).first())
+            profiles.setPrivacy(all)
             share.share(all, { today }, { progress })
             share.takeDown(all)
             assertEquals(today.apps, share.apps(robin.uid, DAY).firstWhere { it != null })
             assertNull(share.apps(robin.uid, "2026-11-11").first())
             assertEquals(95, share.minutes(robin.uid, DAY).firstWhere { it != null })
         }
+    }
+
+    @Test
+    fun `a phone that hasn't heard that sharing was turned off can't put it back`() {
+        val robin = person("Robin")
+        val shared = Privacy(shareTime = true)
+        val otherPhone = UsageShareRepository(backend)
+        onBackend {
+            profiles.setPrivacy(shared)
+            otherPhone.share(shared, { today }, { progress })
+            profiles.setPrivacy(Privacy())
+            // Refused, and the rest of the other phone's sync goes on.
+            otherPhone.share(shared, { today.copy(totalMinutes = 96) }, { progress })
+            assertFalse(sharedTime(robin).exists())
+        }
+    }
+
+    @Test
+    fun `an unchanged copy isn't sent again, and one that was taken down is`() {
+        val robin = person("Robin")
+        val shared = Privacy(shareTime = true)
+        suspend fun sentAt() = sharedTime(robin).getTimestamp("updatedAt")
+        onBackend {
+            profiles.setPrivacy(shared)
+            share.share(shared, { today }, { progress })
+            val first = sentAt()
+            assertNotNull(first)
+            share.share(shared, { today }, { progress })
+            assertEquals(first, sentAt())
+            share.share(shared, { today.copy(totalMinutes = 96) }, { progress })
+            val second = sentAt()
+            assertNotEquals(first, second)
+
+            profiles.setPrivacy(Privacy())
+            profiles.setPrivacy(shared)
+            share.share(shared, { today.copy(totalMinutes = 96) }, { progress })
+            assertNotNull(sentAt())
+        }
+    }
+
+    /** The shared time as the server has it, once each write from here has reached it. */
+    private suspend fun sharedTime(person: Person): DocumentSnapshot {
+        backend.db.waitForPendingWrites().await()
+        return backend.user(person.uid).collection(UsageShareRepository.TIME).document(UsageShareRepository.TODAY).get(Source.SERVER).await()
     }
 
     @Test

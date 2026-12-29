@@ -377,6 +377,26 @@ describe("limits", () => {
     }
   });
 
+  test("a part that isn't shared can't be put back, and can still be taken down", async () => {
+    const copies = {
+      shareTime: { dayKey: "2026-10-13", totalMinutes: 3 },
+      shareApps: { dayKey: "2026-10-13", apps: [] },
+      shareProgress: { weekChange: null, calmerWeeks: 0, keptDays: 0, limitDays: 0 },
+    };
+    const written = PARTS.filter(([choice]) => choice in copies);
+    for (const [choice, path] of written) {
+      await seed({ privacy: { ...EVERYTHING, [choice]: false } });
+      const sam = as("sam");
+      // Over what is there, and anew once it is taken down.
+      await assertFails(setDoc(doc(sam, path), copies[choice]));
+      await assertSucceeds(deleteDoc(doc(sam, path)));
+      await assertFails(setDoc(doc(sam, path), copies[choice]));
+      for (const [other, otherPath] of written) {
+        if (other !== choice) await assertSucceeds(setDoc(doc(sam, otherPath), copies[other]));
+      }
+    }
+  });
+
   test("only today's copy of time and top apps is kept; earlier days never leave the phone", async () => {
     await seed();
     const sam = as("sam");
