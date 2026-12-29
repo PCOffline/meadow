@@ -130,6 +130,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ### Robolectric screen tests
 
 - A plain `ScreenTest` has no Firebase, so each backend action fails. Assert the error note.
+- To test content at a set width, put it in `showScrolling`. `show` stretches its content to the
+  whole screen, and ignores a smaller `Modifier.width`.
 - Open dialogs in a test class with no `qualifiers` in its `@Config`. With a tall phone,
   Robolectric never settles while a dialog is open, and the test hangs.
 - A gallery state that opens a dialog with a text field takes `defaultScreen = true`. The
