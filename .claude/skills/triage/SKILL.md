@@ -77,8 +77,8 @@ state hides the behaviour: earlier mockups did that, and the bugs shipped.
 - Make each interaction work: taps, drags, typing, steppers, the checks and their messages, and
   saving.
 - Add a tweak that shows today's behaviour, so the person can compare in place.
-- Use the app's own colours, fonts and words. Take the colours from `docs/images/screen-*.png`
-  with Python, and the words from `app/src/main/res/values`. The fonts are Fraunces and Nunito.
+- Use the app's own colours, fonts and words. Take the colours from `screen-*.png` on the
+  branch `pictures/readme` with Python, and the words from `app/src/main/res/values`. The fonts are Fraunces and Nunito.
 - Model the edge cases that the app has, such as hours past midnight. List on the canvas what the
   prototype doesn't model.
 - Check its logic before you hand it over: take its class out of the file and run scenarios on it

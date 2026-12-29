@@ -2,6 +2,7 @@ package dev.pcoffline.meadow.ui.screens
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasContentDescription
@@ -61,6 +62,19 @@ class ChatNewMessagesTest : ScreenTest() {
         compose.waitForIdle()
         assertTrue(shows("Message 60"))
         assertTrue(!newLine())
+    }
+
+    @Test
+    fun `in the demo chat, only a message from now is new`() {
+        var messages by mutableStateOf(DemoGarden.messages)
+        var visit by mutableStateOf(0)
+        show { key(visit) { ChatContent(robin, DemoGarden.chat, messages, requestCard = { _, _ -> Text("") }) } }
+        compose.waitForIdle()
+        assertTrue(!newLine())
+        messages = listOf(message(1, from = maya.uid).copy(createdAtMillis = DemoGarden.now))
+        visit++
+        compose.waitForIdle()
+        assertTrue(newLine())
     }
 
     @Test

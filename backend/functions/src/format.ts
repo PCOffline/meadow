@@ -109,7 +109,7 @@ export function summarize(r: RequestSummary): string {
     case "change_limit":
       return `a new limit for ${app}: ${limitText(r.dailyMinutes, r.weeklyMinutes, r.schedule, r.dayMinutes, r.caps, r.breakAfterMinutes, r.breakMinutes)}`;
     case "remove_limit":
-      return `removing the limit on ${app}`;
+      return `the removal of the limit on ${app}`;
     case "disable_strict_mode":
       return "turning off strict mode";
   }

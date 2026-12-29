@@ -320,24 +320,24 @@ private fun LimitLineRow(line: LimitLine, tinted: Boolean) {
         )
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             when (line.change) {
-                LineChange.SAME -> ValueText(AnnotatedString(line.value), body, onTint)
-                LineChange.CHANGED -> ValueText(tokensText(line.tokens, onTint.copy(alpha = 0.75f)), body, onTint)
+                LineChange.SAME -> HoursText(AnnotatedString(line.value), body, onTint)
+                LineChange.CHANGED -> HoursText(tokensText(line.tokens, onTint.copy(alpha = 0.75f)), body, onTint)
                 LineChange.ADDED -> {
                     Badge(R.string.limit_line_new, colors.primary, colors.onPrimary)
-                    ValueText(AnnotatedString(line.value), body.copy(fontWeight = FontWeight.ExtraBold), onTint, Modifier.padding(start = 6.dp))
+                    HoursText(AnnotatedString(line.value), body.copy(fontWeight = FontWeight.ExtraBold), onTint, Modifier.padding(start = 6.dp))
                 }
                 LineChange.REMOVED -> {
                     Badge(R.string.limit_line_removed, colors.error, colors.onError)
-                    ValueText(AnnotatedString(line.value), body.copy(textDecoration = TextDecoration.LineThrough), onTint, Modifier.padding(start = 6.dp))
+                    HoursText(AnnotatedString(line.value), body.copy(textDecoration = TextDecoration.LineThrough), onTint, Modifier.padding(start = 6.dp))
                 }
             }
         }
     }
 }
 
-/** A row's value. Hours too wide for a line of their own break between their times ([breakWhereWide]). */
+/** Text with hours in it. Hours too wide for a line of their own break between their times ([breakWhereWide]). */
 @Composable
-private fun ValueText(text: AnnotatedString, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+internal fun HoursText(text: AnnotatedString, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth

@@ -302,6 +302,37 @@ class EngineBudgetsTest {
     }
 
     @Test
+    fun `of two used-up caps, the one that ends last says when, and an ask is for each`() {
+        val now = System.currentTimeMillis()
+        assumeTrue("the events are today's", now - Days.startMillis(today) > 5 * 60_000L)
+        val usm = shadowOf(app.getSystemService(UsageStatsManager::class.java))
+        usm.addEvent(APP, now - 200_000, UsageEvents.Event.ACTIVITY_RESUMED)
+        usm.addEvent(APP, now - 20_000, UsageEvents.Event.ACTIVITY_PAUSED)
+        usm.addEvent(APP, now - 20_000, UsageEvents.Event.ACTIVITY_STOPPED)
+        val all = (1..7).toList()
+        // The first is over by more, and ends a minute earlier.
+        val caps = listOf(TimeCap(all, 0, 1439, 1), TimeCap(all, 0, 1440, 2))
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 60, 0, caps = caps)))
+        val both = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(both.restingByCap)
+        assertEquals(both.untilDayEndsMs, both.wakesInMs)
+        assertNull(both.cap)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 60, 0, caps = caps.drop(1))))
+        assertEquals(caps[1], engine.budget(APP)!!.cap)
+    }
+
+    @Test
+    fun `an app with today's time used knows that tomorrow has no hours`() {
+        androidToday(APP, 40)
+        val closedTomorrow = Schedule(mapOf(today.plusDays(1).dayOfWeek.value to emptyList()))
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 0, schedule = closedTomorrow)))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(budget.opensAfterTomorrow)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 0, schedule = Schedule())))
+        assertFalse(engine.budget(APP)!!.opensAfterTomorrow)
+    }
+
+    @Test
     fun `the phone and the home screen are never limited, whatever is stored`() {
         store.setLimits(listOf(AppLimit("com.android.systemui", "System", 5, 0), AppLimit(app.packageName, "Meadow", 5, 0)))
         assertNull(engine().limitFor("com.android.systemui"))
@@ -341,8 +372,8 @@ class EngineBudgetsTest {
         val cap = pebbles.capRemainingMs!!
         assertTrue(cap in 1 until 30 * 60_000L)
         assertEquals(20 * 60_000L, pebbles.outsideHoursAllowanceMs)
-        // Away from its hours' edges, the other app is outside them, with its extra time to spend.
-        assertTrue(other.outsideHoursAllowanceMs <= 5 * 60_000L)
+        // The other app wasn't used, so it has all of its extra time to spend.
+        assertEquals(5 * 60_000L, other.outsideHoursAllowanceMs)
     }
 
     private companion object {
@@ -419,5 +450,35 @@ class EngineBudgetsTest {
         // Started this minute: the use before it doesn't count.
         store.setGrants(listOf(opened(ago = 0, minutes = 90, breaks = Breaks(2, 15))))
         assertFalse(engine.budget(APP)!!.exhausted)
+    }
+
+    @Test
+    fun `a break that outlasts a time approved ahead opens the app when its own limit does`() {
+        onScreenFor(seconds = 150)
+        val hour = Breaks(2, 60)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = neverOpen)))
+        store.setGrants(listOf(opened(ago = 30, minutes = 35, breaks = hour)))
+        val past = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(past.restingByBreak)
+        assertNull("its hours never open", past.wakesInMs)
+
+        // The time approved ahead is still on when the break ends.
+        store.setGrants(listOf(opened(ago = 30, minutes = 120, breaks = hour)))
+        assertEquals(0L, engine.budget(APP)!!.closedAfterRestMs)
+
+        // Nothing of its own rests the app then.
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 300, 0)))
+        store.setGrants(listOf(opened(ago = 30, minutes = 35, breaks = hour)))
+        assertEquals(0L, engine.budget(APP)!!.closedAfterRestMs)
+    }
+
+    @Test
+    fun `a time approved ahead is when a resting app opens, when it comes first`() {
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = neverOpen)))
+        store.setGrants(listOf(opened(ago = -240, minutes = 60), opened(ago = -120, minutes = 60)))
+        val budget = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(budget.exhausted)
+        assertTrue(budget.approvedFirst)
+        assertTrue("${budget.wakesInMs}", budget.wakesInMs!! in 118 * 60_000L..120 * 60_000L)
     }
 }

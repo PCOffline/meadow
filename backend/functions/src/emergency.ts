@@ -78,11 +78,13 @@ export const emergencyUnlock = onCall(async (req) => {
     const lastOffline = (snap.get("offlineEmergencyAt") as Timestamp | undefined)?.toMillis() ?? 0;
     const honoured = !offline || now - lastOffline > EMERGENCY_WINDOW_MS;
     const until = honoured ? Math.min(startedAt + minutes * 60_000, endedAt) : Math.min(now, endedAt);
+    // A late report must not change which app the unlock that is on now is for.
+    const lifts = honoured && until > currentUntil;
     commitRate();
     tx.update(stateRef, {
       emergencyUses: withUse(uses, startedAt).map((ms) => Timestamp.fromMillis(ms)),
-      emergencyUntil: Timestamp.fromMillis(honoured ? Math.max(until, currentUntil) : currentUntil),
-      emergencyPackage: honoured ? packageName : (snap.get("emergencyPackage") ?? null),
+      emergencyUntil: Timestamp.fromMillis(lifts ? until : currentUntil),
+      emergencyPackage: lifts ? packageName : (snap.get("emergencyPackage") ?? null),
       ...(offline && honoured ? { offlineEmergencyAt: Timestamp.fromMillis(now) } : {}),
     });
     tx.set(emergencyRef, {

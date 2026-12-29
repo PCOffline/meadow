@@ -149,19 +149,21 @@ fun LimitWeek(
         },
     ) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(start = AXIS_WIDTH, bottom = 2.dp)) {
-                days.forEach { day ->
-                    val changed = marks != null && day in marks.changedDays
-                    Text(
-                        DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, locale),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (changed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (changed) FontWeight.ExtraBold else null,
-                        textDecoration = if (changed) TextDecoration.Underline else null,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f),
-                    )
+            LeftToRight {
+                Row(Modifier.fillMaxWidth().padding(start = AXIS_WIDTH, bottom = 2.dp)) {
+                    days.forEach { day ->
+                        val changed = marks != null && day in marks.changedDays
+                        Text(
+                            DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, locale),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (changed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (changed) FontWeight.ExtraBold else null,
+                            textDecoration = if (changed) TextDecoration.Underline else null,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
             Box {

@@ -91,6 +91,8 @@ class LimitsRepository(
             return ChangeOutcome.REQUESTED
         }
         backend.user(uid).collection("limits").document(limit.packageName).delete().awaitWrite()
+        // Offline, SyncManager can't tell that the last limit went from a cache that has none yet.
+        store.setLimits(store.limits.value.filterNot { it.packageName == limit.packageName })
         return ChangeOutcome.APPLIED
     }
 

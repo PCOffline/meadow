@@ -7,6 +7,7 @@ import dev.pcoffline.meadow.data.Days
 import android.app.Application
 import dev.pcoffline.meadow.ui.components.ShareCommitment
 import dev.pcoffline.meadow.R
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.longClick
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.home.GardenContent
@@ -89,6 +91,68 @@ class GardenTilesTest : ScreenTest() {
         } finally {
             ShareCommitment.close()
         }
+    }
+
+    @Test
+    fun `a resting card says when the app opens, not when one of its limits ends`() {
+        val minute = 60_000L
+        fun budget(name: String, limit: AppLimit, today: Long, week: Long) =
+            AppBudget(limit.copy(packageName = "demo.$name", appName = name), today, week, 0, 0, untilDayEndsMs = 300 * minute, untilWeekEndsMs = 3000 * minute)
+        val daily = AppLimit("", "", 30, 0)
+        val budgets = listOf(
+            // Each of the three starts with "Resting until". The break ends before the hours start again.
+            budget("Reader", daily, 10 * minute, 10 * minute)
+                .copy(breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 10 * minute, closedAfterRestMs = 60 * minute),
+            // Tomorrow has no hours.
+            budget("News", daily, 30 * minute, 30 * minute).copy(closedAfterRestMs = 33 * 60 * minute),
+            // Today's and the week's time are both used, today's by more.
+            budget("Video", AppLimit("", "", 30, 120), 40 * minute, 120 * minute),
+        )
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = budgets, loaded = true)) }
+        compose.onAllNodes(hasText(text(R.string.garden_tile_resting_until, ""), substring = true)).assertCountEquals(3)
+        compose.onAllNodes(hasText(text(R.string.garden_tile_resting_week), substring = true)).assertCountEquals(1)
+        compose.onAllNodes(hasText(text(R.string.garden_tile_resting_today), substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a resting card says when a time approved ahead opens the app first`() {
+        val minute = 60_000L
+        fun budget(name: String, limit: AppLimit) =
+            AppBudget(limit.copy(packageName = "demo.$name", appName = name), 30 * minute, 30 * minute, 0, 0,
+                untilDayEndsMs = 300 * minute, untilWeekEndsMs = 3000 * minute, opensLaterInMs = 5 * minute)
+        val budgets = listOf(
+            budget("Reader", AppLimit("", "", 30, 0)),
+            budget("News", AppLimit("", "", 0, 30)),
+            budget("Video", AppLimit("", "", 60, 0)).copy(breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 60 * minute),
+        )
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = budgets, loaded = true)) }
+        compose.onAllNodes(hasText(text(R.string.garden_tile_resting_until, ""), substring = true)).assertCountEquals(3)
+    }
+
+    @Test
+    fun `an open card says the limit that rests the app next`() {
+        val minute = 60_000L
+        fun budget(name: String, daily: Int = 60) = AppBudget(AppLimit("demo.$name", name, daily, 0), 10 * minute, 10 * minute, 0, 0)
+        val budgets = listOf(
+            budget("Cap").copy(capRemainingMs = 5 * minute, untilCapEndsMs = 90 * minute, untilScheduleChangeMs = 600 * minute),
+            budget("Hours").copy(untilScheduleChangeMs = 20 * minute),
+            // Between uses, the day's time counts, not the time before a break.
+            budget("Day").copy(breakLeftMs = 30 * minute),
+            // Its caps are off now, and it has no other limit.
+            budget("Free", daily = 0),
+            // Extra time outside the hours, which start in an hour.
+            budget("Extra", daily = 0).copy(outsideHours = true, outsideHoursAllowanceMs = 15 * minute, untilScheduleChangeMs = 60 * minute),
+        )
+        assertEquals(listOf(RestReason.CAP, RestReason.HOURS, RestReason.DAY, null, RestReason.HOURS), budgets.map { it.nextRest })
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = budgets, loaded = true)) }
+        fun card(name: String, words: String) =
+            compose.onNode(hasClickAction() and hasText(name) and hasText(words, substring = true)).performScrollTo().assertExists()
+        card("Cap", text(R.string.garden_tile_left_cap, "5m", ""))
+        card("Hours", text(R.string.garden_tile_open_until, ""))
+        card("Day", text(R.string.garden_tile_left_today, "50m"))
+        card("Free", text(R.string.garden_tile_open))
+        card("Extra", text(R.string.garden_tile_left_today, "15m"))
+        assertAccessible()
     }
 
     @Test

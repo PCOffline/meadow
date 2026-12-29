@@ -35,9 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pcoffline.meadow.AppGraph
@@ -98,7 +100,7 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(cardTitle(request).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                HoursText(AnnotatedString(cardTitle(request).replaceFirstChar { it.uppercase() }), MaterialTheme.typography.titleMedium, Color.Unspecified)
             }
             StatusPill(request.status)
         }

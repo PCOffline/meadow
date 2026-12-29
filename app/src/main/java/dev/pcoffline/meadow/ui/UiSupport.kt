@@ -194,14 +194,13 @@ fun Throwable.friendlyMessage(context: Context): String = when (this) {
     else -> context.getString(R.string.error_generic)
 }
 
-fun relativeTime(context: Context, millis: Long): String {
-    val now = System.currentTimeMillis()
+fun relativeTime(context: Context, millis: Long, now: Long = System.currentTimeMillis()): String {
     if (millis <= 0L || now - millis < 60_000L) return context.getString(R.string.time_just_now)
     return DateUtils.getRelativeTimeSpanString(millis, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 }
 
 @Composable
-fun relativeTime(millis: Long): String = relativeTime(LocalContext.current, millis)
+fun relativeTime(millis: Long): String = relativeTime(LocalContext.current, millis, LocalAgesTo.current())
 
 /** The app's language, read so that composables update when it changes. */
 @Composable

@@ -5,10 +5,13 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -132,6 +135,8 @@ class OtherScreensTest : ScreenTest() {
         val explained = listOf(R.string.disclosure_usage, R.string.disclosure_keeper, R.string.disclosure_listener)
             .sumOf { compose.onAllNodesWithText(text(it)).fetchSemanticsNodes().size }
         assertEquals(1, explained)
+        // Large text on a small phone is longer than the screen.
+        compose.onNode(hasScrollAction() and hasAnyAncestor(isDialog())).assertExists()
         node(R.string.disclosure_not_now).performClick()
         node(R.string.disclosure_title).assertDoesNotExist()
     }

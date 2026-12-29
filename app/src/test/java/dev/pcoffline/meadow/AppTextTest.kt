@@ -26,9 +26,7 @@ class AppTextTest {
 
     @Test
     fun `a sentence names the app or the thing, not It (#322)`() {
-        // The accessibility disclosure is legal text, which changes on a branch of its own.
-        val legal = setOf("disclosure_keeper")
-        val vague = strings.filter { (name, text) -> name !in legal && Regex("(^|[.!?:]\\s)It\\b").containsMatchIn(text) }
+        val vague = strings.filterValues { Regex("(^|[.!?:]\\s)It\\b").containsMatchIn(it) }
         assertTrue("These start a sentence with It: ${vague.keys}", vague.isEmpty())
     }
 

@@ -48,8 +48,8 @@ You need:
 
 - A Google account and a payment method, for the Blaze plan. Low usage costs nothing.
 - **Node.js 24** with npm. To check, run `node --version`.
-- **Java 21 or newer**, to build the app and run the Firebase emulators. CI uses 25. The Java in
-  Android Studio works.
+- **Java 25 or newer**, to build the app and run the Firebase emulators. The emulators refuse an
+  older Java, such as the Java 21 in some versions of Android Studio.
 - **git**. For automatic builds and releases, also a GitHub account.
 - The **Firebase CLI**. Run `npm install -g firebase-tools`, then `firebase login`.
 
@@ -207,8 +207,8 @@ firebase deploy --only firestore,functions,storage,hosting
 ```
 
 The lifecycle rule needs a Google Cloud sign-in and a Firebase sign-in. Run
-`gcloud auth application-default login` one time. Without it, the deploy stops after the rules
-and tells you why.
+`gcloud auth application-default login` one time. Without it, the deploy publishes the backend,
+then fails at the lifecycle rule and tells you why.
 
 `firebase use --add` writes `backend/.firebaserc`, which stays out of git. With
 [just](https://just.systems), use `just setup`, `just use-project` and `just deploy`. Run `just` to
@@ -322,7 +322,7 @@ GitHub stops workflows on new forks. Open the **Actions** tab of your fork and c
 
 Keep **Settings → Actions → General → Workflow permissions** on **Read repository contents and
 packages permissions**. Each workflow asks only for what it needs: Build only reads, Deliver can
-tag and publish releases, and Screenshots can commit images.
+tag and publish releases, and Screenshots and Pictures can push branches of pictures.
 
 **Settings → Actions → General → Actions permissions** can limit the actions that can run. If it
 does, allow actions by GitHub and verified creators. Also add this action to the list of allowed
@@ -341,7 +341,7 @@ proposes updates each week.
 |---|---|---|---|
 | **Build** (`build.yml`) | Each pull request and each push to `main`. For a different branch, start it from the Actions tab | On a pull request, it runs only the checks that the changed files need. A change to docs alone runs none. A change to tests alone runs no release build. The checks are static analysis, build, lint, unit tests, the tests of the functions, security rules and hosting pages, integration tests on the Firebase emulators, end-to-end tests on an Android emulator, and checks of the workflows and scripts. A run that you start by hand runs all of them. On `main`, it runs no test, because the pull request passed them. It only builds the next release, unsigned, for Deliver | None. With `GOOGLE_SERVICES_JSON`, it builds for your backend. Without it, it builds the "Meadow can't start" version |
 | **Deliver** (`deliver.yml`) | After Build passes on `main` (when on, see 7.5 and 7.6), when you push a tag like `v0.4.0`, or by hand | Deploys the backend to Firebase. Then it signs the release APK that Build made on `main`, and publishes it on the Releases page of your fork. For a version that Build didn't make (one chosen by hand, or a tag), it builds the APK itself | The five secrets in 7.4 to release. The Google Cloud access in 7.6 to deploy |
-| **Screenshots** (`screenshots.yml`) | Pushes to `main` that change the app's screens, or by hand | Makes the README images again, commits them to the branch, and runs Build on that commit. That run checks nothing, because the commit only has images | None |
+| **Screenshots** (`screenshots.yml`) | Pushes to `main` that change the app's screens, or by hand | Makes the README's pictures again, and publishes them on the branch `pictures/readme`. The README of a fork shows the pictures of `PCOffline/meadow` until you change their addresses | None |
 | **Warm caches** (`warm-caches.yml`) | Pushes to `main` that change the app, each week, or by hand | Saves the Gradle cache and the emulator's system image. A pull request can read only the caches that `main` saved, and Build tests nothing on `main`. Deliver doesn't wait for it | None |
 | **Pictures** (`pictures.yml`) | Each pull request that changes the app's screens | Draws the pull request's stories and each screen of the debug gallery on an Android emulator, for the pull request and its base. Publishes them on the branch `pictures/pr-<number>` and puts them in the pull request's description | None |
 | **Release note** (`release-note.yml`) | Each pull request, and each change to its description | Checks the **Release note** section of a pull request that changes the app. Deliver makes the release notes from these sections | None |
@@ -465,10 +465,11 @@ releases. The overview is one paragraph of 40 words or fewer.
 Release builds look for updates on the repository that built them. Thus copies from your fork
 update from the releases of your fork. People can turn off these checks in Settings.
 
-A release build also looks for an update as it opens, at most once in 30 minutes. When a new
-version is ready, a pop-up shows the notes of each version that the phone missed, with Update,
-Remind me later and Dismiss. Debug builds don't show it as they open. If you publish on Google
-Play, updates come from Google Play.
+A release build also looks for an update as it opens, when the last check is older than the
+interval in Settings. When a new version is ready, a pop-up shows the notes of each version that
+the phone missed, with Update, Remind me later and Dismiss. It shows at most once in 30 minutes.
+Debug builds don't show it as they open. Google Play doesn't allow apps that update themselves,
+so publish your copy on GitHub only.
 
 ### 7.6 Deploy the backend automatically
 

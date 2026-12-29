@@ -221,11 +221,16 @@ export function pushPayload(uid: string, data: Record<string, string>): Record<s
 /**
  * Deletes every photo and GIF sent in a chat. Chat pictures last only as long as the chat is
  * open: closing it (the two parted ways) or deleting it (an account was deleted) removes them.
- * Never throws: whatever caused it has already happened.
+ * Never throws, as whatever caused it has already happened: false says that some are left.
  */
-export async function deleteChatMedia(chatId: string): Promise<void> {
-  await getStorage().bucket().deleteFiles({ prefix: `chats/${chatId}/` })
-    .catch((e) => logger.warn("Chat media delete failed", { chatId, error: String(e) }));
+export async function deleteChatMedia(chatId: string): Promise<boolean> {
+  try {
+    await getStorage().bucket().deleteFiles({ prefix: `chats/${chatId}/` });
+    return true;
+  } catch (e) {
+    logger.warn("Chat media delete failed", { chatId, error: String(e) });
+    return false;
+  }
 }
 
 /** What one push to one person did: how many of their phones there were, how many got it, and why others didn't. */
@@ -240,15 +245,20 @@ export interface PushResult {
  * can add actions like "Approve". Phones no longer registered are cleaned up, and any phone FCM
  * refused is logged with FCM's reason, so a push that never shows can be traced.
  *
+ * A phone that is off gets it when it comes back, but not after [ttlMs]: a question that has
+ * expired by then is of no use.
+ *
  * In the emulator every push is also written to `_testOutbox`, with the exact data sent in
  * `sent`, so integration tests can check exactly who was told what.
  */
-export async function pushTo(uid: string, data: Record<string, string>): Promise<PushResult> {
+export async function pushTo(uid: string, data: Record<string, string>, ttlMs?: number): Promise<PushResult> {
   const payload = pushPayload(uid, data);
-  if (isEmulator()) await db().collection("_testOutbox").add({ ...payload, sent: payload, at: FieldValue.serverTimestamp() });
+  if (isEmulator()) await db().collection("_testOutbox").add({
+    ...payload, sent: payload, ...(ttlMs == null ? {} : { ttlMs }), at: FieldValue.serverTimestamp(),
+  });
   const fids = accountOf(await accountRef(uid).get()).pushIds;
   if (fids.length === 0) return { phones: 0, delivered: 0, errors: [] };
-  const result = await getMessaging().sendEachForMulticast({ fids, data: payload, android: { priority: "high" } });
+  const result = await getMessaging().sendEachForMulticast({ fids, data: payload, android: { priority: "high", ...(ttlMs == null ? {} : { ttl: ttlMs }) } });
   const errors = result.responses.flatMap((r) => (r.error ? [r.error.code] : []));
   const dead = fids.filter((_, i) => result.responses[i]?.error?.code === "messaging/installation-id-not-registered");
   if (dead.length) await accountRef(uid).update({ pushIds: FieldValue.arrayRemove(...dead) });
@@ -257,11 +267,11 @@ export async function pushTo(uid: string, data: Record<string, string>): Promise
 }
 
 /** [pushTo] each user, once each. Never throws: a failed push never fails what caused it. */
-export async function notify(uids: string[], data: Record<string, string>): Promise<void> {
+export async function notify(uids: string[], data: Record<string, string>, ttlMs?: number): Promise<void> {
   await Promise.all(
     [...new Set(uids)].map(async (uid) => {
       try {
-        await pushTo(uid, data);
+        await pushTo(uid, data, ttlMs);
       } catch (e) {
         logger.warn("Push failed", { uid, type: data.type, error: String(e) });
       }

@@ -237,7 +237,7 @@ jobs:
           cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
       # The APK of this version that Build made, from a run on main, never from a pull request's
       # run. The run's commit is this one, or one before it on main with the same app files: a
-      # commit such as Screenshots' changes no APK.
+      # commit to the docs or the tests changes no APK.
       - name: Find the APK that Build made
         id: built
         if: steps.plan.outputs.ship == 'true'

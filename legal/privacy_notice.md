@@ -1,6 +1,6 @@
 # Privacy notice
 
-Version 7 · updated 29 December 2026
+Version 8 · updated 29 December 2026
 
 Meadow helps you keep the app time limits you choose, with the help of friends you trust (your Bumblebees). This notice explains what Meadow collects, why, who can see it, and the choices you have. We've tried to keep it short and plain.
 
@@ -46,7 +46,7 @@ We don't sell your data, show ads, or use analytics or tracking tools.
 - **Nobody** sees your settings, strict mode or protection status.
 - **Anything you share yourself,** such as your stats or a commitment, goes only where you send it.
 - **People you chat with** see the messages, photos and GIFs in that chat.
-- **Nobody else, not even Meadow's servers,** can read the messages you write or the photos and GIFs you send in a chat, once both of you have a version of Meadow that encrypts them. They're end-to-end encrypted: our servers store and pass on only an encrypted copy, which only your chat key and the other person's can open. Requests, answers, shared limits and presets, and Meadow's own notes in a chat aren't end-to-end encrypted, so that Meadow's servers can act on them. Messages sent before both of you had that version stay as they were sent.
+- **Nobody else, not even Meadow's servers,** can read the messages you write or the photos and GIFs you send in a chat, once both of you have a version of Meadow that encrypts them. They're end-to-end encrypted: our servers store and pass on only an encrypted copy, which only your chat key and the other person's can open. Your phone gets the other person's public key from our servers, and trusts that it's theirs: Meadow can't yet show you if a key is wrong. Requests, answers, shared limits and presets, and Meadow's own notes in a chat aren't end-to-end encrypted, so that Meadow's servers can act on them. Messages sent before both of you had that version stay as they were sent.
 
 ## Where your data is kept
 
@@ -54,7 +54,7 @@ Meadow uses Google Firebase (Authentication, Cloud Firestore, Cloud Functions, C
 
 If you ask for a sign-in link, Firebase emails it to you.
 
-Your phone keeps a copy of the chat photos and GIFs it has shown, so they open quickly, until you sign out.
+Your phone keeps a copy of the chat photos and GIFs it has shown, so they open quickly, until you sign out. It also keeps a copy of what Meadow loaded, such as your limits, requests and encrypted messages, so that Meadow works without a connection. That copy can stay on your phone after you sign out or delete your account. To delete it, uninstall Meadow, or clear its storage in Android's settings.
 
 A notification of an end-to-end encrypted message carries the encrypted copy. Your phone opens it to show the words. A message too long to fit in a notification shows only "New message".
 

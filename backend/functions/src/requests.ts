@@ -47,6 +47,8 @@ export interface RequestDoc {
   message: string;
   status: RequestStatus;
   approverIds: string[];
+  /** Who answered. Missing until then, and once that Bumblebee has left Meadow. */
+  decidedBy?: string;
   dayKey: string;
   /** Time already spent on the app today, and how much today allows, as the phone saw it. */
   usedMinutes: number | null;
@@ -285,7 +287,7 @@ export const createRequest = onCall(async (call) => {
     type: "request_new",
     requestId: ref.id,
     ...pushes.request(me.profile, summary, doc.message, usageLine(doc)),
-  });
+  }, Math.max(0, later ? later.startsAt - Date.now() : REQUEST_TTL_MS));
   return { requestId: ref.id };
 });
 
@@ -326,6 +328,33 @@ export async function expireStaleRequests(now: number): Promise<number> {
       updateInboxes(tx, d.id, inboxes, "expired");
     }).catch((e) => logger.warn("Could not expire request", { id: d.id, error: String(e) })));
   return due.length;
+}
+
+/** An open question, and which of the Bumblebees asked hold a copy of it. */
+export interface OpenQuestion {
+  ref: DocumentReference;
+  approverIds: string[];
+  inboxes: string[];
+}
+
+/** The questions of `ownerUid` that wait for an answer from `beeUid`. */
+export async function openQuestionsTo(tx: Transaction, ownerUid: string, beeUid: string): Promise<OpenQuestion[]> {
+  const open = (await tx.get(requests().where("requesterId", "==", ownerUid).where("status", "==", "pending"))).docs
+    .map((d) => ({ ref: d.ref, approverIds: (d.get("approverIds") as string[] | undefined) ?? [] }))
+    .filter((q) => q.approverIds.includes(beeUid));
+  return Promise.all(open.map(async (q) => ({ ...q, inboxes: await existingInboxes(tx, q.ref.id, q.approverIds) })));
+}
+
+/**
+ * Takes a Bumblebee who left off the questions that wait for them. A question that nobody else
+ * can answer expires, so that its asker can ask someone else at once.
+ */
+export function withdrawBumblebee(tx: Transaction, questions: OpenQuestion[], beeUid: string): void {
+  for (const { ref, approverIds, inboxes } of questions) {
+    const last = approverIds.every((id) => id === beeUid);
+    tx.update(ref, { approverIds: FieldValue.arrayRemove(beeUid), ...(last ? { status: "expired", decidedAt: FieldValue.serverTimestamp() } : {}) });
+    updateInboxes(tx, ref.id, inboxes.filter((id) => id === beeUid), "expired");
+  }
 }
 
 /** The limit a change or removal request is about. Such requests always name an app. */
@@ -413,6 +442,8 @@ export const decideRequest = onCall(async (call) => {
     const r = snap.data() as RequestDoc;
     if (r.requesterId === uid) throw new HttpsError("permission-denied", errors.ownRequest);
     if (!r.approverIds.includes(uid)) throw new HttpsError("permission-denied", errors.notYourRequest);
+    // The same answer again: its first reply was lost on the way, so this one says it worked.
+    if (r.decidedBy === uid && r.status === (approve ? "approved" : "denied")) return "again" as const;
     // The first answer settles it for everyone asked.
     if (r.status !== "pending") throw new HttpsError("failed-precondition", errors.requestAnswered);
 
@@ -447,6 +478,7 @@ export const decideRequest = onCall(async (call) => {
     return { r: { ...r, minutes: granted, totalMinutes }, decider };
   });
   if (!result) throw new HttpsError("failed-precondition", errors.requestExpired);
+  if (result === "again") return { ok: true };
   const { r, decider } = result;
 
   const summary = summarize(r);

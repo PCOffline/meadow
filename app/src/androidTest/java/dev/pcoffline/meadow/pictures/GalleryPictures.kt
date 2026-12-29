@@ -24,9 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.pcoffline.meadow.data.Weather
+import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.showcase.Scenario
 import dev.pcoffline.meadow.showcase.Scenarios
 import dev.pcoffline.meadow.ui.SnackbarScope
+import dev.pcoffline.meadow.ui.LocalAgesTo
 import dev.pcoffline.meadow.ui.LocalNow
 import dev.pcoffline.meadow.ui.components.LocalSkyHour
 import dev.pcoffline.meadow.ui.components.LocalSkyWeather
@@ -117,6 +119,7 @@ class GalleryPictures {
                     LocalSkyWeather provides Weather.CLEAR,
                     LocalDensity provides Density(density.density, density.fontScale * look.fontScale),
                     LocalNow provides { Device.now },
+                    LocalAgesTo provides { DemoGarden.now },
                 ) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         // A narrow phone's width, in the middle of this one.
@@ -135,13 +138,18 @@ class GalleryPictures {
         }
         // The window fades in as the test starts: the first picture waits until it has.
         compose.waitForIdle()
+        Device.waitForWindow(compose.activity)
         Thread.sleep(WINDOW_MS)
         Device.writeSystemBars("gallery", compose.activity)
         // Each screen in each look in turn, and an index with their names, in this order. What
         // isn't drawn is listed too, so the workflow doesn't count it as gone.
         val index = mutableListOf<String>()
         val skipped = mutableListOf<String>()
+        var screen = ""
         Scenarios.all.forEachIndexed { i, scenario ->
+            // Again for each screen: Android's status bar can go back to the real time partway through.
+            if (scenario.screen != screen) Device.tidyStatusBar()
+            screen = scenario.screen
             everyLook.forEach { look ->
                 val path = "${look.name}/${slug(scenario.screen)}--${slug(scenario.name)}.png"
                 if (!drawn(look, scenario)) {
@@ -156,8 +164,10 @@ class GalleryPictures {
                 shown = look to i
                 compose.waitForIdle()
                 Thread.sleep(SETTLE_MS)
-                // A picture that loaded late changes the screen once more.
+                Device.waitForImages()
+                // An image that loaded late changes the screen once more.
                 compose.waitForIdle()
+                Device.waitForFrames()
                 Device.screenshot("gallery/$path")
                 index += listOf(path, scenario.screen, scenario.name, look.label, look.group).joinToString("\t")
             }
@@ -175,7 +185,7 @@ class GalleryPictures {
         /** The start of each weather's state, over the lived-in garden. */
         const val WEATHER = "Weather:"
 
-        /** Long enough for pictures to load; the motion is off, so nothing else moves. */
+        /** Long enough for images to start to load; the motion is off, so nothing else moves. */
         const val SETTLE_MS = 300L
 
         /** Longer than a window takes to fade in. */
