@@ -46,7 +46,7 @@ We don't sell your data, show ads, or use analytics or tracking tools.
 - **Nobody** sees your settings, strict mode or protection status.
 - **Anything you share yourself,** such as your stats or a commitment, goes only where you send it.
 - **People you chat with** see the messages, photos and GIFs in that chat.
-- **Nobody else, not even Meadow's servers,** can read the messages you write or the photos and GIFs you send in a chat, once both of you have a version of Meadow that encrypts them. They're end-to-end encrypted: our servers store and pass on only an encrypted copy, which only the two phones in the chat can open. Requests, answers, shared limits and presets, and Meadow's own notes in a chat aren't end-to-end encrypted, so that Meadow's servers can act on them. Messages sent before both of you had that version stay as they were sent.
+- **Nobody else, not even Meadow's servers,** can read the messages you write or the photos and GIFs you send in a chat, once both of you have a version of Meadow that encrypts them. They're end-to-end encrypted: our servers store and pass on only an encrypted copy, which only your chat key and the other person's can open. Requests, answers, shared limits and presets, and Meadow's own notes in a chat aren't end-to-end encrypted, so that Meadow's servers can act on them. Messages sent before both of you had that version stay as they were sent.
 
 ## Where your data is kept
 
