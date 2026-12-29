@@ -620,6 +620,7 @@ internal object Scenarios {
         Scenario("People", "More time this week") { ChangeDemo(Demo.askFor(RestReason.WEEK)) },
         Scenario("People", "Open outside its hours") { ChangeDemo(Demo.askFor(RestReason.HOURS)) },
         Scenario("People", "More time in a cap") { ChangeDemo(Demo.askFor(RestReason.CAP)) },
+        Scenario("People", "More time in a late cap") { ChangeDemo(Demo.askFor(RestReason.CAP).copy(capFrom = 22 * 60, capTo = 23 * 60)) },
         Scenario("People", "Open later, with no rules") { ChangeDemo(Demo.openLater(LocalNow.current().toLocalDate())) },
         Scenario("People", "Open later, with a total and breaks") { ChangeDemo(Demo.openLater(LocalNow.current().toLocalDate(), 60, Breaks(30, 15))) },
         Scenario("People", "Ask for later, as it starts") { OpenLaterDemo() },

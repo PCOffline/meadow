@@ -7,18 +7,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
@@ -39,7 +42,7 @@ import org.junit.Test
  * the Bumblebee, and a yes that says what it gives.
  */
 class AskByReasonStory : Story("Ask for more by why the app rests") {
-    private enum class Where { REST, REQUESTS }
+    private enum class Where { REST, REQUESTS, LARGE_TEXT }
 
     private var where by mutableStateOf(Where.REST)
     private var rest by mutableStateOf(RestState())
@@ -91,6 +94,12 @@ class AskByReasonStory : Story("Ask for more by why the app rests") {
                             Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) { asks.forEach { RequestCard(it, DemoGarden.robin.uid) } }
+                        Where.LARGE_TEXT -> {
+                            val density = LocalDensity.current
+                            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * 1.5f)) {
+                                RequestCard(asks.single { it.capFrom != null }.copy(capFrom = 22 * 60, capTo = 23 * 60), DemoGarden.robin.uid, Modifier.padding(20.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -130,6 +139,9 @@ class AskByReasonStory : Story("Ask for more by why the app rests") {
                 compose.onNodeWithText(text(R.string.rest_ask_week)).performScrollTo()
             }
             step("On the Bumblebee's phone, each request says what it is for.") { compose.runOnIdle { where = Where.REQUESTS } }
+            step("In large text, a cap's hours too long for a line break after the dash, and each time stays whole.") {
+                compose.runOnIdle { where = Where.LARGE_TEXT }
+            }
             val open = budget(60 * minute, 300 * minute) { copy(bonusTodayMinutes = 15, bonusWeekMinutes = 15, capRemainingMs = null, untilCapEndsMs = null) }
             fun yes(reason: RestReason, budget: AppBudget = open) =
                 resting(budget).copy(grant = Grant("g", pkg, 15, "", now, listOf(reason)))
