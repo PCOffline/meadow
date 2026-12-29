@@ -1,8 +1,9 @@
 name: Screenshots
 
-# Renders the README's screenshots and animations on an Android emulator and commits them to the
-# branch. Runs when a push to main changes anything the screens are drawn from, or by hand for
-# any branch.
+# Renders the README's screenshots and animations on an Android emulator and publishes them on the
+# branch pictures/readme, which the README shows. main takes no commit that has no checks, so they
+# can't go there. Runs when a push to main changes anything the screens are drawn from, or by hand.
+# A run by hand for a different branch also replaces the README's pictures.
 on:
   push:
     branches: [main]
@@ -23,20 +24,18 @@ permissions: {}
 
 jobs:
   screenshots:
-    # A newer push to the same branch makes an older rendering pointless.
+    # A newer push makes an older rendering pointless.
     concurrency:
-      group: screenshots-${{ github.ref_name }}
+      group: screenshots
       cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
-      contents: write # commits the new images to the branch
-      actions: write # runs Build on that commit (see the last step)
+      contents: write # publishes the images on their own branch
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The branch itself, not the commit that started the run: the new images go on its tip.
-          ref: ${{ github.ref_name }}
+          # The publish step pushes the images' branch with these credentials.
           persist-credentials: true
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -87,28 +86,23 @@ jobs:
           echo "--- last lines ---"
           tail -n 150 "$log"
       - name: Prepare images
-        run: python3 .github/scripts/prepare_screenshots.py build/showcase/meadow docs/images
-      - name: Commit images
-        id: commit
-        env:
-          BRANCH: ${{ github.ref_name }}
+        run: |
+          python3 .github/scripts/prepare_screenshots.py build/showcase/meadow build/showcase/readme
+          # A picture that the README shows and this run didn't make would be a hole in the README.
+          while read -r name; do
+            [ -f "build/showcase/readme/${name##*/}" ] || { echo "::error::No picture for $name"; exit 1; }
+          done < <(grep -oE 'pictures/readme/[A-Za-z0-9._-]+' README.md | sort -u)
+      - name: Publish the images
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/images
-          if git diff --cached --quiet; then echo "Images unchanged"; exit 0; fi
-          git commit -m "docs: update README screenshots and animations"
-          git pull --rebase origin "$BRANCH"
-          git push origin "HEAD:$BRANCH"
-          echo "pushed=true" >> "$GITHUB_OUTPUT"
-      # A commit pushed with this job's token starts no workflows, so the new commit would have no
-      # checks. Build is started on it by hand instead.
-      - name: Build the new commit
-        if: steps.commit.outputs.pushed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          # Only this run's images: the branch has one commit, replaced on each run.
+          git worktree add --orphan -b pictures/readme ../publish
+          cp build/showcase/readme/* ../publish/
+          cd ../publish
+          git add .
+          git commit -q -m "Pictures for the README"
+          git push --force origin HEAD:refs/heads/pictures/readme
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
