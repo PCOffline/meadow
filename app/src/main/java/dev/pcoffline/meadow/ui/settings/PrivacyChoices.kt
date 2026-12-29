@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -51,9 +52,13 @@ internal class PrivacyChoices(private val saved: State<Privacy>) {
         unsaved = to
     }
 
+    /** The choices last sent off to be saved, so that leaving the screen doesn't send them twice. */
+    internal var sent: Privacy? = null
+
     /** Called once [choice] has been saved, or failed to: the saved choices take over again. */
     internal fun settled(choice: Privacy) {
         if (unsaved == choice) unsaved = null
+        if (sent == choice) sent = null
     }
 }
 
@@ -68,15 +73,14 @@ internal fun rememberPrivacyChoices(
     val snackbar = LocalSnackbar.current
     val savedMessage = stringResource(R.string.settings_privacy_saved)
     val saveNow by rememberUpdatedState(save)
-    LaunchedEffect(choices.unsaved) {
-        val choice = choices.unsaved ?: return@LaunchedEffect
-        // Another switch touched within the pause restarts it, so a run of changes is one save.
-        delay(PRIVACY_SETTLE_MS)
+    fun send(choice: Privacy) {
+        if (choice == choices.sent) return
         if (choice == savedState.value) {
             choices.settled(choice)
-            return@LaunchedEffect
+            return
         }
-        // In the app's scope: leaving the screen straight after a change still saves it.
+        choices.sent = choice
+        // In the app's scope: leaving the screen doesn't stop a save that is on its way.
         AppGraph.scope.launch(Dispatchers.Main.immediate) {
             try {
                 saveNow(choice)
@@ -91,6 +95,14 @@ internal fun rememberPrivacyChoices(
             }
         }
     }
+    LaunchedEffect(choices.unsaved) {
+        val choice = choices.unsaved ?: return@LaunchedEffect
+        // Another switch touched within the pause restarts it, so a run of changes is one save.
+        delay(PRIVACY_SETTLE_MS)
+        send(choice)
+    }
+    // Leaving the screen ends the pause, so a change made just before is saved at once.
+    DisposableEffect(choices) { onDispose { choices.unsaved?.let(::send) } }
     return choices
 }
 

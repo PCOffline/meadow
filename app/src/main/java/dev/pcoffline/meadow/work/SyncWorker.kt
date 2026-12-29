@@ -30,7 +30,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val privacy = AppGraph.store.privacy.value
             AppGraph.share.share(privacy, ::todaySummary) { AppGraph.progress.now() }
             val now = System.currentTimeMillis()
-            if (now - AppGraph.store.lastHeartbeatMillis >= HEARTBEAT_EVERY_MS) {
+            // A last heartbeat in the future means that the clock was ahead then: send one now.
+            if (now - AppGraph.store.lastHeartbeatMillis !in 0 until HEARTBEAT_EVERY_MS) {
                 AppGraph.share.heartbeat()
                 AppGraph.store.lastHeartbeatMillis = now
             }

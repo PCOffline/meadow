@@ -72,6 +72,16 @@ class SyncWorkerSignedInTest : EmulatorTest() {
     }
 
     @Test
+    fun `a clock that was ahead for a while doesn't stop the heartbeat`() {
+        person("Robin")
+        AppGraph.store.lastHeartbeatMillis = System.currentTimeMillis() + 24 * 60 * 60_000L
+
+        assertEquals(ListenableWorker.Result.success(), runSync())
+
+        assertTrue(AppGraph.store.lastHeartbeatMillis <= System.currentTimeMillis())
+    }
+
+    @Test
     fun `it reports an unlock taken offline`() {
         val robin = person("Robin")
         AppGraph.store.pendingEmergency = PendingEmergency(

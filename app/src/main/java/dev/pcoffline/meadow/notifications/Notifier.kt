@@ -17,6 +17,8 @@ import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.BlockActivity
 import dev.pcoffline.meadow.ui.minutesText
 import dev.pcoffline.meadow.ui.navigation.DeepLinks
+import dev.pcoffline.meadow.ui.opensAtText
+import java.time.ZonedDateTime
 
 class Notifier(private val context: Context, private val store: LocalStore) {
     private val manager = NotificationManagerCompat.from(context)
@@ -76,13 +78,15 @@ class Notifier(private val context: Context, private val store: LocalStore) {
      * A reminder as an app's time runs out, at each of [WARNING_POINTS_MS], once each per day.
      * Only a notification: the app on screen is never covered before its time is up.
      */
-    fun maybeWarn(budget: AppBudget) {
+    fun maybeWarn(budget: AppBudget, now: ZonedDateTime = ZonedDateTime.now()) {
         val remaining = budget.remainingMs
         if (remaining <= 0 || remaining == Long.MAX_VALUE || budget.emergency) return
         val threshold = warningPoint(remaining) ?: return
         val breakFirst = budget.breakComesFirst && (budget.breakLeftMs ?: Long.MAX_VALUE) <= remaining
         // The end of a time approved ahead is no news when the app's own limit keeps it open.
         if (budget.open?.staysOpen == true && !breakFirst) return
+        // A time approved ahead starts before this time runs out: the app doesn't rest then.
+        if (budget.opensLaterInMs != null && budget.opensLaterInMs <= remaining) return
         val today = Days.todayKey()
         // Extra time from a Bumblebee changes the allowance, and earns its own reminders.
         // Each cap's hours earn their own reminders, and so does each use before a break.
@@ -95,10 +99,21 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val app = budget.limit.appName
         val title = if (breakFirst) R.string.notify_warning_title_break else R.string.notify_warning_title
         val body = when {
-            breakFirst -> context.getString(R.string.notify_warning_body_break, app, res.minutesText(budget.breaksNow?.restMinutes ?: 0))
+            breakFirst -> {
+                val rest = budget.breaksNow?.restMinutes ?: 0
+                // A time approved ahead that starts during the break ends it.
+                val opens = budget.opensLaterInMs?.takeIf { budget.open == null && it < remaining + rest * AppBudget.MINUTE }
+                if (opens == null) context.getString(R.string.notify_warning_body_break, app, res.minutesText(rest))
+                else context.getString(R.string.notify_warning_body_break_until, app, opensAtText(opens, now))
+            }
             budget.open != null -> context.getString(R.string.notify_warning_body_open, app)
             budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)
-            budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> context.getString(R.string.notify_warning_body_cap, app)
+            budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> {
+                // With hours closed after the cap, or a time approved ahead before its end, it doesn't open when the cap ends.
+                val opens = budget.wakesInMs?.takeIf { budget.closedAfterRestMs > 0L || budget.approvedFirst }
+                if (opens == null) context.getString(R.string.notify_warning_body_cap, app)
+                else context.getString(R.string.notify_warning_body_cap_until, app, opensAtText(opens, now))
+            }
             budget.weeklyIsTighter -> context.getString(R.string.notify_warning_body_week, app)
             else -> context.getString(R.string.notify_warning_body_today, app)
         }
@@ -107,6 +122,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
             .setSmallIcon(R.drawable.ic_flower)
             .setContentTitle(context.getString(title, timeLeftText(remaining), app))
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setTimeoutAfter(remaining + 60_000L)
         // Asking early, before the time runs out.

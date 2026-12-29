@@ -76,6 +76,9 @@ data class Schedule(val days: Map<Int, List<TimeWindow>> = emptyMap()) {
         return null
     }
 
+    /** How long the hours stay closed from [at]: zero when they are open then. Null when they never open. */
+    fun closedFrom(at: ZonedDateTime): Duration? = if (allows(at)) Duration.ZERO else untilChange(at)
+
     fun toFirestore(): Map<String, List<Map<String, Int>>> =
         days.entries.associate { (day, windows) -> day.toString() to merge(windows).map { mapOf("from" to it.from, "to" to it.to) } }
 

@@ -128,6 +128,12 @@ fun Resources.scheduleText(schedule: Schedule): String =
  */
 val LocalNow = staticCompositionLocalOf<() -> ZonedDateTime> { { ZonedDateTime.now() } }
 
+/**
+ * The time in epoch millis that an age such as "4 min. ago" counts to. It is the phone's clock.
+ * The pull request pictures pin it to the start of the demo data, so that no age grows as they are drawn.
+ */
+val LocalAgesTo = staticCompositionLocalOf<() -> Long> { { System.currentTimeMillis() } }
+
 /** When something [inMillis] from now opens, as a screen says it: counted from [LocalNow]. */
 @Composable
 @ReadOnlyComposable

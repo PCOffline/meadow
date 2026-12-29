@@ -11,11 +11,15 @@ import com.google.firebase.FirebaseNetworkException
 import dev.pcoffline.meadow.ui.friendlyMessage
 import dev.pcoffline.meadow.ui.relativeTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.IOException
+import java.util.concurrent.ExecutionException
 
 /** Failed calls show the backend's own words, and never a raw code like "NOT_FOUND". */
 @RunWith(AndroidJUnit4::class)
@@ -43,6 +47,14 @@ class BackendErrorsTest {
         assertNull(Backend.backendText(Code.UNKNOWN, "Something odd"))
         assertNull(Backend.backendText(Code.NOT_FOUND, null))
         assertNull(Backend.backendText(Code.NOT_FOUND, "  "))
+    }
+
+    @Test
+    fun `a network failure counts as one inside another error too`() = with(Backend) {
+        // Firebase renews the sign-in before a call, and hands that failure on inside its own.
+        assertTrue(ExecutionException(FirebaseNetworkException("no route")).isNetworkFailure())
+        assertTrue(IOException("reset").isNetworkFailure())
+        assertFalse(ExecutionException(IllegalStateException("a bug")).isNetworkFailure())
     }
 
     @Test

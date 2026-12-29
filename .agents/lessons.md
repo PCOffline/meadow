@@ -56,6 +56,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Use `ActionState.run` for an action that runs once. It drops a call while it is busy, and the
   same call for a short time after a success (`SETTLE_MS`). Start an action that people repeat quickly in
   `AppGraph.scope`.
+- Listen with `MetadataChanges.INCLUDE` when the code reads `isFromCache`. By default, Firestore
+  sends nothing when the server only confirms the cache, so code that waits for the server hangs.
+  To test this, turn the network off, start the listener, then turn the network on.
 - Firestore keeps the order of writes that start on the same thread. Start them with
   `Dispatchers.Main.immediate`, with no suspension before the write.
 - A stored field lives in many places: the model, the reader, each write path, the security
@@ -70,6 +73,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   one, with the values of the first composition.
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
+- When a screen says when something opens or ends, check each other rule that applies at that time.
+  The end of one limit opens an app only when no other limit rests it then. Test such a rule
+  with random mixes of all limits against a plain step-by-step walk, as `OpeningTimesTest.kt` does.
 - Give an item in a lazy list a different key in each place where it can show. The list follows
   its first visible item by key, so an item that moves takes the list with it.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
@@ -130,6 +136,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ### Robolectric screen tests
 
 - A plain `ScreenTest` has no Firebase, so each backend action fails. Assert the error note.
+- To test content at a set width, put it in `showScrolling`. `show` stretches its content to the
+  whole screen, and ignores a smaller `Modifier.width`.
 - Open dialogs in a test class with no `qualifiers` in its `@Config`. With a tall phone,
   Robolectric never settles while a dialog is open, and the test hangs.
 - A gallery state that opens a dialog with a text field takes `defaultScreen = true`. The
@@ -174,6 +182,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   (6:00 PM), so a caption that says 18:00 doesn't match its picture.
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
+- Give demo data that shows an age ("4 min. ago") a time before `DemoGarden.now`. The gallery pictures
+  count ages to that moment, so that they don't grow while the pictures are drawn.
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
   A blank "after" of a screen that the change doesn't touch is a flaw of the run: suggest that
   the person runs the workflow again.
@@ -181,7 +191,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## CI and pull requests
 
 - Push in batches. Each push cancels the CI run before it.
-- Run each CI linter locally, at the version that `build.yml` pins.
+- Run each CI linter locally, at the version that `build.yml` pins. Install `shellcheck` first
+  (`pip install shellcheck-py`): without it, actionlint skips the scripts in the workflows and passes.
 - Read a failed job with `get_job_logs` and `return_content`. The proxy blocks the log download
   URL. Search the log for `FAILED`, `error` and `✖` (a failed end-to-end test): its tail is the
   clean-up. A long log comes back as a file of JSON: read its `logs_content` with Python and
@@ -201,6 +212,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - After each merge in a stack, check each pull request above it at once. Deleting a base branch
   closes the pull requests on it. To reopen one, push its old base branch again, reopen it, and
   set its base to `main`.
+- Warm caches saves no Gradle cache when one with the same key exists. The key comes from the Gradle
+  build files. When you change what that workflow downloads, change a Gradle build file too.
 - CodeQL runs only on pull requests to `main`, and a ruleset needs its results before a merge.
   A new base doesn't start it. When you set a pull request's base to `main`, push to it after
   that: merge `main` into it when `main` has moved.
@@ -224,8 +237,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   writing click paths from memory.
 - A ruleset that targets "All branches" also guards each pull request branch. With "Require
   status checks to pass", GitHub then refuses each push to a branch that exists.
-- Deliver releases `main`'s head. That is often the Screenshots commit, which changes only
-  `docs/images`. Check each change to Deliver against that commit too.
+- The rulesets of `main` refuse a commit without passing checks, so a workflow can't push to
+  `main`. Publish what a workflow makes on a branch of its own, as `pictures/readme`. Look at the
+  runs of a workflow on `main` after a ruleset changes: nothing else shows that they fail.
 
 ## Cloud sessions
 

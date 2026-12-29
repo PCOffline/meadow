@@ -55,6 +55,16 @@ class ScheduleTest {
     }
 
     @Test
+    fun `hours stay closed from a time until they next open, and not at all when they are open`() {
+        val twice = Schedule(mapOf(1 to listOf(TimeWindow(9 * 60, 14 * 60), TimeWindow(17 * 60, 22 * 60)), 2 to listOf(TimeWindow(8 * 60, 22 * 60))))
+        assertEquals(Duration.ofHours(3), twice.closedFrom(monday(14)))
+        assertEquals(Duration.ZERO, twice.closedFrom(monday(12)))
+        assertEquals(Duration.ZERO, twice.closedFrom(monday(17)))
+        assertEquals(Duration.ofHours(10), twice.closedFrom(monday(22)))
+        assertNull(Schedule((1..7).associateWith { emptyList<TimeWindow>() }).closedFrom(monday(12)))
+    }
+
+    @Test
     fun `the time until hours change follows the clock on the days it changes`() {
         val officeHours = Schedule.everyDay(TimeWindow(10 * 60, 16 * 60))
         // A 23-hour day: an hour less to wait, but 21:00 is still an hour from 22:00.

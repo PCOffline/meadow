@@ -2,11 +2,13 @@ package dev.pcoffline.meadow.data
 
 import android.app.Application
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.firebase.firestore.MetadataChanges
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.tasks.await
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,6 +71,41 @@ class SyncManagerTest : EmulatorTest() {
     }
 
     @Test
+    fun `an account without a garden reads as missing once the server confirms the cache`() {
+        onBackend {
+            signUp(newEmail())
+            backend.db.disableNetwork().await()
+        }
+        try {
+            sync.profile.value
+            onBackend { delay(SETTLE_MS) }
+            assertEquals(ProfileState.Loading, sync.profile.value)
+        } finally {
+            onBackend { backend.db.enableNetwork().await() }
+        }
+        onBackend { sync.profile.firstWhere { it == ProfileState.Missing } }
+    }
+
+    @Test
+    fun `an account that hasn't changed since the last start is confirmed too`() {
+        val robin = person("Robin")
+        // These listeners keep both documents in the memory cache, as a phone keeps them on disk.
+        onBackend {
+            listOf(backend.user(robin.uid), backend.account(robin.uid)).forEach { ref ->
+                ref.liveSnapshots(MetadataChanges.INCLUDE).stateIn(scope).firstWhere { it.exists() && !it.metadata.isFromCache }
+            }
+            backend.db.disableNetwork().await()
+        }
+        try {
+            onBackend { sync.profile.firstWhere { it is ProfileState.Ready } }
+            assertEquals(false, sync.accountConfirmed.value)
+        } finally {
+            onBackend { backend.db.enableNetwork().await() }
+        }
+        onBackend { sync.accountConfirmed.firstWhere { it } }
+    }
+
+    @Test
     fun `while the account is being deleted, its vanishing garden isn't missing`() {
         onBackend {
             sync.profile.firstWhere { it == ProfileState.SignedOut }
@@ -124,6 +161,15 @@ class SyncManagerTest : EmulatorTest() {
     }
 
     @Test
+    fun `phones that register at the same moment all stay on the list`() {
+        val robin = person("Robin")
+        onBackend { sync.profile.firstWhere { it is ProfileState.Ready } }
+        val ids = (1..3).map { "together-$it" }
+        ids.forEach(sync::onPushRegistered)
+        onBackend { waitForPushIds(robin.uid) { it.containsAll(ids) } }
+    }
+
+    @Test
     fun `signed out, a new push id is kept nowhere, and this phone can't register`() {
         onBackend { sync.profile.firstWhere { it == ProfileState.SignedOut } }
         sync.onPushRegistered("phone-1")
@@ -158,6 +204,25 @@ class SyncManagerTest : EmulatorTest() {
     }
 
     @Test
+    fun `the last limit removed offline goes at once`() {
+        person("Robin")
+        val limits = LimitsRepository(backend, store, RequestRepository(backend) { null })
+        val pebbles = AppLimit(APP, "Pebbles", 30, 0)
+        onBackend {
+            sync.profile.firstWhere { it is ProfileState.Ready }
+            limits.save(pebbles)
+            store.limits.firstWhere { list -> list.any { it.packageName == APP } }
+            backend.db.disableNetwork().await()
+        }
+        try {
+            onBackend { limits.remove(pebbles) }
+            assertEquals(emptyList<AppLimit>(), store.limits.value)
+        } finally {
+            onBackend { backend.db.enableNetwork().await() }
+        }
+    }
+
+    @Test
     fun `offline from the start, the cache's empty answers keep what the phone holds`() {
         person("Robin")
         val held = AppLimit(APP, "Pebbles", 30, 0)
@@ -176,7 +241,12 @@ class SyncManagerTest : EmulatorTest() {
         } finally {
             onBackend { backend.db.enableNetwork().await() }
         }
-        onBackend { sync.accountConfirmed.firstWhere { it } }
+        onBackend {
+            sync.accountConfirmed.firstWhere { it }
+            // The server has none either, so what the phone held (from another account) goes.
+            store.limits.firstWhere { it.isEmpty() }
+            store.grants.firstWhere { it.isEmpty() }
+        }
     }
 
     private suspend fun pushIds(uid: String): List<String> = account(uid).stringList("pushIds")
