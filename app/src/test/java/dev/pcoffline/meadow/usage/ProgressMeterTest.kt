@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow.usage
 
+import dev.pcoffline.meadow.data.OpenTime
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -97,5 +98,15 @@ class ProgressMeterTest {
         assertEquals(Progress.KEPT_WINDOW, progress.limitDays)
         // This week's days (30 minutes) and the day with the Bumblebee's minutes; last week's other days were over.
         assertEquals(daysThisWeek + 1, progress.keptDays)
+    }
+
+    @Test
+    fun `use in a time that a Bumblebee opened the app for keeps the day`() {
+        recorded(10) { 60 }
+        store.setLimits(listOf(AppLimit("a", "A", dailyMinutes = 45, weeklyMinutes = 0)))
+        assertEquals(0, meter().now(today, elapsedMs = 0).keptDays)
+        // From 23:00 for 2 hours: an hour on each of two days.
+        store.setGrants(listOf(Grant("g", "a", 0, Days.key(today.minusDays(3)), open = OpenTime(Days.key(today.minusDays(3)), 23 * 60, 120))))
+        assertEquals(2, meter().now(today, elapsedMs = 0).keptDays)
     }
 }

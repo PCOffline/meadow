@@ -260,4 +260,35 @@ class CircleRepositoriesTest : EmulatorTest() {
     private companion object {
         const val APP = "com.example.pebbles"
     }
+
+    @Test
+    fun `asking to open an app later, whole, while a question for now waits too`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+
+        signInAs(robin)
+        val tomorrow = Days.key(Days.today().plusDays(1))
+        val open = OpenTime(tomorrow, 0, 180, 60, Breaks(30, 15))
+        val id = onBackend {
+            LimitsRepository(backend, store, requests).save(AppLimit(APP, "Pebbles", 30, 0))
+            requests.create(RequestType.EXTRA_TIME, packageName = APP, appName = "Pebbles", minutes = 15)
+            requests.create(RequestType.OPEN_LATER, packageName = APP, appName = "Pebbles", open = open)
+        }
+
+        signInAs(bee)
+        onBackend {
+            val asked = requests.incoming(bee.uid).firstWhere { list -> list.any { it.id == id } }.single { it.id == id }
+            assertEquals(open, asked.open)
+            assertEquals(open.startMillis(), asked.startsAtMillis)
+            requests.decide(id, approve = true, minutes = 60)
+        }
+
+        signInAs(robin)
+        onBackend {
+            // An hour in all needs no total of an hour.
+            val answered = requests.observe(id).firstWhere { it?.status == RequestStatus.APPROVED }!!
+            assertEquals(open.copy(minutes = 60, totalMinutes = null), answered.open)
+        }
+    }
 }

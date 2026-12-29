@@ -108,3 +108,13 @@ test("a limit's breaks read as words, last in the list (#215)", () => {
     "a new limit for Instagram: a break after 30m, for 1h",
   );
 });
+
+test("a time to come says when the app opens, and what it holds back in it", () => {
+  const ask = { type: "open_later" as const, appName: "YouTube", minutes: 180, dailyMinutes: 0, weeklyMinutes: 0, openDay: "2026-10-14", openFrom: 0 };
+  assert.equal(summarize(ask), "YouTube open Wed 00:00–03:00");
+  assert.equal(summarize({ ...ask, openDay: "2026-10-18", openFrom: 1380, minutes: 120, totalMinutes: 60 }), "YouTube open Sun 23:00–01:00, for up to 1h");
+  assert.equal(
+    summarize({ ...ask, totalMinutes: 60, breakAfterMinutes: 30, breakMinutes: 15 }),
+    "YouTube open Wed 00:00–03:00, for up to 1h, with a break after 30m, for 15m",
+  );
+});

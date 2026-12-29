@@ -97,6 +97,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.pcoffline.meadow.ui.requests.AskForTimeDialog
+import dev.pcoffline.meadow.ui.closesAtText
+import dev.pcoffline.meadow.ui.openTimeText
 import dev.pcoffline.meadow.ui.opensAtText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -415,6 +417,11 @@ private fun FlowerTile(budget: AppBudget, modifier: Modifier, onAsk: (() -> Unit
                         ?: stringResource(R.string.garden_tile_resting_hours)
                     budget.exhausted && budget.weeklyIsTighter -> stringResource(R.string.garden_tile_resting_week)
                     budget.exhausted -> stringResource(R.string.garden_tile_resting_today)
+                    // A time approved ahead is on: it says when it ends.
+                    budget.open != null -> closesAtText(budget.open.endsInMs).let { until ->
+                        budget.open.totalLeftMs?.let { stringResource(R.string.garden_tile_left_until, durationText(it), until) }
+                            ?: stringResource(R.string.garden_tile_open_until, until)
+                    }
                     // A break that comes before the day's time, or with nothing else to say, is the news.
                     budget.showsBreak -> stringResource(R.string.garden_tile_until_break, durationText(budget.breakLeftMs ?: 0L))
                     // Only hours limit it: when it closes says more than a countdown of hours.
@@ -431,6 +438,15 @@ private fun FlowerTile(budget: AppBudget, modifier: Modifier, onAsk: (() -> Unit
             if (budget.grantedTodayMinutes > 0) {
                 Text(
                     stringResource(R.string.garden_tile_extra, minutesText(budget.grantedTodayMinutes)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            budget.opensLater?.let {
+                Text(
+                    stringResource(R.string.garden_tile_opens_later, openTimeText(it)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.fillMaxWidth(),

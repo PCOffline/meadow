@@ -81,6 +81,8 @@ import dev.pcoffline.meadow.ui.components.SleepyZs
 import dev.pcoffline.meadow.ui.durationText
 import dev.pcoffline.meadow.ui.emergency.EmergencyDialog
 import dev.pcoffline.meadow.ui.minutesText
+import dev.pcoffline.meadow.ui.closesAtText
+import dev.pcoffline.meadow.ui.openTimeText
 import dev.pcoffline.meadow.ui.opensAtText
 import dev.pcoffline.meadow.ui.requests.AskForTimeDialog
 import dev.pcoffline.meadow.ui.stateWhileVisible
@@ -266,7 +268,7 @@ class RestViewModel(
             hasBumblebees = profile?.approverIds?.isNotEmpty() == true,
             // Unanswered requests expire; the ticker notices before the backend settles it.
             pendingRequest = request?.takeIf { RequestStatus.effective(it.status, it.createdAtMillis) == RequestStatus.PENDING },
-            grant = grants.filter { it.packageName == packageName }.maxByOrNull { it.atMillis },
+            grant = grants.filter { it.packageName == packageName && it.open == null }.maxByOrNull { it.atMillis },
         )
     }.flowOn(Dispatchers.IO).stateWhileVisible(this, RestState())
 }
@@ -382,7 +384,7 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                     stringResource(R.string.rest_body_emergency, state.appName, durationText(budget.emergencyUntilMillis - System.currentTimeMillis()))
                 state.unlocked -> yesText(budget, state.grant)
                 reason == RestReason.BREAK -> stringResource(
-                    R.string.rest_body_break, state.appName, minutesText(budget.limit.breaks?.afterMinutes ?: 0),
+                    R.string.rest_body_break, state.appName, minutesText(budget.breaksNow?.afterMinutes ?: 0),
                     opensAtText((budget.breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)),
                 )
                 reason == RestReason.HOURS || reason == RestReason.CAP ->
@@ -398,6 +400,8 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // A Bumblebee already approved a time to come.
+        budget?.opensLater?.takeIf { !state.unlocked }?.let { Note(stringResource(R.string.rest_opens_later, openTimeText(it))) }
         Spacer(Modifier.height(8.dp))
         if (state.unlocked) {
             Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.rest_open, state.appName)) }
@@ -430,6 +434,11 @@ internal fun askButton(reason: RestReason?): Int = when (reason) {
 @Composable
 private fun yesText(budget: AppBudget, grant: Grant?): String {
     val left = durationText(budget.remainingMs)
+    budget.open?.let { open ->
+        val until = closesAtText(open.endsInMs)
+        return if (open.totalLeftMs != null) stringResource(R.string.rest_body_yes_total, durationText(open.totalLeftMs), until)
+        else stringResource(R.string.rest_body_yes_until, until)
+    }
     return when (grant?.reasons?.firstOrNull()) {
         RestReason.DAY -> stringResource(R.string.rest_body_yes_day, left)
         RestReason.WEEK -> stringResource(R.string.rest_body_yes_week, left)

@@ -72,6 +72,11 @@ The ask names why the app rests: today's time, this week's time, its hours, a ca
 When two limits rest it, the ask names the one that ends last. A yes adds time only to the limits
 that rest the app.
 
+You can also ask ahead of time. Choose **Later**, a day in the next 7 days, and the hours. If a
+Bumblebee approves, the app is open in those hours, whatever its limits, hours, caps and breaks
+are. You can add a time limit and breaks for those hours only. The time that you use still counts
+for the day and the week.
+
 In a real emergency, unlock all your apps for up to one hour. You can do this three times in
 30 days. Calls and emergency apps never rest.
 

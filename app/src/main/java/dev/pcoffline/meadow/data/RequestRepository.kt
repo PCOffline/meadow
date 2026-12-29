@@ -69,6 +69,8 @@ class RequestRepository(
         /** For extra time (#254): why the app rests, the reason that ends last first, and a cap's hours. */
         reasons: List<RestReason> = emptyList(),
         cap: TimeCap? = null,
+        /** For a time to come: when the app opens. It brings its own minutes and breaks. */
+        open: OpenTime? = null,
     ): String {
         val day = packageName?.let { pkg -> withContext(Dispatchers.IO) { runCatching { usage(pkg) }.getOrNull() } }
         val result = backend.call(
@@ -78,21 +80,25 @@ class RequestRepository(
                 "message" to message.trim(),
                 "packageName" to packageName,
                 "appName" to appName,
-                "minutes" to minutes,
+                "minutes" to (open?.minutes ?: minutes),
                 "dailyMinutes" to dailyMinutes,
                 "weeklyMinutes" to weeklyMinutes,
                 "dayKey" to Days.todayKey(),
                 "schedule" to schedule?.toFirestore(),
                 "dayMinutes" to dayMinutes.takeIf { it.isNotEmpty() }?.let(DayMinutes::toFirestore),
                 "caps" to caps.map(TimeCap::toFirestore),
-                "breakAfterMinutes" to breaks?.afterMinutes,
-                "breakMinutes" to breaks?.restMinutes,
+                "breakAfterMinutes" to (open?.breaks ?: breaks)?.afterMinutes,
+                "breakMinutes" to (open?.breaks ?: breaks)?.restMinutes,
                 "approverIds" to approverIds,
                 "usedMinutes" to day?.usedMinutes,
                 "allowedMinutes" to day?.allowedMinutes,
                 "reasons" to reasons.takeIf { it.isNotEmpty() }?.map(RestReason::wire),
                 "capFrom" to cap?.from?.takeIf { RestReason.CAP in reasons },
                 "capTo" to cap?.to?.takeIf { RestReason.CAP in reasons },
+                "openDay" to open?.day,
+                "openFrom" to open?.from,
+                "startsAt" to open?.startMillis(),
+                "totalMinutes" to open?.totalMinutes,
             ),
         )
         return result["requestId"] as? String ?: ""

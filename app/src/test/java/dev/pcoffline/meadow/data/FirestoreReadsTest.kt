@@ -263,4 +263,22 @@ class FirestoreReadsTest {
         assertEquals(60, written["breakMinutes"])
         assertNull(LimitsRepository.limitFields(limit.copy(breaks = null))["breakAfterMinutes"])
     }
+
+    @Test
+    fun `a time to come reads whole from a grant and from a request`() {
+        val fields = mapOf(
+            "packageName" to "com.insta", "openDay" to "2026-10-14", "openFrom" to 0L, "totalMinutes" to 60L, "breakAfterMinutes" to 30L, "breakMinutes" to 15L,
+        )
+        val open = OpenTime("2026-10-14", 0, 180, 60, Breaks(30, 15))
+        val grant = doc(fields + mapOf("minutes" to 0L, "openMinutes" to 180L, "dayKey" to "2026-10-14"), id = "g1").toGrant()
+        assertEquals(open, grant.open)
+        // It opens the app then. It raises no limit.
+        assertEquals(emptyList<RestReason>(), RestReason.entries.filter(grant::covers))
+
+        val request = doc(fields + mapOf("type" to "open_later", "minutes" to 180L, "startsAt" to Long.MAX_VALUE, "status" to "pending"), id = "r1").toRequest()
+        assertEquals(RequestType.OPEN_LATER, request.type)
+        assertEquals(open, request.open)
+        assertEquals(RequestStatus.PENDING, request.status)
+        assertEquals(RequestStatus.EXPIRED, doc(mapOf("type" to "open_later", "startsAt" to 1L, "status" to "pending"), id = "r2").toRequest().status)
+    }
 }

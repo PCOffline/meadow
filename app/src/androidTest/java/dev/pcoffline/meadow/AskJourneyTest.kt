@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow
 
+import dev.pcoffline.meadow.ui.openTimeText
 import android.content.Intent
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -154,6 +155,44 @@ class AskJourneyTest : EndToEndTest() {
             waitFor(R.string.ask_title_day)
             inDialog(text(R.string.ask_how_much)).assertExists()
             inDialog(text(R.string.action_cancel)).performClick()
+        }
+    }
+
+    @Test
+    fun askingAheadOpensTheAppInThatTimeWhateverItsLimit() {
+        val kai = EmulatorFriend.create(app, "Kai", "🌷").also(people::add)
+        val sam = EmulatorFriend.create(app, "Sam", "🌻").also(people::add)
+        sam.call("acceptInviteLink", mapOf("token" to kai.call("createInviteLink")!!["token"]))
+        signInAs(kai)
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            intoTheGarden("Kai")
+            // Allowed at no hour of any day, so only a time approved ahead can open it.
+            runBlocking { AppGraph.limits.save(AppLimit(pebbles, "Pebbles", 0, 0, Schedule((1..7).associateWith { emptyList() }))) }
+            eventually("the Bumblebee counted") { AppGraph.store.approverCount.value == 1 }
+            waitFor(R.string.garden_tile_ask)
+            node(R.string.garden_tile_ask).performScrollTo().performClick()
+            waitFor(R.string.ask_title_hours)
+            inDialog(text(R.string.ask_when_later)).performScrollTo().performClick()
+            waitFor(R.string.ask_title_later)
+            inDialog(text(R.string.ask_day_tomorrow)).performScrollTo().performClick()
+            inDialog(text(R.string.action_send)).performClick()
+            waitFor(R.string.ask_sent)
+            var requestId = ""
+            eventually("the request in Sam's inbox") {
+                requestId = inbox(sam).firstOrNull().orEmpty()
+                requestId.isNotEmpty()
+            }
+            val request = backendDoc("requests/$requestId")!!
+            assertEquals("open_later", request.string("type"))
+            assertEquals(60, request.int("minutes"))
+
+            // Sam approves, and the flower says when it opens. Until then it rests.
+            sam.call("decideRequest", mapOf("requestId" to requestId, "approve" to true))
+            eventually("the time approved ahead") { AppGraph.engine.budget(pebbles)?.opensLater != null }
+            val budget = AppGraph.engine.budget(pebbles)!!
+            assertEquals(true, budget.exhausted)
+            waitForText(text(R.string.garden_tile_opens_later, app.resources.openTimeText(budget.opensLater!!)))
         }
     }
 }

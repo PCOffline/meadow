@@ -8,13 +8,16 @@ import androidx.compose.ui.platform.LocalResources
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.LimitRequest
+import dev.pcoffline.meadow.data.OpenTime
 import dev.pcoffline.meadow.data.RequestType
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.TimeWindow
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -138,6 +141,24 @@ fun opensAtText(inMillis: Long, now: ZonedDateTime): String {
     else at.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " " + time
 }
 
+/** When something [inMillis] from now ends, less than a day away: "03:00", counted from [LocalNow]. */
+@Composable
+@ReadOnlyComposable
+fun closesAtText(inMillis: Long): String =
+    LocalNow.current().plus(java.time.Duration.ofMillis(inMillis)).let { clockText(it.hour * 60 + it.minute) }
+
+/** A time to come: "Wed 00:00–03:00", or "today 22:00–23:00". On a short line it can break after the day and after the dash. */
+fun Resources.openTimeText(open: OpenTime, today: LocalDate = Days.today()): String {
+    val day = LocalDate.parse(open.day)
+    val name = if (day == today) getString(R.string.open_later_on_today) else shortDay(day.dayOfWeek.value)
+    fun clock(minute: Int) = clockText(minute).replace(' ', '\u00A0')
+    return getString(R.string.open_later_when, name, clock(open.from), clock(open.to))
+}
+
+@Composable
+@ReadOnlyComposable
+fun openTimeText(open: OpenTime): String = LocalResources.current.openTimeText(open, LocalNow.current().toLocalDate())
+
 /** Extra time, by the reason the app rested (#254): "15m more this week on YouTube". Matches the backend's summarize. */
 private fun Resources.extraTimeSummary(request: LimitRequest, app: String): String {
     val time = minutesText(request.minutes)
@@ -156,10 +177,11 @@ private fun Resources.extraTimeSummary(request: LimitRequest, app: String): Stri
 }
 
 /** What was asked for, as a phrase: "15 more minutes on Instagram". */
-fun Resources.requestSummary(request: LimitRequest): String {
+fun Resources.requestSummary(request: LimitRequest, today: LocalDate = Days.today()): String {
     val app = request.appName ?: getString(R.string.request_an_app)
     return when (request.type) {
         RequestType.EXTRA_TIME -> extraTimeSummary(request, app)
+        RequestType.OPEN_LATER -> request.open?.let { getString(R.string.request_open_later, app, openTimeText(it, today)) } ?: app
         RequestType.CHANGE_LIMIT ->
             getString(
                 R.string.request_change_limit, app,
@@ -180,4 +202,4 @@ fun durationText(millis: Long): String = LocalResources.current.durationText(mil
 fun limitText(limit: AppLimit): String = LocalResources.current.limitText(limit)
 
 @Composable
-fun requestSummary(request: LimitRequest): String = LocalResources.current.requestSummary(request)
+fun requestSummary(request: LimitRequest): String = LocalResources.current.requestSummary(request, LocalNow.current().toLocalDate())

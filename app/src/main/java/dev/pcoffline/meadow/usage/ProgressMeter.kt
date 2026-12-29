@@ -22,7 +22,12 @@ class ProgressMeter(private val history: UsageHistory, private val store: LocalS
         val (kept, judged) = Progress.keptDays(
             history.range(today.minusDays(Progress.KEPT_WINDOW.toLong()), today.minusDays(1)),
             store.limits.value,
-        ) { pkg, day -> grants.filter { it.packageName == pkg && it.dayKey == Days.key(day) }.sumOf { it.minutes } }
+        ) { pkg, day ->
+            // Extra minutes for that day, and the part of a time that a Bumblebee opened the app for.
+            grants.filter { it.packageName == pkg }.sumOf { grant ->
+                grant.open?.minutesOn(day) ?: if (grant.dayKey == Days.key(day)) grant.minutes else 0
+            }
+        }
         return Progress(
             weekChange = thisWeek?.let { Progress.change(it, lastWeek) },
             calmerWeeks = Progress.calmerWeeks(weeks),

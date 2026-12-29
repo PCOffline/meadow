@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp } from "firebase-admin/firestore";
-import { appRateKey, askedReasons, isAroundToday, isStale, pickApprovers, previousLimit, REQUEST_TTL_MS, usageLine } from "./requests";
+import { errors } from "./copy";
+import { appRateKey, askedReasons, isAroundToday, isStale, openProblem, opensThen, pickApprovers, previousLimit, REQUEST_TTL_MS, usageLine } from "./requests";
 
 test("a request keeps each reason once, and a cap's hours only with a cap (#254)", () => {
   assert.deepEqual(askedReasons({ reasons: ["week", "day", "week"] }), { reasons: ["week", "day"], capFrom: null, capTo: null });
@@ -75,4 +76,31 @@ test("previousLimit keeps a stored limit as a request shows it, and drops what's
     previousLimit({ dailyMinutes: "lots", schedule: { "9": [] }, dayMinutes: { "1": -5 }, caps: "none", breakAfterMinutes: 30, breakMinutes: 2 }),
     { dailyMinutes: 0, weeklyMinutes: 0, schedule: null, dayMinutes: null, caps: null, breakAfterMinutes: null, breakMinutes: null },
   );
+});
+
+test("a request for a time to come waits until that time starts, however long that is", () => {
+  const now = Date.parse("2026-10-12T21:40:00Z");
+  const asked = Timestamp.fromMillis(now - 2 * REQUEST_TTL_MS);
+  assert.equal(isStale(asked, now, now + 1), false);
+  assert.equal(isStale(asked, now, now), true);
+  assert.equal(isStale(Timestamp.fromMillis(now - 1), now, now), true, "also when it was asked a moment ago");
+});
+
+test("a time to come starts later, in the next 7 days, at a moment that its day and minute can be", () => {
+  const now = Date.parse("2026-10-12T21:40:00Z");
+  const at = (openDay: string, openFrom: number, startsAt: string) => openProblem({ openDay, openFrom, startsAt: Date.parse(startsAt) }, now);
+  assert.equal(at("2026-10-13", 0, "2026-10-13T00:00:00Z"), null);
+  assert.equal(at("2026-10-13", 0, "2026-10-12T22:00:00Z"), null, "two hours east of UTC");
+  assert.equal(at("2026-10-12", 1300, "2026-10-12T21:40:00Z"), errors.openTooSoon);
+  assert.equal(at("2026-10-19", 1300, "2026-10-19T21:40:00Z"), null);
+  assert.equal(at("2026-10-21", 0, "2026-10-21T00:00:00Z"), errors.openTooFar);
+  assert.equal(at("2026-10-15", 0, "2026-10-13T00:00:00Z"), errors.badDate, "no time zone is two days ahead");
+  assert.equal(at("2026-13-45", 0, "2026-10-13T00:00:00Z"), errors.badDate);
+});
+
+test("a time to come can't overlap one that is already approved, also past midnight", () => {
+  const grants = [{ minutes: 15, dayKey: "2026-10-13" }, { openDay: "2026-10-12", openFrom: 1380, openMinutes: 120 }];
+  assert.equal(opensThen(grants, { openDay: "2026-10-13", openFrom: 30, minutes: 60 }), true);
+  assert.equal(opensThen(grants, { openDay: "2026-10-13", openFrom: 60, minutes: 60 }), false, "one can start when the other ends");
+  assert.equal(opensThen(grants, { openDay: "2026-10-12", openFrom: 1320, minutes: 60 }), false);
 });

@@ -49,4 +49,11 @@ class BeeStatsTest {
         assertNull(stats.leaning)
         assertNull(BeeStats.from(emptyList()).approvalRate)
     }
+
+    @Test
+    fun `a shorter time to come counts as the share given`() {
+        val stats = BeeStats.from(List(3) { request("ana", "yes", minutes = 180, granted = 90).copy(type = RequestType.OPEN_LATER) })
+        assertEquals(50, stats.leniency)
+        assertEquals(270, stats.minutesGranted)
+    }
 }
