@@ -78,7 +78,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
      * A reminder as an app's time runs out, at each of [WARNING_POINTS_MS], once each per day.
      * Only a notification: the app on screen is never covered before its time is up.
      */
-    fun maybeWarn(budget: AppBudget) {
+    fun maybeWarn(budget: AppBudget, now: ZonedDateTime = ZonedDateTime.now()) {
         val remaining = budget.remainingMs
         if (remaining <= 0 || remaining == Long.MAX_VALUE || budget.emergency) return
         val threshold = warningPoint(remaining) ?: return
@@ -100,7 +100,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
                 // When the hours are closed after the cap, it doesn't open when the cap ends.
                 val opens = budget.wakesInMs?.takeIf { budget.closedAfterRestMs > 0L }
                 if (opens == null) context.getString(R.string.notify_warning_body_cap, app)
-                else context.getString(R.string.notify_warning_body_cap_until, app, opensAtText(opens, ZonedDateTime.now()))
+                else context.getString(R.string.notify_warning_body_cap_until, app, opensAtText(opens, now))
             }
             budget.weeklyIsTighter -> context.getString(R.string.notify_warning_body_week, app)
             else -> context.getString(R.string.notify_warning_body_today, app)
@@ -110,6 +110,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
             .setSmallIcon(R.drawable.ic_flower)
             .setContentTitle(context.getString(title, timeLeftText(remaining), app))
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setTimeoutAfter(remaining + 60_000L)
         // Asking early, before the time runs out.

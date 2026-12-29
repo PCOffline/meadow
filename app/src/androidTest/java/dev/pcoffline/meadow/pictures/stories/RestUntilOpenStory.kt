@@ -6,10 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
+import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.RestContent
+import dev.pcoffline.meadow.pictures.Device
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.home.GardenContent
 import dev.pcoffline.meadow.ui.home.GardenState
@@ -67,5 +70,26 @@ class RestUntilOpenStory : Story("A resting app says when it really opens") {
         step("The hours end before the day's time does: the garden says when they end.") {
             compose.runOnIdle { shown = budget(5 * minute).copy(untilScheduleChangeMs = 20 * minute) }
         }
+        step("An app with only an evening cap, in the morning: nothing limits it now.") {
+            val evening = TimeCap((1..7).toList(), 18 * 60, 22 * 60, 30)
+            compose.runOnIdle { shown = AppBudget(AppLimit("demo.youtube", "YouTube", 0, 0, caps = listOf(evening)), 5 * minute, 5 * minute, 0, 0) }
+        }
+        try {
+            step("The cap is almost used, and the hours end with it: the reminder says when the next hours start.") {
+                // A string, not Manifest.permission.POST_NOTIFICATIONS: that constant is newer than minSdk.
+                Device.shell("pm grant ${compose.activity.packageName} android.permission.POST_NOTIFICATIONS")
+                AppGraph.notifier.maybeWarn(cap.copy(capRemainingMs = 9 * minute), Device.now)
+                Device.shell("cmd statusbar expand-notifications")
+                // The shade is Android's, so Compose doesn't wait for it.
+                Thread.sleep(SHADE_MS)
+            }
+        } finally {
+            Device.shell("cmd statusbar collapse")
+        }
+    }
+
+    private companion object {
+        /** Longer than the notification shade takes to open. */
+        const val SHADE_MS = 2_000L
     }
 }

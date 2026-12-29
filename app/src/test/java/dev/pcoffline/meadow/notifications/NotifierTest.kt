@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.pcoffline.meadow.ui.opensAtText
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.LocalStore
@@ -16,12 +17,13 @@ import dev.pcoffline.meadow.ui.navigation.DeepLinks
 import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.BlockActivity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 /** Reminders are gentle: at 15, 10, 5, 2 and 1 minutes left, then 30 seconds, once each per day. */
 @RunWith(AndroidJUnit4::class)
@@ -278,9 +280,13 @@ class NotifierTest {
         manager.cancelAll()
 
         // The hours are closed when the cap ends, so it says when they open.
+        val now = ZonedDateTime.of(2026, 1, 5, 9, 41, 0, 0, ZoneOffset.UTC)
         notifier.maybeWarn(AppBudget(limit.copy(packageName = "demo.closed", dailyMinutes = 60), 0, 0, 0, 0, capRemainingMs = 9 * 60_000L,
-            untilCapEndsMs = 60 * 60_000L, closedAfterRestMs = 3 * 60 * 60_000L))
-        assertTrue(body().startsWith(app.getString(R.string.notify_warning_body_cap_until, "Demo", "|").substringBefore("|")))
+            untilCapEndsMs = 60 * 60_000L, closedAfterRestMs = 3 * 60 * 60_000L), now)
+        val words = app.getString(R.string.notify_warning_body_cap_until, "Demo", opensAtText(4 * 60 * 60_000L, now))
+        assertEquals(words, body())
+        // Opened out, it shows all of its words.
+        assertEquals(words, only().extras.getCharSequence("android.bigText").toString())
         manager.cancelAll()
 
         notifier.maybeWarn(AppBudget(limit.copy(weeklyMinutes = 120), 0, 116 * 60_000L, 0, 0))
