@@ -26,7 +26,7 @@ test("summarizes each kind of request", () => {
   assert.equal(summarize({ ...base, type: "extra_time" }), "15 more minutes on Instagram");
   assert.equal(summarize({ ...base, type: "change_limit" }), "a new limit for Instagram: 20m a day");
   assert.equal(summarize({ ...base, type: "change_limit", dayMinutes: { "7": 0 } }), "a new limit for Instagram: 20m a day and no limit on Sun");
-  assert.equal(summarize({ ...base, type: "remove_limit" }), "removing the limit on Instagram");
+  assert.equal(summarize({ ...base, type: "remove_limit" }), "the removal of the limit on Instagram");
   assert.equal(summarize({ ...base, type: "disable_strict_mode" }), "turning off strict mode");
 });
 
