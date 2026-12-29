@@ -160,3 +160,16 @@ test("breaks come as a pair, within their ranges, and alone are a limit (#215)",
   assert.ok(!SaveLimitInput.safeParse({ ...base, breakAfterMinutes: 30, breakMinutes: 481 }).success);
   assert.ok(LimitCardSchema.safeParse({ ...base, breakAfterMinutes: 30, breakMinutes: 60 }).success);
 });
+
+test("a time to come is shorter than a day, and a total time is shorter than it", () => {
+  const ask = { type: "open_later", packageName: "a.b", minutes: 180, dayKey: "2026-10-12", openDay: "2026-10-13", openFrom: 0, startsAt: 1_760_000_000_000 };
+  const ok = (more: object) => CreateRequestInput.safeParse({ ...ask, ...more }).success;
+  assert.ok(ok({}));
+  assert.ok(ok({ minutes: 1439 }));
+  assert.ok(!ok({ minutes: 1440 }));
+  assert.ok(ok({ totalMinutes: 179, breakAfterMinutes: 30, breakMinutes: 15 }));
+  assert.ok(!ok({ totalMinutes: 180 }));
+  assert.ok(!ok({ breakAfterMinutes: 30 }), "breaks need both parts");
+  assert.ok(!ok({ openFrom: 1440 }));
+  assert.ok(!ok({ startsAt: undefined }));
+});

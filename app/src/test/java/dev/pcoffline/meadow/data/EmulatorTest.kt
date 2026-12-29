@@ -56,6 +56,8 @@ abstract class EmulatorTest {
     fun connectToEmulators() {
         assumeTrue("Run with -Pmeadow.unitEmulatorHost to test against the Firebase emulators", host.isNotEmpty())
         Emulators.connect(app, host)
+        // The repositories use AppGraph too. Without this, a test passes only after one that started it.
+        AppGraph.init(app)
         goOnline()
         backend = Backend()
         backend.auth.signOut()

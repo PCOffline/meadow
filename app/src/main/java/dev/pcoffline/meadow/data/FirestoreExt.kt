@@ -138,8 +138,9 @@ fun DocumentSnapshot.stringMap(field: String): Map<String, String> =
         ?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }
         ?.toMap() ?: emptyMap()
 
+/** The times in a map. One that the server hasn't set yet reads as this phone's estimate, as in [millis]. */
 fun DocumentSnapshot.timestampMap(field: String): Map<String, Long> =
-    (get(field) as? Map<*, *>)?.entries
+    (get(field, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) as? Map<*, *>)?.entries
         ?.mapNotNull { (k, v) -> if (k is String && v is Timestamp) k to v.toDate().time else null }
         ?.toMap() ?: emptyMap()
 
@@ -214,6 +215,13 @@ fun DocumentSnapshot.toGrant() = Grant(
     reasons = RestReason.listFromWire(get("reasons")),
     capFrom = getLong("capFrom")?.toInt(),
     capTo = getLong("capTo")?.toInt(),
+    open = openTime(minutes = "openMinutes"),
+)
+
+/** A time to come, which lasts what the field [minutes] says, or null when the document has none. */
+private fun DocumentSnapshot.openTime(minutes: String): OpenTime? = OpenTime.fromFirestore(
+    getString("openDay"), getLong("openFrom")?.toInt(), getLong(minutes)?.toInt(), getLong("totalMinutes")?.toInt(),
+    Breaks.fromFirestore(get("breakAfterMinutes"), get("breakMinutes")),
 )
 
 /** A request doc (as its asker) or an inbox copy (as one Bumblebee), keyed by the request's id. */
@@ -228,7 +236,7 @@ fun DocumentSnapshot.toRequest() = LimitRequest(
     dailyMinutes = int("dailyMinutes"),
     weeklyMinutes = int("weeklyMinutes"),
     message = getString("message") ?: "",
-    status = RequestStatus.effective(RequestStatus.fromWire(getString("status")), millis("createdAt")),
+    status = RequestStatus.effective(RequestStatus.fromWire(getString("status")), millis("createdAt"), startsAtMillis = getLong("startsAt")),
     approverIds = stringList("approverIds"),
     decidedByName = getString("decidedByName"),
     decisionNote = getString("decisionNote"),
@@ -248,6 +256,8 @@ fun DocumentSnapshot.toRequest() = LimitRequest(
     reasons = RestReason.listFromWire(get("reasons")),
     capFrom = getLong("capFrom")?.toInt(),
     capTo = getLong("capTo")?.toInt(),
+    open = openTime(minutes = "minutes"),
+    startsAtMillis = getLong("startsAt"),
 )
 
 fun DocumentSnapshot.toInvite() = Invite(

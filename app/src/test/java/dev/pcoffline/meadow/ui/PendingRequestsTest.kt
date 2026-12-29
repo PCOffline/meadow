@@ -34,4 +34,14 @@ class PendingRequestsTest {
         // Past its time it has expired, even before the backend settles it.
         assertFalse(request(ageMs = RequestStatus.TTL_MS + 1).waitsAbout("app", now))
     }
+
+    @Test
+    fun `a question for a time to come and one for now wait side by side`() {
+        val later = request(type = RequestType.OPEN_LATER, ageMs = 2 * RequestStatus.TTL_MS).copy(startsAtMillis = now + 1)
+        assertFalse(later.waitsAbout("app", now))
+        assertTrue(later.waitsAbout("app", now, later = true))
+        assertFalse(request().waitsAbout("app", now, later = true))
+        // It waits until its time starts.
+        assertFalse(later.waitsAbout("app", now + 1, later = true))
+    }
 }

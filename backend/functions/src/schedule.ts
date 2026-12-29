@@ -182,6 +182,9 @@ export function isLimitStricter(old: LimitRules, next: LimitRules): boolean {
 
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/** The weekday of a date such as "2026-10-12": "Mon". */
+export const shortDayOf = (dayKey: string): string => SHORT_DAYS[(new Date(`${dayKey}T00:00:00Z`).getUTCDay() + 6) % 7] ?? "";
+
 /** "on weekdays", "at weekends", "every day" or "on Mon and Wed". */
 export function describeDays(days: number[]): string {
   const set = [...new Set(days)].toSorted((a, b) => a - b);

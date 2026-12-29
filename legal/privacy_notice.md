@@ -1,6 +1,6 @@
 # Privacy notice
 
-Version 6 · updated 21 December 2026
+Version 7 · updated 29 December 2026
 
 Meadow helps you keep the app time limits you choose, with the help of friends you trust (your Bumblebees). This notice explains what Meadow collects, why, who can see it, and the choices you have. We've tried to keep it short and plain.
 
@@ -16,6 +16,7 @@ Meadow is an open-source project. Its source code is public at github.com/PCOffl
 - **Your list of installed apps,** used to let you pick apps to limit.
 - **Time on the websites you limit,** measured while they're open, for the last 8 days. Only the sites you added are measured; no other site is recorded.
 - **Your approximate location, only if you turn on the weather in the sky.** Meadow asks Android for your rough location (never your precise one), rounds it to about 11 km, and asks Open-Meteo for the weather there (see below). It keeps only the weather and when it was read, never where. Turn it off in Settings, or take the location permission away, and it stops.
+- **Your chat key.** Your phone makes the key that opens your end-to-end encrypted chats (see below), and keeps it in a file that Android backups leave out. Google Play services backs the key up with Block Store, so that a new phone set up from your old one, or from its Google backup, can open your chats. Block Store keeps the key on your phone, for moving to a new phone. It copies the key to your Google account only when your phone has a screen lock, and then it encrypts the copy with that screen lock. Meadow's servers never get this key. Deleting your account deletes it from your phone and from Block Store.
 - **Your settings and protection status:** whether strict mode is on, which permissions Meadow has, and battery settings. Nobody else can see them.
 
 ## What Meadow stores online, and why
@@ -27,6 +28,7 @@ Meadow is an open-source project. Its source code is public at github.com/PCOffl
 | Your limits (the app's or website's name, minutes and allowed hours) | So they can't be loosened without a Bumblebee's yes. Your Bumblebees see them only if you turn that on |
 | Your limit presets, if you save any (a name you choose, and a limit's minutes, allowed hours and breaks) | So you can start any app's limit from one, also on a new phone. Only you see them, until you share one in a chat |
 | Requests, answers, and chat messages, including photos and GIFs you send. A request includes how long you've used that app today and how much today allows. A request to change a limit also includes that limit as it is when you ask | So you and your Bumblebees can talk and decide, and see what a change changes |
+| The public key of each person in a chat | So each phone can encrypt messages to the other person. A public key can't open messages |
 | Today's screen time, and today's top apps with their minutes, each shared on its own | So your Bumblebees can see how you're doing. **Optional, off unless you turn it on** |
 | Your progress: this week's screen time compared with last week's, how many weeks in a row it went down, and on how many of the last 7 days you kept your limits | So your Bumblebees can see how you're doing over time. **Optional, off unless you turn it on** |
 | When your phone last checked in | So Meadow can tell your Bumblebees, without details, if it may have stopped working. Only Meadow's servers read it |
@@ -44,6 +46,7 @@ We don't sell your data, show ads, or use analytics or tracking tools.
 - **Nobody** sees your settings, strict mode or protection status.
 - **Anything you share yourself,** such as your stats or a commitment, goes only where you send it.
 - **People you chat with** see the messages, photos and GIFs in that chat.
+- **Nobody else, not even Meadow's servers,** can read the messages you write or the photos and GIFs you send in a chat, once both of you have a version of Meadow that encrypts them. They're end-to-end encrypted: our servers store and pass on only an encrypted copy, which only your chat key and the other person's can open. Requests, answers, shared limits and presets, and Meadow's own notes in a chat aren't end-to-end encrypted, so that Meadow's servers can act on them. Messages sent before both of you had that version stay as they were sent.
 
 ## Where your data is kept
 
@@ -52,6 +55,8 @@ Meadow uses Google Firebase (Authentication, Cloud Firestore, Cloud Functions, C
 If you ask for a sign-in link, Firebase emails it to you.
 
 Your phone keeps a copy of the chat photos and GIFs it has shown, so they open quickly, until you sign out.
+
+A notification of an end-to-end encrypted message carries the encrypted copy. Your phone opens it to show the words. A message too long to fit in a notification shows only "New message".
 
 If you turn on the weather in the sky, your phone asks Open-Meteo (open-meteo.com) for the weather at your rounded location, at most every half an hour while Meadow is open. Open-Meteo sees that rounded location and your IP address, as with any website; Meadow's own servers never see either.
 
@@ -63,7 +68,7 @@ We keep your data until you delete it or your account. Turning off sharing today
 
 ## Your choices and rights
 
-- **See and download your data:** Settings → Download my data. You get one zip file: your data, plus the photos and GIFs in your chats. The data is written to a private folder only you can read, downloaded to your phone and then deleted from our systems. If it's never downloaded, it's deleted after a day.
+- **See and download your data:** Settings → Download my data. You get one zip file: your data, plus the photos and GIFs in your chats. Your phone opens the end-to-end encrypted messages, photos and GIFs that its key can open, and adds them. The data is written to a private folder only you can read, downloaded to your phone and then deleted from our systems. If it's never downloaded, it's deleted after a day.
 - **Correct it:** edit your profile at any time.
 - **Limit sharing:** Settings → Privacy.
 - **Delete everything:** Settings → Delete my account.

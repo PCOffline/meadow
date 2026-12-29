@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow.notifications
 
+import dev.pcoffline.meadow.enforcement.OpenNow
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
@@ -332,5 +333,16 @@ class NotifierTest {
         // The next use, after a break: said again.
         notifier.maybeWarn(using(9_000_000L))
         assertEquals(1, posted())
+    }
+
+    @Test
+    fun `a time approved ahead warns before its end, unless the app's own limit keeps it open`() {
+        val open = OpenNow(endsInMs = 5 * 60_000L)
+        notifier.maybeWarn(budget(usedMinutes = 10.0).copy(open = open.copy(staysOpen = true)))
+        assertEquals(0, posted())
+        notifier.maybeWarn(budget(usedMinutes = 40.0).copy(open = open))
+        val said = shadowOf(manager).allNotifications.single().extras
+        assertEquals("5m left on Demo\u00A0🌷", said.getCharSequence("android.title").toString())
+        assertEquals("The time you asked for on Demo ends soon. After that, your limit applies again.", said.getCharSequence("android.text").toString())
     }
 }

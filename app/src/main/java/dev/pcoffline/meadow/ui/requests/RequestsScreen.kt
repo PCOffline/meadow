@@ -2,6 +2,7 @@
 
 package dev.pcoffline.meadow.ui.requests
 
+import android.text.format.DateFormat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.LimitRequest
+import dev.pcoffline.meadow.data.OpenTime
 import dev.pcoffline.meadow.data.RequestStatus
 import dev.pcoffline.meadow.data.RequestType
 import dev.pcoffline.meadow.data.RestReason
@@ -50,6 +53,8 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.pcoffline.meadow.ui.LocalCelebrate
+import dev.pcoffline.meadow.ui.LocalNow
+import dev.pcoffline.meadow.ui.clockText
 import dev.pcoffline.meadow.ui.components.AppIcon
 import dev.pcoffline.meadow.ui.components.ErrorNote
 import dev.pcoffline.meadow.ui.components.FlowerAvatar
@@ -104,6 +109,7 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
             WeekIfApproved(request.proposed, request.previous, lines)
             LimitLines(lines, Modifier.padding(top = 8.dp), foldSame = request.previous != null)
         }
+        request.open?.let { open -> OpenRules(open, Modifier.padding(top = 6.dp)) }
         usageText(request)?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
@@ -160,7 +166,7 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
             ) { Text(stringResource(R.string.request_withdraw)) }
         }
         // Nobody answered in time: the same question again, ready to send or change.
-        if (mine && request.status == RequestStatus.EXPIRED && request.type == RequestType.EXTRA_TIME && request.packageName != null) {
+        if (mine && request.status == RequestStatus.EXPIRED && (request.type == RequestType.EXTRA_TIME || request.open != null) && request.packageName != null) {
             TextButton(onClick = { askingAgain = true }, modifier = Modifier.padding(top = 4.dp)) {
                 Text(stringResource(R.string.request_ask_again))
             }
@@ -168,7 +174,14 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
     }
 
     if (askingAgain) {
-        AskForTimeDialog(request.packageName, onDismiss = { askingAgain = false }, initialMinutes = request.minutes, initialMessage = request.message)
+        AskForTimeDialog(
+            request.packageName,
+            onDismiss = { askingAgain = false },
+            // For a time to come, only its hours are the same again: now keeps its usual start.
+            initialMinutes = if (request.open == null) request.minutes else DEFAULT_ASK,
+            initialMessage = request.message,
+            initialOpen = request.open,
+        )
     }
     deciding?.let { approve ->
         DecideDialog(request, approve, onDismiss = { deciding = null }) { note, minutes ->
@@ -179,6 +192,20 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
         }
     }
 }
+
+/** What holds the app back in a time to come: its own total and breaks, or nothing. */
+@Composable
+private fun OpenRules(open: OpenTime, modifier: Modifier = Modifier) {
+    val lines = listOfNotNull(
+        open.totalMinutes?.let { stringResource(R.string.request_open_total, minutesText(it)) },
+        open.breaks?.let { stringResource(R.string.request_open_breaks, minutesText(it.afterMinutes), minutesText(it.restMinutes)) },
+    ).ifEmpty { listOf(stringResource(R.string.request_open_free)) }
+    Column(modifier) { lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) } }
+}
+
+/** The shorter times that a Bumblebee can give for a time to come of [minutes], and all of it. */
+private fun shorterTimes(minutes: Int): List<Int> =
+    listOf(30, 60, 120, 180, 240, 360, 480, 720).filter { it < minutes }.takeLast(3) + minutes
 
 /** How the day stood when they asked: "Used 45m of 1h today". */
 @Composable
@@ -205,7 +232,8 @@ private fun StatusPill(status: RequestStatus) {
 private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () -> Unit, onConfirm: (String, Int?) -> Unit) {
     var note by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableIntStateOf(request.minutes) }
-    val extraTime = request.type == RequestType.EXTRA_TIME
+    val open = request.open
+    val timed = request.type == RequestType.EXTRA_TIME || open != null
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -215,14 +243,17 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(requestSummary(request).replaceFirstChar { it.uppercase() })
+                open?.let { OpenRules(it) }
                 usageText(request)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                if (approve && extraTime) {
+                if (approve && timed) {
                     Text(stringResource(R.string.request_decide_less), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (listOf(5, 10, 15, 30, 60).filter { it < request.minutes } + request.minutes).forEach {
-                            FilterChip(selected = minutes == it, onClick = { minutes = it }, label = { Text(minutesText(it)) })
+                        val choices = if (open != null) shorterTimes(request.minutes) else listOf(5, 10, 15, 30, 60).filter { it < request.minutes } + request.minutes
+                        choices.forEach {
+                            val label = if (open != null) stringResource(R.string.request_decide_until, clockText(open.copy(minutes = it).to)) else minutesText(it)
+                            FilterChip(selected = minutes == it, onClick = { minutes = it }, label = { Text(label) })
                         }
                     }
                 }
@@ -236,7 +267,7 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(note, if (approve && extraTime) minutes else null) }) {
+            TextButton(onClick = { onConfirm(note, if (approve && timed) minutes else null) }) {
                 Text(stringResource(if (approve) R.string.request_say_yes else R.string.action_send))
             }
         },
@@ -248,16 +279,23 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
  * Lets someone ask their Bumblebees for extra minutes on a limited app, starting from
  * [initialMinutes] and [initialMessage]. The ask is for what rests the app ([AppBudget.askReasons]),
  * so each place that opens it asks for the same (#254). The app's [budget] is read from the
- * engine unless it is given: the rest screen gives the one that it shows.
+ * engine unless it is given: the rest screen gives the one that it shows. Later asks to open the
+ * app in a time to come instead; with [initialOpen] the dialog starts there, with that time's hours.
  */
 @Composable
 fun AskForTimeDialog(
     packageName: String?,
     onDismiss: () -> Unit,
-    initialMinutes: Int = 15,
+    initialMinutes: Int = DEFAULT_ASK,
     initialMessage: String = "",
+    initialOpen: OpenTime? = null,
     budget: AppBudget? = null,
 ) {
+    val now = LocalNow.current()
+    val is24 = DateFormat.is24HourFormat(LocalContext.current)
+    var later by rememberSaveable { mutableStateOf(initialOpen != null) }
+    var draft by rememberSaveable(stateSaver = LaterDraft.Saver) { mutableStateOf(LaterDraft.starting(now, is24, initialOpen)) }
+    val grants by AppGraph.store.grants.collectAsStateWithLifecycle()
     val limits by AppGraph.store.limits.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf(packageName ?: limits.firstOrNull()?.packageName) }
     var minutes by rememberSaveable { mutableIntStateOf(initialMinutes) }
@@ -267,8 +305,8 @@ fun AskForTimeDialog(
     // Limits may arrive after the dialog opens, so fall back to the first one once they do.
     val limit: AppLimit? = limits.firstOrNull { it.packageName == selected } ?: limits.firstOrNull().takeIf { packageName == null }
     val asked = stringResource(R.string.ask_sent)
-    // One open question per app: say so now rather than after they've written it.
-    val pendingFlow = remember(limit?.packageName) { limit?.packageName?.let(::pendingRequestFor) ?: flowOf(null) }
+    // One open question per app, for now and for later: say so now rather than after they've written it.
+    val pendingFlow = remember(limit?.packageName, later) { limit?.packageName?.let { pendingRequestFor(it, later) } ?: flowOf(null) }
     val waiting by pendingFlow.collectAsStateWithLifecycle(null)
     // Read off the main thread: a budget can read the usage log.
     val read by produceState(budget?.let(::BudgetRead), limit?.packageName, budget) {
@@ -278,10 +316,11 @@ fun AskForTimeDialog(
         }
     }
     val reasons = read?.budget?.askReasons.orEmpty()
+    val approved = grants.filter { it.packageName == limit?.packageName }.mapNotNull { it.open }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(askTitle(reasons.firstOrNull()))) },
+        title = { Text(stringResource(if (later) R.string.ask_title_later else askTitle(reasons.firstOrNull()))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (packageName == null) {
@@ -299,10 +338,18 @@ fun AskForTimeDialog(
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
-                Text(stringResource(askHowMuch(reasons.firstOrNull())), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5, 10, 15, 30, 60).forEach {
-                        FilterChip(selected = minutes == it, onClick = { minutes = it }, label = { Text(minutesText(it)) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !later, onClick = { later = false }, label = { Text(stringResource(R.string.ask_when_now)) })
+                    FilterChip(selected = later, onClick = { later = true }, label = { Text(stringResource(R.string.ask_when_later)) })
+                }
+                if (later) {
+                    OpenLaterForm(draft, limit?.appName.orEmpty(), approved) { draft = it }
+                } else {
+                    Text(stringResource(askHowMuch(reasons.firstOrNull())), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(5, 10, 15, 30, 60).forEach {
+                            FilterChip(selected = minutes == it, onClick = { minutes = it }, label = { Text(minutesText(it)) })
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -318,12 +365,20 @@ fun AskForTimeDialog(
         },
         confirmButton = {
             TextButton(
-                // Sent once the reason is known, so that a yes opens the app.
-                enabled = limit != null && waiting == null && !action.busy && read != null,
+                // For now, sent once the reason is known, so that a yes opens the app.
+                enabled = limit != null && waiting == null && !action.busy &&
+                    if (later) draft.problem(is24, now, approved) == null else read != null,
                 onClick = {
                     val l = limit ?: return@TextButton
                     action.run(successMessage = asked, onSuccess = onDismiss) {
-                        AppGraph.requests.create(
+                        if (later) AppGraph.requests.create(
+                            type = RequestType.OPEN_LATER,
+                            message = message,
+                            packageName = l.packageName,
+                            appName = l.appName,
+                            open = draft.open(is24),
+                            approverIds = BeePicks.commit(picks.value),
+                        ) else AppGraph.requests.create(
                             type = RequestType.EXTRA_TIME,
                             message = message,
                             packageName = l.packageName,
@@ -357,6 +412,9 @@ private fun askHowMuch(reason: RestReason?): Int = when (reason) {
     RestReason.BREAK -> R.string.ask_open_for
     else -> R.string.ask_how_much
 }
+
+/** The minutes that an ask for now starts with. */
+private const val DEFAULT_ASK = 15
 
 /** An app's budget as the ask read it: null when it has none, such as an app that is never limited. */
 private class BudgetRead(val budget: AppBudget?)

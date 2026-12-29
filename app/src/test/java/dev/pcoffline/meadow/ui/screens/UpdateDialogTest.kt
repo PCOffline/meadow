@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -23,6 +24,7 @@ import dev.pcoffline.meadow.update.ReleaseNotes
 import dev.pcoffline.meadow.update.UpdatePrompt
 import dev.pcoffline.meadow.update.Updater
 import dev.pcoffline.meadow.update.Version
+import dev.pcoffline.meadow.update.VersionNotes
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -95,6 +97,29 @@ class UpdateDialogTest : ScreenTest() {
     }
 
     @Test
+    fun `each missed version shows its notes under its own heading, newest first`() {
+        val fixes = ReleaseNotes.parse("<!-- for people: start -->\n### Stability\n- The garden opens at once. (#7)\n<!-- for people: end -->")
+        dialog(UpdatePhase.Ready, update.copy(missed = listOf(
+            VersionNotes(Version(0, 6, 1), "", fixes),
+            VersionNotes(Version(0, 6, 0), "• A new flower", null),
+        )))
+        val tops = listOf("0.7.0", "0.6.1", "0.6.0").map {
+            compose.onNode(hasText(text(R.string.update_version, it)) and isHeading()).fetchSemanticsNode().positionInRoot.y
+        }
+        assertEquals(tops.sorted(), tops)
+        compose.onNodeWithText("You can now give an app a break after some use in a row").assertExists()
+        compose.onNodeWithText("•  The garden opens at once.").assertExists()
+        compose.onNodeWithText("• A new flower").assertExists()
+        assertAccessible(requireHeading = false)
+    }
+
+    @Test
+    fun `with one missed version, its notes have no version heading`() {
+        dialog(UpdatePhase.Ready)
+        node(R.string.update_version, "0.7.0").assertDoesNotExist()
+    }
+
+    @Test
     fun `a highlight with no picture shows its title alone`() {
         dialog(UpdatePhase.Ready, picture = { null })
         compose.onNodeWithText("You can now give an app a break after some use in a row").assertExists()
@@ -155,10 +180,10 @@ class UpdateDialogTest : ScreenTest() {
         node(R.string.update_close).assertExists()
     }
 
-    private fun release(): ByteArray = JSONObject()
+    private fun release(): ByteArray = JSONArray().put(JSONObject()
         .put("tag_name", "v99.0.0")
         .put("body", body)
-        .put("assets", JSONArray().put(JSONObject().put("name", "meadow.apk").put("browser_download_url", "https://example.com/meadow.apk").put("size", 1000)))
+        .put("assets", JSONArray().put(JSONObject().put("name", "meadow.apk").put("browser_download_url", "https://example.com/meadow.apk").put("size", 1000))))
         .toString().toByteArray()
 
     @Test

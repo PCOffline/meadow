@@ -1,5 +1,7 @@
 package dev.pcoffline.meadow.enforcement
 
+import java.time.ZonedDateTime
+import dev.pcoffline.meadow.data.OpenTime
 import android.app.Application
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStats
@@ -341,5 +343,82 @@ class EngineBudgetsTest {
         store.setGrants(listOf(Grant("g1", APP, 10, Days.todayKey())))
         assertTrue(engine.budget(APP)!!.breakLeftMs!! < 30 * 60_000L)
         engine.setForeground(null)
+    }
+
+    /** A time approved ahead that started [ago] minutes ago (or starts later, when negative), for [minutes]. */
+    private fun opened(ago: Long, minutes: Int, total: Int? = null, breaks: Breaks? = null): Grant {
+        val start = ZonedDateTime.now().minusMinutes(ago)
+        val day = Days.key(start.toLocalDate())
+        return Grant("o$ago", APP, 0, day, atMillis = 1L, open = OpenTime(day, start.hour * 60 + start.minute, minutes, total, breaks))
+    }
+
+    /** [APP] on screen from [seconds] ago until now, as the log says. */
+    private fun onScreenFor(seconds: Long) = shadowOf(app.getSystemService(UsageStatsManager::class.java))
+        .addEvent(APP, System.currentTimeMillis() - seconds * 1000, UsageEvents.Event.ACTIVITY_RESUMED)
+
+    private val neverOpen = Schedule((1..7).associateWith { emptyList<TimeWindow>() })
+
+    @Test
+    fun `a time approved ahead opens the app over every limit, cap and break, until it ends`() {
+        androidToday(APP, 40)
+        val cap = TimeCap((1..7).toList(), 0, 1440, 10)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 30, 30, schedule = neverOpen, caps = listOf(cap), breaks = Breaks(1, 60))))
+        assertTrue(engine().budget(APP, forceRefresh = true)!!.exhausted)
+        store.setGrants(listOf(opened(ago = 30, minutes = 90), opened(ago = -120, minutes = 60)))
+        val open = engine.budget(APP)!!
+        assertFalse(open.exhausted)
+        assertTrue("${open.remainingMs}", open.remainingMs in 59 * 60_000L..60 * 60_000L)
+        assertFalse(open.open!!.staysOpen)
+        assertEquals(40 * 60_000L, open.usedTodayMs)
+        assertEquals(store.grants.value[1].open, open.opensLater)
+
+        // Ended, or not started: the limit holds.
+        store.setGrants(listOf(opened(ago = 90, minutes = 60), opened(ago = -5, minutes = 60)))
+        assertTrue(engine.budget(APP)!!.exhausted)
+        assertNull(engine.budget(APP)!!.open)
+    }
+
+    @Test
+    fun `when its own total is used up, the limit holds again`() {
+        onScreenFor(seconds = 150)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = neverOpen)))
+        store.setGrants(listOf(opened(ago = 30, minutes = 90, total = 5)))
+        val left = engine().budget(APP, forceRefresh = true)!!.open!!.totalLeftMs!!
+        assertTrue("$left", left in 140_000L..150_000L)
+        store.setGrants(listOf(opened(ago = 30, minutes = 90, total = 2)))
+        val spent = engine.budget(APP)!!
+        assertNull(spent.open)
+        assertTrue(spent.exhausted)
+    }
+
+    @Test
+    fun `its own breaks count use from its start`() {
+        onScreenFor(seconds = 150)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = neverOpen)))
+        store.setGrants(listOf(opened(ago = 30, minutes = 90, breaks = Breaks(2, 15))))
+        assertTrue(engine().budget(APP, forceRefresh = true)!!.restingByBreak)
+        // Started this minute: the use before it doesn't count.
+        store.setGrants(listOf(opened(ago = 0, minutes = 90, breaks = Breaks(2, 15))))
+        assertFalse(engine.budget(APP)!!.exhausted)
+    }
+
+    @Test
+    fun `a break that outlasts a time approved ahead opens the app when its own limit does`() {
+        onScreenFor(seconds = 150)
+        val hour = Breaks(2, 60)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = neverOpen)))
+        store.setGrants(listOf(opened(ago = 30, minutes = 35, breaks = hour)))
+        val past = engine().budget(APP, forceRefresh = true)!!
+        assertTrue(past.restingByBreak)
+        assertNull("its hours never open", past.wakesInMs)
+
+        // The time approved ahead is still on when the break ends.
+        store.setGrants(listOf(opened(ago = 30, minutes = 120, breaks = hour)))
+        assertEquals(0L, engine.budget(APP)!!.closedAfterRestMs)
+
+        // Nothing of its own rests the app then.
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 300, 0)))
+        store.setGrants(listOf(opened(ago = 30, minutes = 35, breaks = hour)))
+        assertEquals(0L, engine.budget(APP)!!.closedAfterRestMs)
     }
 }

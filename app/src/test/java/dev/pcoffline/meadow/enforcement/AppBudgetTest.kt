@@ -372,4 +372,31 @@ class AppBudgetTest {
         val neverChanges = AppBudget(AppLimit("app", "App", 0, 0), 0, 0, 0, 0, untilScheduleChangeMs = Long.MAX_VALUE / 2)
         assertEquals(emptyList<RestReason>(), neverChanges.askReasons)
     }
+
+    @Test
+    fun `a time approved ahead stands in for the limits, and what the day allows stays as it was`() {
+        val b = budget(usedToday = 45 * minute).copy(open = OpenNow(endsInMs = 120 * minute))
+        assertFalse(b.exhausted)
+        assertEquals(120 * minute, b.remainingMs)
+        assertEquals(emptyList<RestReason>(), b.askReasons)
+        assertEquals(45 * minute, b.allowedTodayMs)
+        assertEquals(0f, b.usedFraction)
+        // Its own total comes first when it is less than what is left.
+        val total = b.copy(open = OpenNow(endsInMs = 120 * minute, totalLeftMs = 15 * minute, usedMs = 45 * minute))
+        assertEquals(15 * minute, total.remainingMs)
+        assertEquals(0.75f, total.usedFraction)
+    }
+
+    @Test
+    fun `on a break in a time approved ahead, the app rests for that break`() {
+        val own = Breaks(30, 15)
+        val b = budget(usedToday = 45 * minute).copy(
+            open = OpenNow(endsInMs = 120 * minute, breaks = own), breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 15 * minute,
+        )
+        assertTrue(b.exhausted)
+        assertTrue(b.restingByBreak)
+        assertEquals(listOf(RestReason.BREAK), b.askReasons)
+        assertEquals(own, b.breaksNow)
+        assertEquals(null, budget().breaksNow)
+    }
 }

@@ -1,5 +1,12 @@
 package dev.pcoffline.meadow.showcase
 
+import dev.pcoffline.meadow.ui.requests.OpenLaterForm
+import dev.pcoffline.meadow.ui.requests.LaterDraft
+import dev.pcoffline.meadow.ui.LocalNow
+import dev.pcoffline.meadow.enforcement.OpenNow
+import dev.pcoffline.meadow.data.OpenTime
+import dev.pcoffline.meadow.data.Days
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.fillMaxWidth
 import dev.pcoffline.meadow.ui.components.MeadowCard
 import android.os.Bundle
@@ -506,6 +513,33 @@ private object Demo {
         capFrom = (14 * 60).takeIf { reason == RestReason.CAP }, capTo = (18 * 60).takeIf { reason == RestReason.CAP },
     )
 
+    /** Ana asks to open YouTube the day after tomorrow, from 00:00 to 03:00. */
+    fun openLater(today: LocalDate, total: Int? = null, breaks: Breaks? = null) = DemoGarden.askFromAna.copy(
+        id = "r9", type = RequestType.OPEN_LATER, packageName = "demo.youtube", appName = "YouTube", minutes = 180, message = "The final is on then",
+        usedMinutes = 52, allowedMinutes = 60, open = nightAfterNext(today).copy(totalMinutes = total, breaks = breaks),
+    )
+
+    fun nightAfterNext(today: LocalDate) = OpenTime(Days.key(today.plusDays(2)), 0, 180)
+
+    /** Apps with a time approved ahead: TikTok's is to come, YouTube's is on, Instagram's has a total, News is on its break. */
+    fun openGarden(today: LocalDate) = DemoGarden.garden.let { g ->
+        g.copy(
+            budgets = g.budgets.map { b ->
+                when (b.limit.packageName) {
+                    "demo.tiktok" -> b.copy(opensLater = nightAfterNext(today))
+                    "demo.youtube" -> b.copy(open = OpenNow(endsInMs = 120 * MIN))
+                    "demo.instagram" -> b.copy(open = OpenNow(endsInMs = 120 * MIN, totalLeftMs = 40 * MIN, usedMs = 20 * MIN))
+                    "demo.news" -> b.copy(open = OpenNow(endsInMs = 120 * MIN, breaks = Breaks(30, 15)), breakLeftMs = 0, breakUntilMillis = now + 10 * MIN)
+                    else -> b
+                }
+            },
+        )
+    }
+
+    fun restOpensLater(today: LocalDate) = rest.copy(budget = DemoGarden.tiktok.copy(opensLater = nightAfterNext(today)))
+    val restOpen get() = rest.copy(budget = DemoGarden.tiktok.copy(open = OpenNow(endsInMs = 120 * MIN)))
+    val restOpenTotal get() = rest.copy(budget = DemoGarden.tiktok.copy(open = OpenNow(endsInMs = 120 * MIN, totalLeftMs = 40 * MIN, usedMs = 20 * MIN)))
+
     val restAsked get() = rest.copy(pendingRequest = DemoGarden.waitingAsk)
     val restYes get() = rest.copy(budget = DemoGarden.tiktok.copy(bonusTodayMinutes = 15))
     val restEmergency get() = rest.copy(budget = DemoGarden.tiktok.copy(emergencyUntilMillis = now + 30 * MIN))
@@ -530,6 +564,9 @@ internal object Scenarios {
         Scenario("Garden", "Setup unfinished") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, d.garden.copy(essentialsReady = false)) } },
         Scenario("Garden", "Battery saver may stop Meadow") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, d.garden.copy(batteryRestricted = true)) } },
         Scenario("Garden", "Breaks: one app in a use, one on a break") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, Demo.breaksGarden) } },
+        Scenario("Garden", "Times approved ahead: to come, on, with a total, on a break") {
+            WithTabs(Tab.GARDEN) { GardenContent(d.robin, Demo.openGarden(LocalNow.current().toLocalDate())) }
+        },
         Scenario("Garden", "Emergency unlock on") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, Demo.emergencyGarden) } },
         Scenario("Garden", "Loading") { WithTabs(Tab.GARDEN) { GardenContent(d.robin, GardenState()) } },
     ) + Weather.entries.filter { it != Weather.CLEAR }.map { weather ->
@@ -592,6 +629,12 @@ internal object Scenarios {
         Scenario("People", "More time this week") { ChangeDemo(Demo.askFor(RestReason.WEEK)) },
         Scenario("People", "Open outside its hours") { ChangeDemo(Demo.askFor(RestReason.HOURS)) },
         Scenario("People", "More time in a cap") { ChangeDemo(Demo.askFor(RestReason.CAP)) },
+        Scenario("People", "Open later, with no rules") { ChangeDemo(Demo.openLater(LocalNow.current().toLocalDate())) },
+        Scenario("People", "Open later, with a total and breaks") { ChangeDemo(Demo.openLater(LocalNow.current().toLocalDate(), 60, Breaks(30, 15))) },
+        Scenario("People", "Ask for later, as it starts") { OpenLaterDemo() },
+        Scenario("People", "Ask for later, past midnight with a total and breaks") { OpenLaterDemo(OpenTime("", 23 * 60, 120, 60, Breaks(30, 15))) },
+        Scenario("People", "Ask for later, a time that has passed") { OpenLaterDemo(OpenTime("", 0, 180), today = true) },
+        Scenario("People", "Ask for later, a time already open") { OpenLaterDemo(OpenTime("", 0, 180), open = true) },
         Scenario("People", "An end to a break") { ChangeDemo(Demo.askFor(RestReason.BREAK)) },
         Scenario("Chats", "A shared limit, with its week") {
             Page { ChatContent(d.robin, d.chat, listOf(Demo.limitCard(Demo.youtubeWithHours, LimitCardMode.SHARED))) }
@@ -702,6 +745,9 @@ internal object Scenarios {
         Scenario("Resting app", "A Bumblebee approved more this week") { RestContent("demo.tiktok", Demo.restYesWeek) },
         Scenario("Resting app", "A Bumblebee approved it outside its hours") { RestContent("demo.tiktok", Demo.restYesHours) },
         Scenario("Resting app", "A Bumblebee approved more in a cap") { RestContent("demo.tiktok", Demo.restYesCap) },
+        Scenario("Resting app", "A time approved ahead is to come") { RestContent("demo.tiktok", Demo.restOpensLater(LocalNow.current().toLocalDate())) },
+        Scenario("Resting app", "A time approved ahead is on") { RestContent("demo.tiktok", Demo.restOpen) },
+        Scenario("Resting app", "A time approved ahead is on, with a total") { RestContent("demo.tiktok", Demo.restOpenTotal) },
         Scenario("Resting app", "Asked, waiting") { RestContent("demo.tiktok", Demo.restAsked) },
         Scenario("Resting app", "No Bumblebees") { RestContent("demo.tiktok", d.rest.copy(hasBumblebees = false)) },
         Scenario("Resting app", "Signed out") { RestContent("demo.tiktok", d.rest.copy(signedIn = false)) },
@@ -731,6 +777,7 @@ internal object Scenarios {
         Scenario("Update", "A release with a highlight") { UpdateDemo.Popup(UpdateDemo.highlight) },
         Scenario("Update", "A release with only fixes") { UpdateDemo.Popup(UpdateDemo.fixes) },
         Scenario("Update", "A release with no notable change") { UpdateDemo.Popup(UpdateDemo.stability) },
+        Scenario("Update", "Three missed versions") { UpdateDemo.Popup(UpdateDemo.missed) },
         Scenario("Update", "The picture can't load") { UpdateDemo.Popup(UpdateDemo.highlight, pictures = false) },
         Scenario("Update", "Downloading") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.Downloading(0.42f)) },
         Scenario("Update", "Android asks for permission") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.NeedsPermission) },
@@ -763,6 +810,22 @@ private fun ChatDemo(error: String? = null, request: LimitRequest = DemoGarden.r
 private fun ChangeDemo(request: LimitRequest) {
     WithTabs(Tab.PEOPLE) {
         PeopleContent(DemoGarden.robin, DemoGarden.people.copy(incomingRequests = listOf(request), incomingInvites = emptyList(), outgoingRequests = emptyList()))
+    }
+}
+
+/** The ask's form for a time to come, on a card: like [like], [today] if it says so, and with that time already [open]. */
+@Composable
+private fun OpenLaterDemo(like: OpenTime? = null, today: Boolean = false, open: Boolean = false) {
+    val now = LocalNow.current()
+    val is24 = DateFormat.is24HourFormat(LocalContext.current)
+    var draft by remember {
+        mutableStateOf(LaterDraft.starting(now, is24, like).let { if (today) it.copy(day = now.toLocalDate()) else it })
+    }
+    val approved = if (open) listOf(OpenTime(Days.key(now.toLocalDate().plusDays(1)), 60, 60)) else emptyList()
+    Page {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+            MeadowCard(Modifier.fillMaxWidth()) { OpenLaterForm(draft, "YouTube", approved) { draft = it } }
+        }
     }
 }
 

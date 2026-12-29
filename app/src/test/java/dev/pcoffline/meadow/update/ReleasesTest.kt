@@ -12,9 +12,11 @@ class ReleasesTest {
         draft: Boolean = false,
         prerelease: Boolean = false,
     ) = Releases.parse(
-        """{"tag_name":"$tag","name":"Spring","body":" New petals \n","html_url":"https://github.com/r","draft":$draft,
-           "prerelease":$prerelease,"assets":$assets,"author":{"login":"someone"},"unknown_field":1}""",
-    )
+        """[{"tag_name":"$tag","name":"Spring","body":" New petals \n","html_url":"https://github.com/r","draft":$draft,
+           "prerelease":$prerelease,"assets":$assets,"author":{"login":"someone"},"unknown_field":1}]""",
+    ).single()
+
+    private fun updateFrom(release: GitHubRelease, current: String) = Releases.updateFrom(listOf(release), current)
 
     @Test
     fun `versions parse with or without v, patch and pre-release`() {
@@ -34,7 +36,7 @@ class ReleasesTest {
 
     @Test
     fun `a newer release with an apk is offered, with its checksum`() {
-        val update = Releases.updateFrom(release(), current = "1.1.9")
+        val update = updateFrom(release(), current = "1.1.9")
         assertNotNull(update)
         update!!
         assertEquals(Version(1, 2, 0), update.version)
@@ -87,18 +89,43 @@ class ReleasesTest {
 
     @Test
     fun `nothing is offered when current, older, unparseable, draft or pre-release`() {
-        assertNull(Releases.updateFrom(release(), current = "1.2.0"))
-        assertNull(Releases.updateFrom(release(), current = "1.3.0"))
-        assertNull(Releases.updateFrom(release(tag = "nightly"), current = "1.0.0"))
-        assertNull(Releases.updateFrom(release(), current = "dev"))
-        assertNull(Releases.updateFrom(release(draft = true), current = "1.0.0"))
-        assertNull(Releases.updateFrom(release(prerelease = true), current = "1.0.0"))
+        assertNull(updateFrom(release(), current = "1.2.0"))
+        assertNull(updateFrom(release(), current = "1.3.0"))
+        assertNull(updateFrom(release(tag = "nightly"), current = "1.0.0"))
+        assertNull(updateFrom(release(), current = "dev"))
+        assertNull(updateFrom(release(draft = true), current = "1.0.0"))
+        assertNull(updateFrom(release(prerelease = true), current = "1.0.0"))
+    }
+
+    @Test
+    fun `an update has the notes of each missed version, newest first`() {
+        fun notes(line: String) = "<!-- for people: start -->\n### New\n- $line (#1)\n<!-- for people: end -->"
+        // GitHub sorts by date: a patch of an older version can come first.
+        val releases = listOf(
+            release("v1.9.1").copy(body = notes("Rain")),
+            release("v1.10.0").copy(body = notes("Snow")),
+            release("v1.11.0", draft = true),
+            release("v1.10.0-beta.1", prerelease = true),
+            release("v1.9.0", assets = "[]").copy(body = "* feat: wind by @sam in #2"),
+            release("v1.8.0").copy(body = notes("Sun")),
+            release("v1.7.0").copy(body = notes("Moon")),
+        )
+        val update = Releases.updateFrom(releases, current = "1.8.0")!!
+        assertEquals(Version(1, 10, 0), update.version)
+        assertEquals("New\n• Snow", update.notes)
+        assertEquals(listOf(Version(1, 9, 1), Version(1, 9, 0)), update.missed.map { it.version })
+        assertEquals(listOf("New\n• Rain", "• Wind"), update.missed.map { it.text })
+        assertEquals(listOf(NoteSection("New", listOf("Rain"))), update.missed[0].notes?.sections)
+        assertNull(update.missed[1].notes)
+        // One version behind: only that version's notes.
+        assertEquals(emptyList<VersionNotes>(), Releases.updateFrom(releases, current = "1.9.1")!!.missed)
+        assertNull(Releases.updateFrom(releases, current = "1.10.0"))
     }
 
     @Test
     fun `releases without an apk are skipped, and meadow apks are preferred`() {
-        assertNull(Releases.updateFrom(release(assets = """[{"name":"notes.txt","browser_download_url":"u"}]"""), "1.0.0"))
-        val update = Releases.updateFrom(
+        assertNull(updateFrom(release(assets = """[{"name":"notes.txt","browser_download_url":"u"}]"""), "1.0.0"))
+        val update = updateFrom(
             release(
                 assets = """[{"name":"other.apk","browser_download_url":"https://x/other"},
                     {"name":"Meadow-1.2.0.apk","browser_download_url":"https://x/meadow"}]""",
@@ -186,13 +213,13 @@ class ReleasesTest {
                 GitHubAsset("notes.txt", "https://example.com/notes.txt", 1),
             ),
         )
-        val update = Releases.updateFrom(release, "1.0.0")!!
+        val update = updateFrom(release, "1.0.0")!!
         assertEquals("https://example.com/meadow.apk", update.apkUrl)
         assertEquals(null, update.sha256)
         assertEquals("", update.notes)
-        assertEquals(null, Releases.updateFrom(release.copy(assets = listOf(GitHubAsset("notes.txt", "u", 1))), "1.0.0"))
-        assertEquals(null, Releases.updateFrom(release.copy(tag = "nightly"), "1.0.0"))
-        assertEquals(null, Releases.updateFrom(release, "not a version"))
-        assertEquals(null, Releases.updateFrom(release.copy(prerelease = true), "1.0.0"))
+        assertEquals(null, updateFrom(release.copy(assets = listOf(GitHubAsset("notes.txt", "u", 1))), "1.0.0"))
+        assertEquals(null, updateFrom(release.copy(tag = "nightly"), "1.0.0"))
+        assertEquals(null, updateFrom(release, "not a version"))
+        assertEquals(null, updateFrom(release.copy(prerelease = true), "1.0.0"))
     }
 }

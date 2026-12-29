@@ -82,19 +82,23 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val remaining = budget.remainingMs
         if (remaining <= 0 || remaining == Long.MAX_VALUE || budget.emergency) return
         val threshold = warningPoint(remaining) ?: return
+        val breakFirst = budget.breakComesFirst && (budget.breakLeftMs ?: Long.MAX_VALUE) <= remaining
+        // The end of a time approved ahead is no news when the app's own limit keeps it open.
+        if (budget.open?.staysOpen == true && !breakFirst) return
         val today = Days.todayKey()
         // Extra time from a Bumblebee changes the allowance, and earns its own reminders.
         // Each cap's hours earn their own reminders, and so does each use before a break.
-        val breakFirst = budget.breakComesFirst && (budget.breakLeftMs ?: Long.MAX_VALUE) <= remaining
+        // A time approved ahead has reminders of its own too.
         val key = "${budget.limit.packageName}|$today|$threshold|${budget.dailyAllowedMs}/${budget.weeklyAllowedMs}|${budget.cap?.from}" +
-            if (breakFirst) "|break${budget.useStartedAt}" else ""
+            (if (budget.open != null) "|open" else "") + if (breakFirst) "|break${budget.useStartedAt}" else ""
         val warned = store.warnedKeys
         if (key in warned) return
         store.warnedKeys = warned.filter { it.contains("|$today|") }.toSet() + key
         val app = budget.limit.appName
         val title = if (breakFirst) R.string.notify_warning_title_break else R.string.notify_warning_title
         val body = when {
-            breakFirst -> context.getString(R.string.notify_warning_body_break, res.minutesText(budget.limit.breaks?.restMinutes ?: 0))
+            breakFirst -> context.getString(R.string.notify_warning_body_break, res.minutesText(budget.breaksNow?.restMinutes ?: 0))
+            budget.open != null -> context.getString(R.string.notify_warning_body_open, app)
             budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)
             budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> {
                 // When the hours are closed after the cap, it doesn't open when the cap ends.

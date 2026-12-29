@@ -12,6 +12,7 @@ import dev.pcoffline.meadow.ui.update.UpdatePhase
 import dev.pcoffline.meadow.update.AvailableUpdate
 import dev.pcoffline.meadow.update.ReleaseNotes
 import dev.pcoffline.meadow.update.Version
+import dev.pcoffline.meadow.update.VersionNotes
 
 /** The update pop-up in each of its states, with real release notes and a picture from #223's story. */
 internal object UpdateDemo {
@@ -54,6 +55,9 @@ internal object UpdateDemo {
         "0.7.1",
         "<!-- for people: start -->\nImproved stability and performance.\n\n<!-- for people: end -->",
     )
+
+    /** A phone on 0.6.1, three versions behind. */
+    val missed = stability.copy(missed = listOf(highlight, fixes).map { VersionNotes(it.version, it.notes, it.releaseNotes) })
 
     /** The pop-up over the page colour, as over the garden. [pictures] off: the picture can't load. */
     @Composable

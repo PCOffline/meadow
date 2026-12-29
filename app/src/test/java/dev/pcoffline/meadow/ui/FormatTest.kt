@@ -133,4 +133,15 @@ class FormatTest {
         assertEquals("30m a day, a break after 30m, for 1h", res.limitText(limit))
         assertEquals("a break after 45m, for 1h 30m", res.limitText(0, 0, breaks = dev.pcoffline.meadow.data.Breaks(45, 90)))
     }
+
+    @Test
+    fun `a time to come says its day and its hours`() {
+        val wednesday = java.time.LocalDate.of(2026, 10, 14)
+        val open = dev.pcoffline.meadow.data.OpenTime("2026-10-14", 23 * 60, 120)
+        val hours = "${clockText(23 * 60)}\u2060–\u200B${clockText(60)}".replace(' ', '\u00A0')
+        assertEquals("Wed $hours", res.openTimeText(open, today = wednesday.minusDays(1)))
+        assertEquals("today $hours", res.openTimeText(open, today = wednesday))
+        val request = request(RequestType.OPEN_LATER, 120).copy(open = open)
+        assertEquals("Instagram open Wed $hours", res.requestSummary(request, today = wednesday.minusDays(1)))
+    }
 }

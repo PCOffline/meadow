@@ -49,6 +49,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - `data` and `usage` import nothing from `ui`. Put a value that both sides need in `data`.
 - With no local build, copy the `@OptIn` and the imports from a file that already uses the API.
   For example, `ModalBottomSheet` needs `@file:OptIn(ExperimentalMaterial3Api::class)`.
+- When you change the signature of a function, search all of `app/src` for its callers. Tests in
+  other files call it too, and one missed caller stops the whole test job from compiling.
 - Change the screen at once, before the server answers. `awaitWrite` can wait for seconds (`WRITE_TIMEOUT_MS`).
   When the write fails, show the failure and put back what the person entered.
 - Use `ActionState.run` for an action that runs once. It drops a call while it is busy, and the
@@ -71,8 +73,12 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - When a screen says when something opens or ends, check each other rule that applies at that time.
   The end of one limit opens an app only when no other limit rests it then. Test such a rule
   with random mixes of all limits against a plain step-by-step walk, as `OpeningTimesTest.kt` does.
+- Give an item in a lazy list a different key in each place where it can show. The list follows
+  its first visible item by key, so an item that moves takes the list with it.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
   edge case, find a device, a log or an Android source that produces it.
+- Put a zero-width space (`\u200B`) after the en dash of a range that can wrap. Android doesn't
+  break a line there, and splits "3:00 AM" inside "AM" when the range is too wide.
 
 ## Tests
 
@@ -101,6 +107,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   test, so that production code has no hooks for tests.
 - For a heuristic, such as a colour match or a ranking, write tests with real cases first. Then
   tune the heuristic until they pass.
+- Test a screen that reads several sources with each one arriving on its own, in the order that a
+  phone loads them. A test that gives all the data at once misses a list that opens in the wrong place.
 - Test an editor with several edits in a row, of different kinds, and check all of its state after
   each one. When a callback keeps the state of the first composition, only the first edit works.
 - Test each branch of the code that you add before the first push, also the edge cases that no

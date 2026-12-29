@@ -99,6 +99,6 @@ class ReleaseNotesTest {
             body = body,
             assets = listOf(GitHubAsset("meadow-0.7.0.apk", "https://example.com/m.apk")),
         )
-        assertEquals(ReleaseNotes.parse(body), Releases.updateFrom(release, "0.6.1")?.releaseNotes)
+        assertEquals(ReleaseNotes.parse(body), Releases.updateFrom(listOf(release), "0.6.1")?.releaseNotes)
     }
 }

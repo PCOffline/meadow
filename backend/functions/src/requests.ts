@@ -1,4 +1,4 @@
-import { type DocumentData, type DocumentReference, type DocumentSnapshot, FieldValue, Timestamp, type Transaction, type UpdateData } from "firebase-admin/firestore";
+import { type DocumentData, type DocumentReference, type DocumentSnapshot, FieldValue, type QueryDocumentSnapshot, Timestamp, type Transaction, type UpdateData } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { logger } from "firebase-functions/v2";
 import { inChunks } from "./chunks";
@@ -59,6 +59,15 @@ export interface RequestDoc {
   /** For extra time in a cap: the cap's hours, in minutes of the day. Null otherwise. */
   capFrom?: number | null;
   capTo?: number | null;
+  /**
+   * For a time to come: the day it starts on and from which minute, on the asker's clock, the
+   * moment that is (epoch millis), and the most use in it (null for all of it). It lasts [minutes],
+   * and its breaks are the ones above. Null for other requests, and missing on older ones.
+   */
+  openDay?: string | null;
+  openFrom?: number | null;
+  startsAt?: number | null;
+  totalMinutes?: number | null;
 }
 
 /** The reasons and cap hours a request for extra time keeps: each reason once, and a cap's hours only with a cap. */
@@ -68,8 +77,12 @@ export function askedReasons(input: { reasons?: RestReason[] | null; capFrom?: n
   return { reasons, capFrom: cap ? input.capFrom ?? null : null, capTo: cap ? input.capTo ?? null : null };
 }
 
-/** Whether a pending request has outlived [REQUEST_TTL_MS]. One still being written isn't. */
-export function isStale(createdAt: Timestamp | undefined | null, now: number): boolean {
+/**
+ * Whether a pending request has outlived [REQUEST_TTL_MS]. One still being written isn't. One for a
+ * time to come ([startsAt]) waits until that time starts instead.
+ */
+export function isStale(createdAt: Timestamp | undefined | null, now: number, startsAt?: number | null): boolean {
+  if (startsAt != null) return now >= startsAt;
   return createdAt != null && now - createdAt.toMillis() >= REQUEST_TTL_MS;
 }
 
@@ -83,6 +96,38 @@ export function isAroundToday(dayKey: string, now: number): boolean {
   const day = Date.parse(`${dayKey}T00:00:00Z`);
   const today = Math.floor(now / 86_400_000) * 86_400_000;
   return Number.isFinite(day) && Math.abs(day - today) <= 86_400_000;
+}
+
+/** How far ahead a time to come can start. */
+const OPEN_AHEAD_DAYS = 7;
+const DAY_MS = 24 * HOUR_MS;
+
+/** A time to come, in minutes of its asker's clock since 1970: two of them can be compared. */
+function openSpan(openDay: string, openFrom: number, minutes: number): { from: number; to: number } {
+  const from = Date.parse(`${openDay}T00:00:00Z`) / 60_000 + openFrom;
+  return { from, to: from + minutes };
+}
+
+/**
+ * Why a time to come can't be asked for, or null: it has started, it starts too far ahead, or its
+ * day and minute aren't the moment that `startsAt` says in any time zone.
+ */
+export function openProblem(r: { openDay: string; openFrom: number; startsAt: number }, now: number): string | null {
+  const ahead = openSpan(r.openDay, r.openFrom, 0).from * 60_000 - r.startsAt;
+  if (!(ahead >= -12 * HOUR_MS && ahead <= 14 * HOUR_MS)) return errors.badDate;
+  if (r.startsAt <= now) return errors.openTooSoon;
+  // An hour more, for a week in which the clocks change.
+  return r.startsAt - now > OPEN_AHEAD_DAYS * DAY_MS + HOUR_MS ? errors.openTooFar : null;
+}
+
+/** Whether one of these grants already opens the app in a part of the time asked for. */
+export function opensThen(grants: DocumentData[], r: { openDay: string; openFrom: number; minutes: number }): boolean {
+  const asked = openSpan(r.openDay, r.openFrom, r.minutes);
+  return grants.some((g) => {
+    if (typeof g.openDay !== "string") return false;
+    const open = openSpan(g.openDay, g.openFrom, g.openMinutes);
+    return open.from < asked.to && asked.from < open.to;
+  });
 }
 
 /** Who to ask: the chosen ones, which must all be the asker's Bumblebees, or all of them. */
@@ -120,6 +165,10 @@ function inboxCopy(id: string, r: RequestDoc, requesterFlower: string) {
     reasons: r.reasons ?? null,
     capFrom: r.capFrom ?? null,
     capTo: r.capTo ?? null,
+    openDay: r.openDay ?? null,
+    openFrom: r.openFrom ?? null,
+    startsAt: r.startsAt ?? null,
+    totalMinutes: r.totalMinutes ?? null,
     myDecision: null,
     createdAt: FieldValue.serverTimestamp(),
   };
@@ -161,6 +210,9 @@ export const createRequest = onCall(async (call) => {
   const uid = requireAuth(call);
   const input = parse(CreateRequestInput, call.data);
   if (!isAroundToday(input.dayKey, Date.now())) throw new HttpsError("invalid-argument", errors.badDate);
+  const later = input.type === "open_later" ? input : null;
+  const problem = later && openProblem(later, Date.now());
+  if (problem) throw new HttpsError("invalid-argument", problem);
   const ref = requests().doc();
 
   const { doc, me } = await db().runTransaction(async (tx) => {
@@ -176,12 +228,18 @@ export const createRequest = onCall(async (call) => {
     // Read in the same transaction as the rate counter, so a double tap can't slip in twice.
     const now = Date.now();
     const pending = (await tx.get(requests().where("requesterId", "==", uid).where("status", "==", "pending")))
-      .docs.filter((d) => !isStale(d.get("createdAt"), now));
+      .docs.filter((d) => !isStale(d.get("createdAt"), now, d.get("startsAt")));
     if (pending.length >= MAX_PENDING) throw new HttpsError("resource-exhausted", errors.tooManyRequests);
-    // One open question per app at a time, whatever kind.
-    if (pending.some((d) => (d.get("packageName") ?? null) === input.packageName)) {
+    // One open question per app at a time, whatever kind. One for a time to come can wait for days,
+    // so it counts on its own: it doesn't stop a question for now.
+    if (pending.some((d) => (d.get("packageName") ?? null) === input.packageName && (d.get("type") === "open_later") === (later != null))) {
       throw new HttpsError("already-exists", errors.duplicateRequest);
     }
+    if (later) {
+      const grants = await tx.get(users().doc(uid).collection("grants").where("packageName", "==", later.packageName));
+      if (opensThen(grants.docs.map((d) => d.data()), later)) throw new HttpsError("failed-precondition", errors.openAlready);
+    }
+    const breaks = input.type === "change_limit" || input.type === "open_later" ? input : null;
 
     const doc: RequestDoc = {
       requesterId: uid,
@@ -190,14 +248,14 @@ export const createRequest = onCall(async (call) => {
       packageName: input.packageName,
       // Bumblebees decide by this name, so it comes from the limit, never from the phone's say-so.
       appName: storedAppName(limit, input.packageName),
-      minutes: input.type === "extra_time" ? input.minutes : 0,
+      minutes: input.type === "extra_time" || input.type === "open_later" ? input.minutes : 0,
       dailyMinutes: input.type === "change_limit" ? input.dailyMinutes : 0,
       weeklyMinutes: input.type === "change_limit" ? input.weeklyMinutes : 0,
       schedule: input.type === "change_limit" ? normalize(input.schedule) : null,
       dayMinutes: input.type === "change_limit" ? normalizeDayMinutes(input.dayMinutes) : null,
       caps: input.type === "change_limit" ? normalizeCaps(input.caps) : null,
-      breakAfterMinutes: input.type === "change_limit" ? input.breakAfterMinutes ?? null : null,
-      breakMinutes: input.type === "change_limit" ? input.breakMinutes ?? null : null,
+      breakAfterMinutes: breaks?.breakAfterMinutes ?? null,
+      breakMinutes: breaks?.breakMinutes ?? null,
       previous: input.type === "change_limit" ? previousLimit(limit.data() ?? {}) : null,
       message: input.message,
       status: "pending",
@@ -206,6 +264,10 @@ export const createRequest = onCall(async (call) => {
       usedMinutes: input.usedMinutes ?? null,
       allowedMinutes: input.allowedMinutes ?? null,
       ...(input.type === "extra_time" ? askedReasons(input) : { reasons: null, capFrom: null, capTo: null }),
+      openDay: later?.openDay ?? null,
+      openFrom: later?.openFrom ?? null,
+      startsAt: later?.startsAt ?? null,
+      totalMinutes: later?.totalMinutes ?? null,
     };
     commitRate();
     tx.set(ref, { ...doc, createdAt: FieldValue.serverTimestamp() });
@@ -240,21 +302,30 @@ export function usageLine(r: Pick<RequestDoc, "usedMinutes" | "allowedMinutes">)
  * Decisions on them are refused anyway; this keeps everyone's lists honest.
  */
 export async function expireStaleRequests(now: number): Promise<number> {
-  const stale = await requests()
+  const old = requests()
     .where("status", "==", "pending")
     .where("createdAt", "<", Timestamp.fromMillis(now - REQUEST_TTL_MS))
-    .limit(400)
-    .get();
+    .orderBy("createdAt")
+    .limit(400);
+  // One for a time to come is old enough here, but waits until that time starts. Those that wait
+  // stay in the list, so read on past them.
+  const due: QueryDocumentSnapshot[] = [];
+  let page = await old.get();
+  while (!page.empty) {
+    due.push(...page.docs.filter((d) => isStale(d.get("createdAt"), now, d.get("startsAt"))));
+    if (page.size < 400) break;
+    page = await old.startAfter(page.docs[page.size - 1]).get();
+  }
   // Each request settles in its own transaction, touching only its own documents.
-  await inChunks(stale.docs, (d) =>
+  await inChunks(due, (d) =>
     db().runTransaction(async (tx) => {
       const snap = await tx.get(d.ref);
-      if (snap.get("status") !== "pending") return;
+      if (snap.get("status") !== "pending" || !isStale(snap.get("createdAt"), now, snap.get("startsAt"))) return;
       const inboxes = await existingInboxes(tx, d.id, (snap.get("approverIds") as string[] | undefined) ?? []);
       tx.update(d.ref, { status: "expired", decidedAt: FieldValue.serverTimestamp() });
       updateInboxes(tx, d.id, inboxes, "expired");
     }).catch((e) => logger.warn("Could not expire request", { id: d.id, error: String(e) })));
-  return stale.size;
+  return due.length;
 }
 
 /** The limit a change or removal request is about. Such requests always name an app. */
@@ -263,10 +334,33 @@ function limitOf(requesterRef: DocumentReference, r: RequestDoc): DocumentRefere
   return requesterRef.collection("limits").doc(r.packageName);
 }
 
+/** The most use in a time to come of [minutes]: a total that no longer fits in it holds nothing back. */
+function totalWithin(r: RequestDoc, minutes: number): number | null {
+  return r.totalMinutes != null && r.totalMinutes < minutes ? r.totalMinutes : null;
+}
+
 /** Applies an approved request. Runs inside the decision transaction. */
 function applyApproval(tx: Transaction, requestId: string, r: RequestDoc, deciderUid: string, grantedMinutes: number): void {
   const requesterRef = users().doc(r.requesterId);
   switch (r.type) {
+    case "open_later":
+      tx.set(requesterRef.collection("grants").doc(requestId), {
+        packageName: r.packageName,
+        // No extra minutes: a version of the app that doesn't know times to come adds none.
+        minutes: 0,
+        // The day it starts on, so that the phone still reads it that day.
+        dayKey: r.openDay,
+        openDay: r.openDay,
+        openFrom: r.openFrom,
+        openMinutes: grantedMinutes,
+        totalMinutes: totalWithin(r, grantedMinutes),
+        breakAfterMinutes: r.breakAfterMinutes ?? null,
+        breakMinutes: r.breakMinutes ?? null,
+        requestId,
+        grantedBy: deciderUid,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      break;
     case "extra_time":
       tx.set(requesterRef.collection("grants").doc(requestId), {
         packageName: r.packageName,
@@ -326,7 +420,7 @@ export const decideRequest = onCall(async (call) => {
       loadPerson(r.requesterId, tx), loadPerson(uid, tx), existingInboxes(tx, requestId, r.approverIds),
     ]);
     // Too late to answer: settle it as expired now rather than waiting for the sweep.
-    if (isStale(snap.get("createdAt"), Date.now())) {
+    if (isStale(snap.get("createdAt"), Date.now(), r.startsAt)) {
       tx.update(requestRef, { status: "expired", decidedAt: FieldValue.serverTimestamp() });
       updateInboxes(tx, requestId, inboxes, "expired");
       return null;
@@ -335,7 +429,10 @@ export const decideRequest = onCall(async (call) => {
     if (!requester.account.approverIds.includes(uid)) throw new HttpsError("permission-denied", errors.noLongerBumblebee);
     const decider = deciderPerson.profile;
 
-    const granted = approve && r.type === "extra_time" && minutes ? Math.min(minutes, r.minutes) : r.minutes;
+    // Extra time and a time to come can be given for less than asked.
+    const timed = r.type === "extra_time" || r.type === "open_later";
+    const granted = approve && timed && minutes ? Math.min(minutes, r.minutes) : r.minutes;
+    const totalMinutes = r.type === "open_later" ? totalWithin(r, granted) : null;
     const status = approve ? "approved" : "denied";
     if (approve) applyApproval(tx, requestId, r, uid, granted);
     tx.update(requestRef, {
@@ -344,10 +441,10 @@ export const decideRequest = onCall(async (call) => {
       decidedByName: decider.displayName,
       decisionNote: note,
       decidedAt: FieldValue.serverTimestamp(),
-      ...(r.type === "extra_time" && approve ? { minutes: granted } : {}),
+      ...(timed && approve ? { minutes: granted, totalMinutes } : {}),
     });
     updateInboxes(tx, requestId, inboxes, status, { uid, approve, grantedMinutes: approve ? granted : 0 });
-    return { r: { ...r, minutes: granted }, decider };
+    return { r: { ...r, minutes: granted, totalMinutes }, decider };
   });
   if (!result) throw new HttpsError("failed-precondition", errors.requestExpired);
   const { r, decider } = result;

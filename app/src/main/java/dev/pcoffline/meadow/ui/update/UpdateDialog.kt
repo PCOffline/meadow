@@ -46,10 +46,12 @@ import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.components.ErrorNote
 import dev.pcoffline.meadow.update.AvailableUpdate
 import dev.pcoffline.meadow.update.Highlight
+import dev.pcoffline.meadow.update.ReleaseNotes
 import dev.pcoffline.meadow.update.UpdatePrompt
 import dev.pcoffline.meadow.update.UpdateReminderWorker
 import dev.pcoffline.meadow.update.UpdateState
 import dev.pcoffline.meadow.update.Updater
+import dev.pcoffline.meadow.update.Version
 import kotlinx.coroutines.launch
 
 /** What the update pop-up's buttons offer, from the update's progress. */
@@ -151,7 +153,7 @@ fun UpdatePromptHost(
 }
 
 /**
- * The update pop-up: the release's notes, then what to do. Back and a tap outside work as Remind
+ * The update pop-up: the notes of each version that the phone missed, then what to do. Back and a tap outside work as Remind
  * me later, or as Close while the update downloads or installs. [picture] gives what Coil loads
  * for a highlight; the gallery and the stories give a picture of their own.
  */
@@ -187,7 +189,7 @@ fun UpdateDialog(
                         .padding(horizontal = 24.dp).padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    ReleaseNotesContent(update, picture)
+                    NotesContent(update, picture)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(
@@ -201,12 +203,33 @@ fun UpdateDialog(
     }
 }
 
+/** The update's notes. With other missed versions, each version has a heading, newest first. */
 @Composable
-private fun ReleaseNotesContent(update: AvailableUpdate, picture: (Highlight) -> Any?) {
-    val notes = update.releaseNotes
+private fun NotesContent(update: AvailableUpdate, picture: (Highlight) -> Any?) {
+    if (update.missed.isNotEmpty()) VersionHeading(update.version)
+    ReleaseNotesContent(update.notes, update.releaseNotes, picture)
+    update.missed.forEach {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        VersionHeading(it.version)
+        ReleaseNotesContent(it.text, it.notes, picture)
+    }
+}
+
+@Composable
+private fun VersionHeading(version: Version) {
+    Text(
+        stringResource(R.string.update_version, version.toString()),
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
+@Composable
+private fun ReleaseNotesContent(text: String, notes: ReleaseNotes?, picture: (Highlight) -> Any?) {
     if (notes == null) {
         // A release from before Deliver wrote notes: the lines that Settings shows.
-        if (update.notes.isNotBlank()) Body(update.notes)
+        if (text.isNotBlank()) Body(text)
         return
     }
     notes.overview?.let { Body(it) }

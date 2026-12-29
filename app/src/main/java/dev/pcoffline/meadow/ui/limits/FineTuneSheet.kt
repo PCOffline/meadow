@@ -8,10 +8,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,7 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,12 +51,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -60,6 +66,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
@@ -140,7 +147,7 @@ internal object FineTuneRules {
 }
 
 /** A time as its boxes say it: an hour, a minute, and AM or PM on a 12-hour phone. */
-private data class Boxes(val hour: String, val minute: String, val pm: Boolean) {
+internal data class Boxes(val hour: String, val minute: String, val pm: Boolean) {
     constructor(minute: Int, is24: Boolean) : this(FineTuneRules.hourText(minute, is24), FineTuneRules.minuteText(minute), minute >= 720)
 }
 
@@ -261,7 +268,7 @@ fun FineTuneSheet(start: FineTune, firstDay: DayOfWeek, step: Int, onDismiss: ()
 }
 
 /** What a screen reader calls a time's hour box, minute box, − and +. */
-private data class TimeNames(val hour: Int, val minute: Int, val earlier: Int, val later: Int)
+internal data class TimeNames(val hour: Int, val minute: Int, val earlier: Int, val later: Int)
 
 /** [Boxes] across a configuration change. */
 private val BoxesSaver = androidx.compose.runtime.saveable.listSaver<Boxes, Any>(
@@ -271,37 +278,73 @@ private val BoxesSaver = androidx.compose.runtime.saveable.listSaver<Boxes, Any>
 
 /**
  * A time as − , an hour box, a minute box, AM or PM on a 12-hour phone, and + . The boxes take
- * numbers; a [bad] time outlines them in red. − and + say the new [time] to a screen reader.
+ * numbers; a [bad] time outlines them in red. − and + say the new [time] to a screen reader. The
+ * boxes narrow where the row is short of room. Without [amPm], its place is elsewhere.
  */
 @Composable
-private fun TimeBoxes(boxes: Boxes, is24: Boolean, bad: Boolean, names: TimeNames, time: String, onChange: (Boxes) -> Unit, onStep: (later: Boolean) -> Unit) {
+internal fun TimeBoxes(
+    boxes: Boxes,
+    is24: Boolean,
+    bad: Boolean,
+    names: TimeNames,
+    time: String,
+    onChange: (Boxes) -> Unit,
+    amPm: Boolean = !is24,
+    onStep: (later: Boolean) -> Unit,
+) {
     fun digits(text: String) = text.filter(Char::isDigit).take(2)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         StepButton("−", stringResource(names.earlier), time) { onStep(false) }
-        NumberBox(boxes.hour, stringResource(names.hour), bad) { onChange(boxes.copy(hour = digits(it))) }
+        NumberBox(boxes.hour, stringResource(names.hour), bad, Modifier.weight(1f, fill = false)) { onChange(boxes.copy(hour = digits(it))) }
         Text(":", style = MaterialTheme.typography.headlineSmall)
-        NumberBox(boxes.minute, stringResource(names.minute), bad) { onChange(boxes.copy(minute = digits(it))) }
-        if (!is24) {
-            val amPm = DateFormatSymbols.getInstance().amPmStrings
-            TextButton(onClick = { onChange(boxes.copy(pm = !boxes.pm)) }, modifier = Modifier.width(64.dp)) {
-                Text(amPm[if (boxes.pm) 1 else 0], style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        NumberBox(boxes.minute, stringResource(names.minute), bad, Modifier.weight(1f, fill = false)) { onChange(boxes.copy(minute = digits(it))) }
+        if (amPm) AmPmButton(boxes, onChange)
         StepButton("+", stringResource(names.later), time) { onStep(true) }
     }
 }
 
-/** A box for an hour or a minute: two digits, from the number keyboard. */
+/** AM or PM on a 12-hour phone: a tap changes it. */
 @Composable
-private fun NumberBox(value: String, name: String, bad: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(
+internal fun AmPmButton(boxes: Boxes, onChange: (Boxes) -> Unit) {
+    val names = DateFormatSymbols.getInstance().amPmStrings
+    TextButton(onClick = { onChange(boxes.copy(pm = !boxes.pm)) }, modifier = Modifier.width(64.dp)) {
+        Text(names[if (boxes.pm) 1 else 0], style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/**
+ * A box for an hour or a minute: two digits, from the number keyboard. It is an outlined text field
+ * with less room at its sides, so that both digits fit where a narrow phone narrows the box.
+ */
+@Composable
+private fun NumberBox(value: String, name: String, bad: Boolean, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val notATime = stringResource(R.string.fine_tune_real_time)
+    BasicTextField(
         value = value,
         onValueChange = onChange,
         singleLine = true,
-        isError = bad,
-        textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
+        textStyle = MaterialTheme.typography.headlineSmall.copy(color = colors.onSurface, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(if (bad) colors.error else colors.primary),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.width(68.dp).semantics { contentDescription = name },
+        interactionSource = interactions,
+        modifier = modifier.width(68.dp).defaultMinSize(minHeight = OutlinedTextFieldDefaults.MinHeight).semantics {
+            contentDescription = name
+            if (bad) error(notATime)
+        },
+        decorationBox = { digits ->
+            OutlinedTextFieldDefaults.DecorationBox(
+                value = value,
+                innerTextField = digits,
+                enabled = true,
+                singleLine = true,
+                visualTransformation = VisualTransformation.None,
+                interactionSource = interactions,
+                isError = bad,
+                contentPadding = OutlinedTextFieldDefaults.contentPadding(start = 4.dp, end = 4.dp),
+            )
+        },
     )
 }
 

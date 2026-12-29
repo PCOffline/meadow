@@ -49,7 +49,7 @@ enum class RestReason(val wire: String) {
  * Extra minutes a Bumblebee granted on [dayKey], at [atMillis] (0 when not known yet). They raise
  * only the limits in [reasons] (#254): today's, this week's, the time outside the hours, the
  * cap from [capFrom] to [capTo] (minutes of the day), or a break. A grant from before reasons has
- * none, and raises each limit.
+ * none, and raises each limit. A grant for a time to come ([open]) raises none: it opens the app then.
  */
 @Serializable
 data class Grant(
@@ -61,9 +61,10 @@ data class Grant(
     val reasons: List<RestReason> = emptyList(),
     val capFrom: Int? = null,
     val capTo: Int? = null,
+    val open: OpenTime? = null,
 ) {
     /** Whether this grant raises the limit that [reason] names. */
-    fun covers(reason: RestReason): Boolean = reasons.isEmpty() || reason in reasons
+    fun covers(reason: RestReason): Boolean = open == null && (reasons.isEmpty() || reason in reasons)
 }
 
 /** How someone looks: an emoji on a soft coloured circle, or their photo. */
@@ -174,6 +175,9 @@ data class Emergency(val untilMillis: Long, val packageName: String?) {
 
 enum class RequestType(val wire: String) {
     EXTRA_TIME("extra_time"),
+
+    /** An app open in a time to come ([LimitRequest.open]). */
+    OPEN_LATER("open_later"),
     CHANGE_LIMIT("change_limit"),
     REMOVE_LIMIT("remove_limit"),
 
@@ -194,9 +198,14 @@ enum class RequestStatus(val wire: String) {
         /** Unanswered requests expire after this long; must match REQUEST_TTL_MS in requests.ts. */
         const val TTL_MS = 30 * 60_000L
 
-        /** A pending request past its time counts as expired, even before the backend settles it. */
-        fun effective(status: RequestStatus, createdAtMillis: Long, now: Long = System.currentTimeMillis()) =
-            if (status == PENDING && createdAtMillis > 0L && now - createdAtMillis >= TTL_MS) EXPIRED else status
+        /**
+         * A pending request past its time counts as expired, even before the backend settles it. One
+         * for a time to come waits until that time starts, at [startsAtMillis].
+         */
+        fun effective(status: RequestStatus, createdAtMillis: Long, now: Long = System.currentTimeMillis(), startsAtMillis: Long? = null): RequestStatus {
+            val expired = if (startsAtMillis != null) now >= startsAtMillis else createdAtMillis > 0L && now - createdAtMillis >= TTL_MS
+            return if (status == PENDING && expired) EXPIRED else status
+        }
     }
 }
 
@@ -235,13 +244,16 @@ data class LimitRequest(
     val allowedMinutes: Int? = null,
     /** For a change: the limit as it was when asked. Null for other requests and older changes. */
     val previous: AppLimit? = null,
-    /** For a change: the breaks asked for. */
+    /** For a change: the breaks asked for. A time to come has its own, in [open]. */
     val breaks: Breaks? = null,
     /** For extra time (#254): why the app rests, the reason that ends last first. Empty on older requests. */
     val reasons: List<RestReason> = emptyList(),
     /** For extra time in a cap: the cap's hours, in minutes of the day. */
     val capFrom: Int? = null,
     val capTo: Int? = null,
+    /** For a time to come: when the app opens, and when that is for the backend (epoch millis). */
+    val open: OpenTime? = null,
+    val startsAtMillis: Long? = null,
 ) {
     /** For a change: the limit asked for. */
     val proposed: AppLimit

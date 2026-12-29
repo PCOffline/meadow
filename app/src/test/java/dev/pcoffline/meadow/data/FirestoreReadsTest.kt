@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -159,6 +160,15 @@ class FirestoreReadsTest {
     }
 
     @Test
+    fun `a read mark that waits for the server reads as now, not as never read`() {
+        val before = System.currentTimeMillis()
+        val chat = doc(mapOf("participants" to listOf("a", "b"), "lastRead" to mapOf("a" to FieldValue.serverTimestamp(), "b" to at))).toChat()
+        assertEquals(setOf("a", "b"), chat.lastReadMillis.keys)
+        assertTrue(chat.lastReadMillis.getValue("a") >= before - 1_000)
+        assertEquals(atMs, chat.lastReadMillis["b"])
+    }
+
+    @Test
     fun `a message is what it says it is, and a card this version can't read is words`() {
         fun kind(fields: Map<String, Any?>) = doc(fields).toMessage().kind
         assertEquals(MessageKind.REQUEST, kind(mapOf("kind" to "request")))
@@ -262,5 +272,23 @@ class FirestoreReadsTest {
         assertEquals(30, written["breakAfterMinutes"])
         assertEquals(60, written["breakMinutes"])
         assertNull(LimitsRepository.limitFields(limit.copy(breaks = null))["breakAfterMinutes"])
+    }
+
+    @Test
+    fun `a time to come reads whole from a grant and from a request`() {
+        val fields = mapOf(
+            "packageName" to "com.insta", "openDay" to "2026-10-14", "openFrom" to 0L, "totalMinutes" to 60L, "breakAfterMinutes" to 30L, "breakMinutes" to 15L,
+        )
+        val open = OpenTime("2026-10-14", 0, 180, 60, Breaks(30, 15))
+        val grant = doc(fields + mapOf("minutes" to 0L, "openMinutes" to 180L, "dayKey" to "2026-10-14"), id = "g1").toGrant()
+        assertEquals(open, grant.open)
+        // It opens the app then. It raises no limit.
+        assertEquals(emptyList<RestReason>(), RestReason.entries.filter(grant::covers))
+
+        val request = doc(fields + mapOf("type" to "open_later", "minutes" to 180L, "startsAt" to Long.MAX_VALUE, "status" to "pending"), id = "r1").toRequest()
+        assertEquals(RequestType.OPEN_LATER, request.type)
+        assertEquals(open, request.open)
+        assertEquals(RequestStatus.PENDING, request.status)
+        assertEquals(RequestStatus.EXPIRED, doc(mapOf("type" to "open_later", "startsAt" to 1L, "status" to "pending"), id = "r2").toRequest().status)
     }
 }

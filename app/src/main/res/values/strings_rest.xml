@@ -24,6 +24,10 @@
     <string name="rest_body_yes_day">You have %1$s more today.</string>
     <string name="rest_body_yes_week">You have %1$s more this week.</string>
     <string name="rest_body_yes_open">It is open for %1$s.</string>
+    <!-- A time approved ahead is on, or still to come. -->
+    <string name="rest_body_yes_until">It is open until %1$s.</string>
+    <string name="rest_body_yes_total">You have %1$s until %2$s.</string>
+    <string name="rest_opens_later">It opens %1$s\u00A0🌸</string>
     <string name="rest_body_yes_cap">You have %1$s more until %2$s.</string>
     <string name="rest_home">Go do something lovely</string>
     <string name="rest_emergency">Emergency? Unlock now</string>

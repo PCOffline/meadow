@@ -41,6 +41,7 @@
 
     <string name="notify_warning_ask">Ask for more</string>
     <string name="notify_warning_body_hours">%1$s\'s hours end soon.</string>
+    <string name="notify_warning_body_open">The time you asked for on %1$s ends soon. After that, your limit applies again.</string>
     <string name="notify_warning_body_cap">Your %1$s time for these hours is almost used. It opens again when they end.</string>
     <string name="notify_warning_body_cap_until">Your %1$s time for these hours is almost used. Then it rests until %2$s.</string>
 </resources>
