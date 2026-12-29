@@ -123,6 +123,9 @@ import dev.pcoffline.meadow.ui.setup.TroubleshootScreen
 import dev.pcoffline.meadow.ui.requests.AskForTimeDialog
 import dev.pcoffline.meadow.ui.update.UpdatePromptHost
 import dev.pcoffline.meadow.ui.requests.BeeStatsScreen
+import dev.pcoffline.meadow.ui.requests.LocalSentAnswers
+import dev.pcoffline.meadow.ui.requests.SentAnswers
+import dev.pcoffline.meadow.ui.requests.SentAnswersHost
 import dev.pcoffline.meadow.ui.stats.StatsScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -208,6 +211,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val main = viewModel(key = profile.uid) { MainViewModel(profile.uid) }
+    val answers = viewModel(key = "answers-${profile.uid}") { SentAnswers() }
     val badges by main.badges.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
     val destination = backStack?.destination
@@ -260,6 +264,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
         LocalCelebrate provides celebrate,
         LocalSnackbarClearance provides clearance,
         LocalAccount provides account,
+        LocalSentAnswers provides answers,
     ) {
         // The sides (a camera cutout or the navigation bar, in landscape) are left to each screen
         // below, so the garden's scene can reach the edges of the screen.
@@ -380,6 +385,7 @@ private fun MainScaffold(profile: UserProfile, pendingRoute: MutableStateFlow<St
                 }
             }
         }
+        SentAnswersHost(answers)
         askFor?.let { AskForTimeDialog(packageName = it, onDismiss = { askFor = null }) }
         ShareCommitmentHost()
         if (strictGateCovers(destination)) StrictGate(profile.strictMode, onTroubleshoot = { nav.navigate(TroubleshootRoute) })
