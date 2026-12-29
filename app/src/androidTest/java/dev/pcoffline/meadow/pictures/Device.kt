@@ -1,8 +1,11 @@
 package dev.pcoffline.meadow.pictures
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.WindowInsets
+import android.view.inspector.WindowInspector
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.emoji2.text.EmojiCompat
@@ -15,6 +18,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assume.assumeTrue
 
@@ -34,6 +39,9 @@ internal object Device {
 
     /** The longest the images on a screen take to load. */
     private const val IMAGES_MS = 10_000L
+
+    /** The longest a new frame takes to reach the screen. */
+    private const val FRAME_MS = 5_000L
 
     /** How many images are loading now. */
     private val loading = AtomicInteger()
@@ -110,11 +118,51 @@ internal object Device {
     /** Waits until no image is loading. A picture taken before that lacks the image. */
     fun waitForImages() = waitUntil(IMAGES_MS) { loading.get() <= 0 }
 
-    /** Waits until [activity]'s window is on screen. A picture taken before that is blank. */
-    fun waitForWindow(activity: Activity) = waitUntil(WINDOW_MS) {
-        var shown = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { shown = activity.hasWindowFocus() }
-        shown
+    /**
+     * Waits until [activity]'s window is on screen. Android covers a new window with a blank one,
+     * and on a slow emulator that one can stay after the activity is ready.
+     */
+    fun waitForWindow(activity: Activity) = waitUntil(WINDOW_MS) { onMain { activity.hasWindowFocus() } && !blank() }
+
+    /** Whether the screen between the system bars has one colour only. */
+    private fun blank(): Boolean {
+        val screen = automation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return true
+        val colours = (1..30).flatMap { y -> (1..15).map { x -> screen.getPixel(screen.width * x / 16, screen.height * (y + 5) / 40) } }
+        return colours.distinct().size == 1
+    }
+
+    /**
+     * Waits until what each window shows now has gone to the screen. Twice: the first frame can
+     * give a window, such as a pop-up, a new size, and the second one fills it.
+     */
+    fun waitForFrames() = repeat(2) {
+        val drawn = onMain {
+            val windows = WindowInspector.getGlobalWindowViews().filter { it.isAttachedToWindow && it.isShown }
+            CountDownLatch(windows.size).also { latch ->
+                windows.forEach { window ->
+                    window.viewTreeObserver.registerFrameCommitCallback(latch::countDown)
+                    window.invalidate()
+                }
+            }
+        }
+        drawn.await(FRAME_MS, TimeUnit.MILLISECONDS)
+        Thread.sleep(50)
+    }
+
+    /** Asks each window, a pop-up's too, to hide the keyboard. Text fields keep their focus and text. */
+    fun hideKeyboard() = onMain {
+        WindowInspector.getGlobalWindowViews().forEach { it.windowInsetsController?.hide(WindowInsets.Type.ime()) }
+    }
+
+    /** Whether a window has the keyboard open. */
+    fun keyboardShown() = onMain {
+        WindowInspector.getGlobalWindowViews().any { it.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+    }
+
+    private fun <T> onMain(block: () -> T): T {
+        var result: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { result = runCatching(block) }
+        return checkNotNull(result).getOrThrow()
     }
 
     /** Waits, up to [timeoutMs], until [done]. */

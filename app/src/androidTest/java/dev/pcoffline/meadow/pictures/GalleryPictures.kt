@@ -160,6 +160,7 @@ class GalleryPictures {
                 Device.waitForImages()
                 // An image that loaded late changes the screen once more.
                 compose.waitForIdle()
+                Device.waitForFrames()
                 Device.screenshot("gallery/$path")
                 index += listOf(path, scenario.screen, scenario.name, look.label, look.group).joinToString("\t")
             }

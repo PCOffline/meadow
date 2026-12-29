@@ -11,8 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.Weather
 import dev.pcoffline.meadow.pictures.Device
@@ -104,17 +102,16 @@ abstract class Story(private val title: String) {
 
     private fun settle() {
         compose.waitForIdle()
-        hideKeyboard()
-        // Long enough for the motion that a tap starts to end, and for the video to show it.
-        Thread.sleep(SETTLE_MS)
+        // A keyboard that opens late is hidden again.
+        for (attempt in 1..KEYBOARD_TRIES) {
+            Device.hideKeyboard()
+            // Long enough for the motion that a tap starts to end, and for the video to show it.
+            Thread.sleep(SETTLE_MS)
+            if (!Device.keyboardShown()) break
+        }
         Device.waitForImages()
         compose.waitForIdle()
-    }
-
-    /** Hides the keyboard. The text field keeps its focus and what was typed. */
-    private fun hideKeyboard() = compose.runOnUiThread {
-        val window = compose.activity.window
-        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        Device.waitForFrames()
     }
 
     private fun capture(caption: String) {
@@ -134,6 +131,7 @@ abstract class Story(private val title: String) {
         /** The longest video Android records. */
         const val MAX_SECONDS = 180
         const val SETTLE_MS = 900L
+        const val KEYBOARD_TRIES = 3
 
         fun escape(text: String) = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
     }

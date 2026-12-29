@@ -176,7 +176,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
   Look at the "before" ones too. A blank picture, or one without its image, is a bug in the picture
-  tests: make them wait for what is missing (`waitForWindow` and `waitForImages` in `Device.kt`).
+  tests: make them wait for what is missing (the `waitFor` functions in `Device.kt`). Compose can be
+  idle before the emulator shows its last frame.
 
 ## CI and pull requests
 
