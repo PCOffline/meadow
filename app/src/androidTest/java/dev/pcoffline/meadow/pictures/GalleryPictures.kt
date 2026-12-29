@@ -138,6 +138,7 @@ class GalleryPictures {
         }
         // The window fades in as the test starts: the first picture waits until it has.
         compose.waitForIdle()
+        Device.waitForWindow(compose.activity)
         Thread.sleep(WINDOW_MS)
         Device.writeSystemBars("gallery", compose.activity)
         // Each screen in each look in turn, and an index with their names, in this order. What
@@ -163,8 +164,10 @@ class GalleryPictures {
                 shown = look to i
                 compose.waitForIdle()
                 Thread.sleep(SETTLE_MS)
-                // A picture that loaded late changes the screen once more.
+                Device.waitForImages()
+                // An image that loaded late changes the screen once more.
                 compose.waitForIdle()
+                Device.waitForFrames()
                 Device.screenshot("gallery/$path")
                 index += listOf(path, scenario.screen, scenario.name, look.label, look.group).joinToString("\t")
             }
@@ -182,7 +185,7 @@ class GalleryPictures {
         /** The start of each weather's state, over the lived-in garden. */
         const val WEATHER = "Weather:"
 
-        /** Long enough for pictures to load; the motion is off, so nothing else moves. */
+        /** Long enough for images to start to load; the motion is off, so nothing else moves. */
         const val SETTLE_MS = 300L
 
         /** Longer than a window takes to fade in. */

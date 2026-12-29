@@ -1,7 +1,6 @@
 package dev.pcoffline.meadow.pictures.stories
 
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -12,8 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.Weather
 import dev.pcoffline.meadow.pictures.Device
@@ -89,7 +86,8 @@ abstract class Story(private val title: String) {
             }
         }
         recording = Device.startRecording("$dir/story.mp4", seconds = MAX_SECONDS)
-        waitForWindow()
+        // Each story opens a new window.
+        Device.waitForWindow(compose.activity)
         settle()
         Device.writeSystemBars(dir, compose.activity)
         capture(firstCaption)
@@ -104,29 +102,16 @@ abstract class Story(private val title: String) {
 
     private fun settle() {
         compose.waitForIdle()
-        hideKeyboard()
-        // Long enough for the motion that a tap starts to end, and for the video to show it.
-        Thread.sleep(SETTLE_MS)
-    }
-
-    /**
-     * Waits until the story's window is on screen. Each story opens a new window, and a picture
-     * taken before it shows is blank.
-     */
-    private fun waitForWindow() {
-        val end = SystemClock.uptimeMillis() + WINDOW_MS
-        while (SystemClock.uptimeMillis() < end) {
-            var shown = false
-            compose.runOnUiThread { shown = compose.activity.hasWindowFocus() }
-            if (shown) return
-            Thread.sleep(POLL_MS)
+        // A keyboard that opens late is hidden again.
+        for (attempt in 1..KEYBOARD_TRIES) {
+            Device.hideKeyboard()
+            // Long enough for the motion that a tap starts to end, and for the video to show it.
+            Thread.sleep(SETTLE_MS)
+            if (!Device.keyboardShown()) break
         }
-    }
-
-    /** Hides the keyboard. The text field keeps its focus and what was typed. */
-    private fun hideKeyboard() = compose.runOnUiThread {
-        val window = compose.activity.window
-        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        Device.waitForImages()
+        compose.waitForIdle()
+        Device.waitForFrames()
     }
 
     private fun capture(caption: String) {
@@ -146,10 +131,7 @@ abstract class Story(private val title: String) {
         /** The longest video Android records. */
         const val MAX_SECONDS = 180
         const val SETTLE_MS = 900L
-
-        /** The longest a story's window takes to show, and how often that is checked. */
-        const val WINDOW_MS = 5_000L
-        const val POLL_MS = 50L
+        const val KEYBOARD_TRIES = 3
 
         fun escape(text: String) = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
     }

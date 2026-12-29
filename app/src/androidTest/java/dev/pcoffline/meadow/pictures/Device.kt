@@ -1,14 +1,26 @@
 package dev.pcoffline.meadow.pictures
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.WindowInsets
+import android.view.inspector.WindowInspector
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.emoji2.text.EmojiCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import coil3.EventListener
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assume.assumeTrue
 
 /**
@@ -21,6 +33,18 @@ internal object Device {
 
     /** The longest Meadow's emoji font takes to load. */
     private const val EMOJI_MS = 10_000L
+
+    /** The longest a test's window takes to show. The first one on a cold emulator is slow. */
+    private const val WINDOW_MS = 30_000L
+
+    /** The longest the images on a screen take to load. */
+    private const val IMAGES_MS = 10_000L
+
+    /** The longest a new frame takes to reach the screen. */
+    private const val FRAME_MS = 5_000L
+
+    /** How many images are loading now. */
+    private val loading = AtomicInteger()
 
     private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
@@ -41,6 +65,7 @@ internal object Device {
      * motion too, so two runs draw the same pixels.
      */
     fun prepare(animations: Boolean) {
+        countImages()
         shell("mkdir -p $DIR")
         shell("settings put global hide_error_dialogs 1")
         shell("am force-stop com.google.android.apps.nexuslauncher")
@@ -78,6 +103,77 @@ internal object Device {
             if (state == EmojiCompat.LOAD_STATE_SUCCEEDED || state == EmojiCompat.LOAD_STATE_FAILED) return
             Thread.sleep(50)
         }
+    }
+
+    /** Counts the images that the app's own loader is loading, for [waitForImages]. */
+    @OptIn(DelicateCoilApi::class)
+    private fun countImages() {
+        SingletonImageLoader.setUnsafe { context ->
+            (context.applicationContext as SingletonImageLoader.Factory).newImageLoader(context).newBuilder()
+                .eventListener(object : EventListener() {
+                    override fun onStart(request: ImageRequest) { loading.incrementAndGet() }
+                    override fun onSuccess(request: ImageRequest, result: SuccessResult) { loading.decrementAndGet() }
+                    override fun onError(request: ImageRequest, result: ErrorResult) { loading.decrementAndGet() }
+                    override fun onCancel(request: ImageRequest) { loading.decrementAndGet() }
+                })
+                .build()
+        }
+    }
+
+    /** Waits until no image is loading. A picture taken before that lacks the image. */
+    fun waitForImages() = waitUntil(IMAGES_MS) { loading.get() <= 0 }
+
+    /**
+     * Waits until [activity]'s window is on screen. Android covers a new window with a blank one,
+     * and on a slow emulator that one can stay after the activity is ready.
+     */
+    fun waitForWindow(activity: Activity) = waitUntil(WINDOW_MS) { onMain { activity.hasWindowFocus() } && !blank() }
+
+    /** Whether the screen between the system bars has one colour only. */
+    private fun blank(): Boolean {
+        val screen = automation.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: return true
+        val colours = (1..30).flatMap { y -> (1..15).map { x -> screen.getPixel(screen.width * x / 16, screen.height * (y + 5) / 40) } }
+        return colours.distinct().size == 1
+    }
+
+    /**
+     * Waits until what each window shows now has gone to the screen. Twice: the first frame can
+     * give a window, such as a pop-up, a new size, and the second one fills it.
+     */
+    fun waitForFrames() = repeat(2) {
+        val drawn = onMain {
+            val windows = WindowInspector.getGlobalWindowViews().filter { it.isAttachedToWindow && it.isShown }
+            CountDownLatch(windows.size).also { latch ->
+                windows.forEach { window ->
+                    window.viewTreeObserver.registerFrameCommitCallback(latch::countDown)
+                    window.invalidate()
+                }
+            }
+        }
+        drawn.await(FRAME_MS, TimeUnit.MILLISECONDS)
+        Thread.sleep(50)
+    }
+
+    /** Asks each window, a pop-up's too, to hide the keyboard. Text fields keep their focus and text. */
+    fun hideKeyboard() = onMain {
+        WindowInspector.getGlobalWindowViews().forEach { it.windowInsetsController?.hide(WindowInsets.Type.ime()) }
+    }
+
+    /** Whether a window has the keyboard open. */
+    fun keyboardShown() = onMain {
+        WindowInspector.getGlobalWindowViews().any { it.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true }
+    }
+
+    private fun <T> onMain(block: () -> T): T {
+        var result: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { result = runCatching(block) }
+        return checkNotNull(result).getOrThrow()
+    }
+
+    /** Waits, up to [timeoutMs], until [done]. */
+    private fun waitUntil(timeoutMs: Long, done: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + timeoutMs
+        while (!done() && SystemClock.uptimeMillis() < end) Thread.sleep(50)
     }
 
     /** Saves the whole screen as [path], under [DIR]. */
