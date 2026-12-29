@@ -475,6 +475,9 @@ private object Demo {
             ),
         )
 
+    /** The same cap, with no allowed hours for 3h after it. */
+    val restCapThenClosed get() = rest.copy(budget = restCap.budget!!.copy(closedAfterCapMs = 3 * 60 * MIN))
+
     /** Today's and this week's time are both used: the week ends last, so the ask is for it (#254). */
     val restDayAndWeek
         get() = rest.copy(
@@ -686,6 +689,7 @@ internal object Scenarios {
         Scenario("Resting app", "Time for a break") { RestContent("demo.tiktok", Demo.restBreak) },
         Scenario("Resting app", "Outside its hours") { RestContent("demo.tiktok", Demo.restHours) },
         Scenario("Resting app", "A cap is used") { RestContent("demo.tiktok", Demo.restCap) },
+        Scenario("Resting app", "A cap is used, and the hours are closed after it") { RestContent("demo.tiktok", Demo.restCapThenClosed) },
         Scenario("Resting app", "Today's and this week's time are used") { RestContent("demo.tiktok", Demo.restDayAndWeek) },
         Scenario("Resting app", "A Bumblebee approved more this week") { RestContent("demo.tiktok", Demo.restYesWeek) },
         Scenario("Resting app", "A Bumblebee approved it outside its hours") { RestContent("demo.tiktok", Demo.restYesHours) },

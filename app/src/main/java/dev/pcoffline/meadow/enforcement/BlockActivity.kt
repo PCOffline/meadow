@@ -386,7 +386,7 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                     opensAtText((budget.breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)),
                 )
                 reason == RestReason.HOURS || reason == RestReason.CAP ->
-                    (if (reason == RestReason.CAP) budget.untilCapEndsMs else budget.untilScheduleChangeMs)
+                    (if (reason == RestReason.CAP) budget.opensAfterCapMs else budget.untilScheduleChangeMs)
                         ?.takeIf { it < Long.MAX_VALUE / 4 }
                         ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
                         ?: stringResource(R.string.rest_body_hours_closed, state.appName)

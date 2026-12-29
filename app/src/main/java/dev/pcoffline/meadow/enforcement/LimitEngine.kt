@@ -16,6 +16,7 @@ import dev.pcoffline.meadow.usage.DailyTotals
 import dev.pcoffline.meadow.usage.UsageHistory
 import dev.pcoffline.meadow.usage.UsageTracker
 import dev.pcoffline.meadow.usage.Visit
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -40,6 +41,8 @@ data class AppBudget(
     val capRemainingMs: Long? = null,
     /** Until that cap's hours end. */
     val untilCapEndsMs: Long? = null,
+    /** How long the allowed hours stay closed after that cap's hours end; 0 when they are open then. */
+    val closedAfterCapMs: Long = 0L,
     /** That cap. */
     val cap: TimeCap? = null,
     /** With breaks (#215): time left before a break, or of extra time during one; null without. */
@@ -85,6 +88,14 @@ data class AppBudget(
     /** Resting because of the hours, not because the time ran out. */
     val restingByHours: Boolean get() = outsideHours && limitRemainingMs > 0 && remainingMs <= 0
 
+    /**
+     * Until the app opens again after a used-up cap: the end of the cap's hours or, when the
+     * allowed hours are closed then, their next start. Extra time for outside the hours opens it
+     * at the cap's end.
+     */
+    val opensAfterCapMs: Long?
+        get() = untilCapEndsMs?.let { if (outsideHoursAllowanceMs > 0) it else it + closedAfterCapMs }
+
     /** Resting until a cap's hours end, with time left in the day. */
     val restingByCap: Boolean
         get() = !restingByHours && capRemainingMs != null && capRemainingMs <= 0 && limitRemainingMs > 0 && !emergency
@@ -101,7 +112,8 @@ data class AppBudget(
     val wakesInMs: Long?
         get() = when {
             restingByBreak -> (breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-            restingByCap -> untilCapEndsMs
+            // A cap can go on over a gap in the hours: then the start of the hours doesn't open the app.
+            restingByCap || (capRemainingMs != null && capRemainingMs <= 0) -> opensAfterCapMs
             else -> untilScheduleChangeMs
         }?.takeIf { it < Long.MAX_VALUE / 4 }
 
@@ -365,8 +377,9 @@ class LimitEngine(
             val bonus = grants.filter { it.capFrom == null || (it.capFrom == cap.from && it.capTo == cap.to) }.bonus(RestReason.CAP)
             Triple(cap, to, (cap.minutes + bonus) * AppBudget.MINUTE - used)
         }.minBy { it.third }
-        val ends = endsAt - now.toInstant().toEpochMilli()
-        return copy(capRemainingMs = left, untilCapEndsMs = ends.coerceAtLeast(0L), cap = cap)
+        val ends = (endsAt - now.toInstant().toEpochMilli()).coerceAtLeast(0L)
+        val closed = limit.schedule?.let { it.closedFrom(Instant.ofEpochMilli(endsAt).atZone(now.zone))?.toMillis() ?: Long.MAX_VALUE / 2 } ?: 0L
+        return copy(capRemainingMs = left, untilCapEndsMs = ends, closedAfterCapMs = closed, cap = cap)
     }
 
     private var inSpans: Map<List<Pair<Long, Long>>, Map<String, Long>> = emptyMap()

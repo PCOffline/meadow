@@ -138,6 +138,24 @@ class AppBudgetTest {
     }
 
     @Test
+    fun `after a used-up cap it wakes when the hours are next open`() {
+        val b = AppBudget(
+            AppLimit("app", "App", 60, 0), 15 * minute, 15 * minute, 0, 0, untilScheduleChangeMs = 90 * minute,
+            capRemainingMs = 0, untilCapEndsMs = 90 * minute, closedAfterCapMs = 180 * minute,
+        )
+        assertTrue(b.restingByCap)
+        assertEquals(270 * minute, b.wakesInMs)
+        // In a gap in the hours that the cap goes on over, the end of the gap doesn't open it.
+        val gap = b.copy(outsideHours = true, untilScheduleChangeMs = 30 * minute)
+        assertTrue(gap.restingByHours)
+        assertEquals(270 * minute, gap.wakesInMs)
+        // With time left in the cap, the end of the gap does.
+        assertEquals(30 * minute, gap.copy(capRemainingMs = 5 * minute).wakesInMs)
+        // Extra time for outside the hours opens it when the cap ends.
+        assertEquals(90 * minute, b.copy(outsideHoursAllowanceMs = 15 * minute).wakesInMs)
+    }
+
+    @Test
     fun `outside its hours it sleeps until they start`() {
         val b = AppBudget(AppLimit("app", "App", 30, 0), 0, 0, 0, 0, outsideHours = true, untilScheduleChangeMs = 60 * minute)
         assertTrue(b.sleeping)

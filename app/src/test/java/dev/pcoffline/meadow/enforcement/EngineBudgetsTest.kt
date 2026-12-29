@@ -250,6 +250,24 @@ class EngineBudgetsTest {
     }
 
     @Test
+    fun `a cap on now knows how long the hours stay closed after it`() {
+        val caps = listOf(TimeCap((1..7).toList(), 0, 1440, 10))
+        store.setLimits(
+            listOf(
+                AppLimit(APP, "Pebbles", 60, 0, schedule = Schedule.everyDay(TimeWindow(3 * 60, 23 * 60)), caps = caps),
+                AppLimit("com.open", "Open", 60, 0, schedule = Schedule.everyDay(TimeWindow(0, 23 * 60)), caps = caps),
+                AppLimit("com.free", "Free", 60, 0, caps = caps),
+            ),
+        )
+        // Each cap ends at midnight.
+        val (closed, open, free) = engine().budgets(forceRefresh = true)
+        assertEquals(3 * 60 * 60_000L, closed.closedAfterCapMs)
+        assertEquals(closed.untilCapEndsMs!! + 3 * 60 * 60_000L, closed.opensAfterCapMs)
+        assertEquals(0L, open.closedAfterCapMs)
+        assertEquals(0L, free.closedAfterCapMs)
+    }
+
+    @Test
     fun `the phone and the home screen are never limited, whatever is stored`() {
         store.setLimits(listOf(AppLimit("com.android.systemui", "System", 5, 0), AppLimit(app.packageName, "Meadow", 5, 0)))
         assertNull(engine().limitFor("com.android.systemui"))

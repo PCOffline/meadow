@@ -1,5 +1,6 @@
 package dev.pcoffline.meadow.ui.screens
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,12 +16,16 @@ import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.RestContent
 import dev.pcoffline.meadow.enforcement.RestState
 import dev.pcoffline.meadow.showcase.DemoGarden
+import dev.pcoffline.meadow.ui.LocalNow
 import dev.pcoffline.meadow.ui.minutesText
+import dev.pcoffline.meadow.ui.opensAtText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 /** What the rest screen says, by why the app rests or why it's open again. */
 @RunWith(AndroidJUnit4::class)
@@ -65,6 +70,20 @@ class RestWordsTest : ScreenTest() {
         assertTrue(says(text(R.string.rest_title_break)))
         assertTrue(says(text(R.string.rest_body_break, "TikTok", "30m", "|").substringBefore("|")))
         assertAccessible()
+    }
+
+    @Test
+    fun `a used-up cap rests the app until its hours are next open`() {
+        val now = ZonedDateTime.of(2026, 12, 29, 10, 0, 0, 0, ZoneOffset.UTC)
+        val capped = AppBudget(limit, 15 * minute, 15 * minute, 0, 0, capRemainingMs = 0, untilCapEndsMs = 240 * minute)
+        var state by mutableStateOf(DemoGarden.rest.copy(budget = capped.copy(closedAfterCapMs = 180 * minute)))
+        show { CompositionLocalProvider(LocalNow provides { now }) { RestContent("demo.tiktok", state) } }
+        // The cap ends at 14:00, and the hours open at 17:00.
+        assertTrue(says(text(R.string.rest_body_hours, "TikTok", opensAtText(420 * minute, now))))
+        assertAccessible()
+        // The hours are open when the cap ends.
+        state = DemoGarden.rest.copy(budget = capped)
+        assertTrue(says(text(R.string.rest_body_hours, "TikTok", opensAtText(240 * minute, now))))
     }
 
     @Test
