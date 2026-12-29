@@ -1,6 +1,8 @@
 package dev.pcoffline.meadow.ui
 
+import android.app.Application
 import android.content.res.Resources
+import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,9 +23,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** "45m", "2h", "1h 30m". */
 fun Resources.minutesText(minutes: Int): String = when {
@@ -94,9 +96,29 @@ fun Resources.daysText(days: Collection<Int>): String {
 /** "Mon". */
 fun shortDay(day: Int): String = DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Locale.getDefault())
 
-/** "10:00", in the phone's own clock style. */
-fun clockText(minuteOfDay: Int): String =
-    LocalTime.of((minuteOfDay / 60) % 24, minuteOfDay % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+/** How the phone writes a time: with 24 hours or 12, as the person set it, in the phone's language. */
+object PhoneClock {
+    @Volatile private var phone: Application? = null
+    private val styles = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
+
+    /** Follows the clock setting of [application]'s phone. Without it, the language decides. */
+    fun follow(application: Application) {
+        phone = application
+    }
+
+    fun style(): DateTimeFormatter {
+        val locale = Locale.getDefault()
+        val hours = when (phone?.let(DateFormat::is24HourFormat)) {
+            true -> "Hm"
+            false -> "hm"
+            null -> "jm"
+        }
+        return styles.getOrPut(locale to hours) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, hours), locale) }
+    }
+}
+
+/** "10:00" or "10:00 AM", in the phone's own clock style. */
+fun clockText(minuteOfDay: Int): String = LocalTime.of((minuteOfDay / 60) % 24, minuteOfDay % 60).format(PhoneClock.style())
 
 /** "10:00–12:00, 18:00–22:00". */
 fun Resources.windowsText(windows: List<TimeWindow>): String = when {
@@ -136,7 +158,7 @@ fun opensAtText(inMillis: Long): String = opensAtText(inMillis, LocalNow.current
 /** "10:00", or "Mon 10:00" when it's not today. */
 fun opensAtText(inMillis: Long, now: ZonedDateTime): String {
     val at = now.plus(java.time.Duration.ofMillis(inMillis))
-    val time = at.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+    val time = at.format(PhoneClock.style())
     return if (at.toLocalDate() == now.toLocalDate()) time
     else at.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " " + time
 }

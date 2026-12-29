@@ -367,21 +367,28 @@ internal fun LimitEditor(
 ) {
     val existing = state.existing
     val from = start ?: existing
-    // A new limit starts with 30m a day and nothing else; kept as JSON so it survives rotation.
-    var weekJson by rememberSaveable {
-        mutableStateOf(
-            ScheduleJson.encodeToString(
-                WeekLimitSerializer,
-                WeekLimitState(from?.dailyMinutes ?: 30, from?.weeklyMinutes ?: 0, from?.schedule, from?.dayMinutes.orEmpty(), from?.caps.orEmpty(), from?.breaks),
-            ),
-        )
-    }
+    // Kept as JSON so it survives rotation.
+    var weekJson by rememberSaveable { mutableStateOf(weekOf(from).json()) }
+    // The fields as they opened, or as the saved limit last changed under them: what differs is the person's edit.
+    var openedJson by rememberSaveable { mutableStateOf(weekJson) }
     // The preset copied into the fields, and the fields from before any preset, for its ×. Each
     // copy draws the week afresh, so that nothing picked in the old week stays.
     var pickedPreset by rememberSaveable { mutableStateOf<String?>(null) }
     var beforePreset by rememberSaveable { mutableStateOf<String?>(null) }
     var copies by rememberSaveable { mutableIntStateOf(0) }
-    val week = ScheduleJson.decodeFromString(WeekLimitSerializer, weekJson)
+    // The saved limit can change while the editor is open: a Bumblebee said yes, or it changed on
+    // another phone. The fields take the change, so that Save doesn't undo it.
+    val savedJson = existing?.takeIf { start == null && sendTo == null }?.let { weekOf(it).json() }
+    if (savedJson != null && savedJson != openedJson) {
+        val before = fieldsFrom(openedJson)
+        val now = fieldsFrom(savedJson)
+        val merged = fieldsFrom(weekJson).over(before, now).json()
+        if (merged != weekJson) copies++
+        weekJson = merged
+        beforePreset = beforePreset?.let { fieldsFrom(it).over(before, now).json() }
+        openedJson = savedJson
+    }
+    val week = fieldsFrom(weekJson)
     val schedule = week.schedule
     val caps = week.caps
     var step by rememberSaveable { mutableIntStateOf(AppGraph.store.dragStep(packageName) ?: DEFAULT_DRAG_STEP) }
@@ -401,17 +408,16 @@ internal fun LimitEditor(
     // A suggestion is only sent: who looks after whom matters when it's applied.
     val hasBees = state.bumblebeeCount > 0 && !suggesting
 
-    val proposed = AppLimit(
-        packageName, state.appName, week.daily, week.weekly,
-        schedule = schedule,
-        dayMinutes = week.dayMinutes,
-        caps = caps,
-        plant = if (sendTo == null) plant else null,
-        breaks = week.breaks,
+    fun limitOf(fields: WeekLimitState, chosen: Int?) = AppLimit(
+        packageName, state.appName, fields.daily, fields.weekly,
+        schedule = fields.schedule,
+        dayMinutes = fields.dayMinutes,
+        caps = fields.caps,
+        plant = if (sendTo == null) chosen else null,
+        breaks = fields.breaks,
     )
-    // What the fields made of the saved limit as they opened: changes count against that, so a
-    // limit the editor puts in its own terms (merged hours, a default it fills in) isn't "unsaved".
-    val opened = remember(existing) { proposed }
+    val proposed = limitOf(week, plant)
+    val opened = limitOf(fieldsFrom(openedJson), existing?.plant)
     val unsaved = existing != null && proposed != opened
     LaunchedEffect(unsaved) { onUnsaved(unsaved) }
     val needsApproval = existing != null && hasBees && LimitsRepository.isLooser(existing, proposed)
@@ -471,7 +477,7 @@ internal fun LimitEditor(
             onPick = { preset ->
                 if (beforePreset == null) beforePreset = weekJson
                 val l = preset.limit
-                weekJson = ScheduleJson.encodeToString(WeekLimitSerializer, WeekLimitState(l.dailyMinutes, l.weeklyMinutes, l.schedule, l.dayMinutes, l.caps, l.breaks))
+                weekJson = weekOf(l).json()
                 pickedPreset = preset.id
                 copies++
             },
@@ -491,10 +497,7 @@ internal fun LimitEditor(
                     enabled = editable && !changeWaiting,
                     waiting = changeWaiting,
                     onChange = {
-                        weekJson = ScheduleJson.encodeToString(
-                            WeekLimitSerializer,
-                            week.copy(daily = it.daily, weekly = it.weekly, schedule = it.schedule, dayMinutes = it.dayMinutes, caps = it.caps),
-                        )
+                        weekJson = week.copy(daily = it.daily, weekly = it.weekly, schedule = it.schedule, dayMinutes = it.dayMinutes, caps = it.caps).json()
                     },
                     onStep = {
                         step = it
@@ -507,7 +510,7 @@ internal fun LimitEditor(
         }
         MeadowCard(Modifier.fillMaxWidth()) {
             BreaksCard(week.breaks, enabled = editable && !changeWaiting) {
-                weekJson = ScheduleJson.encodeToString(WeekLimitSerializer, week.copy(breaks = it))
+                weekJson = week.copy(breaks = it).json()
             }
         }
         // The guide shows by itself the first time the week shows on this phone.
@@ -635,9 +638,26 @@ private data class WeekLimitState(
     val dayMinutes: Map<Int, Int>,
     val caps: List<TimeCap>,
     val breaks: Breaks? = null,
-)
+) {
+    /** These fields where the person changed them since [before], and those of [now] everywhere else. */
+    fun over(before: WeekLimitState, now: WeekLimitState) = WeekLimitState(
+        daily = if (daily == before.daily) now.daily else daily,
+        weekly = if (weekly == before.weekly) now.weekly else weekly,
+        schedule = if (schedule == before.schedule) now.schedule else schedule,
+        dayMinutes = if (dayMinutes == before.dayMinutes) now.dayMinutes else dayMinutes,
+        caps = if (caps == before.caps) now.caps else caps,
+        breaks = if (breaks == before.breaks) now.breaks else breaks,
+    )
 
-private val WeekLimitSerializer = WeekLimitState.serializer()
+    fun json(): String = ScheduleJson.encodeToString(serializer(), this)
+}
+
+private fun fieldsFrom(json: String): WeekLimitState = ScheduleJson.decodeFromString(WeekLimitState.serializer(), json)
+
+/** The fields for [limit]. A new limit starts with 30m a day and nothing else. */
+private fun weekOf(limit: AppLimit?) = WeekLimitState(
+    limit?.dailyMinutes ?: 30, limit?.weeklyMinutes ?: 0, limit?.schedule, limit?.dayMinutes.orEmpty(), limit?.caps.orEmpty(), limit?.breaks,
+)
 
 /** The question already waiting about this app, and a way to take it back. */
 @Composable

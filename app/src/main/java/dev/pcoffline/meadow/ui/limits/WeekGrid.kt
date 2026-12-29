@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.pcoffline.meadow.data.Schedule
@@ -65,6 +68,7 @@ import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.ui.minutesText
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import java.text.DateFormatSymbols
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -105,10 +109,22 @@ data class WeekColors(
     val surface: Color,
 )
 
+/**
+ * The grid draws its hours and days from left to right in each language. What lines up with its
+ * columns goes in here, so that a right-to-left language doesn't put a name over another day.
+ */
+@Composable
+internal fun LeftToRight(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
+
 /** A stretch or cap picked on the grid, and the handles at its ends. */
+@Serializable
 sealed interface Picked {
+    @Serializable
     data class Hours(val stretch: Stretch) : Picked
+    @Serializable
     data class Cap(val index: Int) : Picked
+    @Serializable
     data class Day(val day: Int) : Picked
 }
 
@@ -419,15 +435,17 @@ fun WeekGrid(
                     }
                 }
                 // One node for each day, for screen readers, with the day's actions.
-                Row(Modifier.fillMaxSize().padding(start = AXIS_WIDTH)) {
-                    days.forEachIndexed { i, day ->
-                        if (i > 0) Spacer(Modifier.width(DAY_GAP))
-                        Box(
-                            Modifier.weight(1f).fillMaxSize().clearAndSetSemantics {
-                                contentDescription = dayDescription(day)
-                                customActions = dayActions(day)
-                            },
-                        )
+                LeftToRight {
+                    Row(Modifier.fillMaxSize().padding(start = AXIS_WIDTH)) {
+                        days.forEachIndexed { i, day ->
+                            if (i > 0) Spacer(Modifier.width(DAY_GAP))
+                            Box(
+                                Modifier.weight(1f).fillMaxSize().clearAndSetSemantics {
+                                    contentDescription = dayDescription(day)
+                                    customActions = dayActions(day)
+                                },
+                            )
+                        }
                     }
                 }
             }

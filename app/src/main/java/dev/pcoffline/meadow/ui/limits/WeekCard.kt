@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +106,9 @@ import dev.pcoffline.meadow.ui.theme.Garden
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
@@ -129,22 +133,36 @@ data class WeekLimit(
 )
 
 /** Which amount the keypad is open for. */
+@Serializable
 private sealed interface Amount {
+    @Serializable
     data object Daily : Amount
+    @Serializable
     data object Weekly : Amount
+    @Serializable
     data class Day(val day: Int) : Amount
+    @Serializable
     data class CapAmount(val index: Int) : Amount
 }
 
 /** What Duplicate copies to other days. */
+@Serializable
 private sealed interface Copy {
+    @Serializable
     data class OfStretch(val stretch: Stretch) : Copy
+    @Serializable
     data class OfDay(val day: Int) : Copy
+    @Serializable
     data class OfCap(val index: Int) : Copy
 }
 
 /** What Fine-tune edits: [replacing] null adds new hours or a new cap. */
+@Serializable
 private data class Tuning(val start: FineTune, val replacing: Picked?)
+
+/** Keeps what is open on the week card when the phone turns. */
+private fun <T : Any> jsonSaver(serializer: KSerializer<T>): Saver<T?, String> =
+    Saver(save = { open -> open?.let { Json.encodeToString(serializer, it) } }, restore = { Json.decodeFromString(serializer, it) })
 
 /** The colours the grid draws in, from the theme. */
 @Composable
@@ -189,11 +207,12 @@ fun WeekCard(
     val scope = rememberCoroutineScope()
     val days = remember(firstDay) { weekFrom(firstDay) }
     val locale = currentLocale()
-    var picked by remember { mutableStateOf(startPicked) }
-    var redrawing by remember { mutableStateOf<Picked?>(null) }
-    var amount by remember { mutableStateOf<Amount?>(null) }
-    var copying by remember { mutableStateOf<Copy?>(null) }
-    var tuning by remember { mutableStateOf<Tuning?>(null) }
+    // Kept when the phone turns, with the keypad, Duplicate and Fine-tune as they are open.
+    var picked by rememberSaveable(stateSaver = jsonSaver(Picked.serializer())) { mutableStateOf(startPicked) }
+    var redrawing by rememberSaveable(stateSaver = jsonSaver(Picked.serializer())) { mutableStateOf(null) }
+    var amount by rememberSaveable(stateSaver = jsonSaver(Amount.serializer())) { mutableStateOf(null) }
+    var copying by rememberSaveable(stateSaver = jsonSaver(Copy.serializer())) { mutableStateOf(null) }
+    var tuning by rememberSaveable(stateSaver = jsonSaver(Tuning.serializer())) { mutableStateOf(null) }
     var steps by rememberSaveable { mutableStateOf(false) }
     // A day's stretches from before it was allowed all day or rested, to bring back with Hours.
     val earlierHours = remember { mutableStateMapOf<Int, List<TimeWindow>>() }
@@ -221,12 +240,19 @@ fun WeekCard(
             if (result == SnackbarResult.ActionPerformed) onUndo?.invoke()
         }
     }
-    fun setSchedule(make: () -> Schedule?) {
-        try {
-            onChange(limit.copy(schedule = make()))
+    /** Sets the hours that [make] gives, and gives them to [done]. */
+    fun setSchedule(done: (Schedule?) -> Unit = {}, make: () -> Schedule?) {
+        val made = try {
+            make()
         } catch (_: TooManyStretches) {
-            say(tooMany)
+            return say(tooMany)
         }
+        onChange(limit.copy(schedule = made))
+        done(made)
+    }
+    // Hours that touch others become one stretch with them: that one is picked, as only it is there.
+    fun pickHours(schedule: Schedule?, day: Int, from: Int, to: Int) {
+        picked = WeekPlan.stretchesOn(schedule, day).firstOrNull { it.from <= from && it.to >= to }?.let { Picked.Hours(it) }
     }
     // A drag starts: one step becomes a finger's height, with the minute under the finger kept there.
     fun editStarted(minute: Int, viewY: Float) {
@@ -263,7 +289,13 @@ fun WeekCard(
     fun setMode(day: Int, mode: DayMode) {
         val now = WeekPlan.modeOf(limit.schedule, day)
         if (now == DayMode.HOURS) earlierHours[day] = limit.schedule?.days?.get(day).orEmpty()
-        setSchedule { WeekPlan.setMode(limit.schedule, day, mode, earlierHours[day].orEmpty()) }
+        val earlier = earlierHours[day].orEmpty()
+        if (mode == DayMode.HOURS && now != DayMode.HOURS && earlier.isEmpty()) {
+            // The day has no hours to bring back, so the person sets them.
+            tuning = Tuning(FineTune(listOf(day), 600, 960), null)
+        } else {
+            setSchedule { WeekPlan.setMode(limit.schedule, day, mode, earlier) }
+        }
     }
     // What is under the finger at [minute] of [day], in the order taps pick them: the hours, then each cap.
     fun underAt(day: Int, minute: Int): List<Picked> = buildList {
@@ -280,13 +312,11 @@ fun WeekCard(
                 val made = runCatching { cap.copy(from = from, to = to) }.getOrNull()
                 if (made == null) say(res.getString(R.string.limit_editor_cap_too_long)) else onChange(limit.copy(caps = limit.caps.replaceAt(redraw.index, made)))
             }
-            is Picked.Hours -> setSchedule { WeekPlan.replace(limit.schedule, redraw.stretch, drawDays, from, to) }.also {
-                picked = Picked.Hours(Stretch(drawDays.first(), from, to))
+            is Picked.Hours -> setSchedule({ pickHours(it, drawDays.first(), from, to) }) {
+                WeekPlan.replace(limit.schedule, redraw.stretch, drawDays, from, to)
             }
             // A drawn stretch is picked at once, so a tap on it lets it go again.
-            else -> setSchedule { WeekPlan.add(limit.schedule, drawDays, from, to) }.also {
-                picked = Picked.Hours(Stretch(drawDays.first(), from, to))
-            }
+            else -> setSchedule({ pickHours(it, drawDays.first(), from, to) }) { WeekPlan.add(limit.schedule, drawDays, from, to) }
         }
     }
     /** The cap at [index] with its end at [to]: 24:00, or past midnight. Too short for its amount, it says so. */
@@ -297,9 +327,8 @@ fun WeekCard(
     }
     fun resized(from: Int, to: Int, tooShort: Boolean) {
         when (val p = picked) {
-            is Picked.Hours -> {
-                setSchedule { WeekPlan.replace(limit.schedule, p.stretch, listOf(p.stretch.day), from, to) }
-                picked = Picked.Hours(Stretch(p.stretch.day, from, to))
+            is Picked.Hours -> setSchedule({ pickHours(it, p.stretch.day, from, to) }) {
+                WeekPlan.replace(limit.schedule, p.stretch, listOf(p.stretch.day), from, to)
             }
             // A cap is one rule: the end that moved moves on each of its days.
             is Picked.Cap -> limit.caps.getOrNull(p.index)?.let { cap ->
@@ -624,45 +653,47 @@ internal fun DayNames(days: List<Int>, limit: WeekLimit, picked: Picked?, enable
     val locale = currentLocale()
     val scheme = MaterialTheme.colorScheme
     val today = java.time.LocalDate.now().dayOfWeek.value
-    Row(
-        Modifier.fillMaxWidth().padding(start = AXIS_WIDTH).pointerInput(days, enabled) {
-            if (!enabled) return@pointerInput
-            detectTapGestures { pos ->
-                val col = (pos.x / (size.width / days.size)).toInt().coerceIn(0, days.size - 1)
-                onPick(days[col])
-            }
-        },
-    ) {
-        days.forEach { day ->
-            val on = (picked as? Picked.Day)?.day == day
-            Column(
-                Modifier.weight(1f).padding(horizontal = 1.dp).clip(RoundedCornerShape(8.dp))
-                    .background(if (on) scheme.onSurface else androidx.compose.ui.graphics.Color.Transparent)
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, locale),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        on -> scheme.surface
-                        day == today -> scheme.primary
-                        else -> scheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                )
-                val own = limit.dayMinutes[day]
-                Text(
-                    when (own) {
-                        null -> ""
-                        0 -> stringResource(R.string.week_no_limit_day)
-                        else -> minutesText(own)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (on) scheme.surface else scheme.primary,
-                    maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
+    LeftToRight {
+        Row(
+            Modifier.fillMaxWidth().padding(start = AXIS_WIDTH).pointerInput(days, enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { pos ->
+                    val col = (pos.x / (size.width / days.size)).toInt().coerceIn(0, days.size - 1)
+                    onPick(days[col])
+                }
+            },
+        ) {
+            days.forEach { day ->
+                val on = (picked as? Picked.Day)?.day == day
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 1.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (on) scheme.onSurface else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, locale),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = when {
+                            on -> scheme.surface
+                            day == today -> scheme.primary
+                            else -> scheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                    val own = limit.dayMinutes[day]
+                    Text(
+                        when (own) {
+                            null -> ""
+                            0 -> stringResource(R.string.week_no_limit_day)
+                            else -> minutesText(own)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (on) scheme.surface else scheme.primary,
+                        maxLines = 1,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                }
             }
         }
     }
@@ -912,7 +943,7 @@ private fun DayModes(mode: DayMode, enabled: Boolean, onPick: (DayMode) -> Unit)
 /** The days to duplicate to. The days it is on already stay picked. */
 @Composable
 private fun DuplicateDialog(from: List<Int>, firstDay: DayOfWeek, onDismiss: () -> Unit, onPick: (List<Int>) -> Unit) {
-    var days by remember { mutableStateOf(from) }
+    var days by rememberSaveable { mutableStateOf(from) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.ControlPointDuplicate, contentDescription = null) },
