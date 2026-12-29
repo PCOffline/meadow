@@ -48,7 +48,8 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # The MIT-licensed cache, not the default proprietary one.
+          # The MIT-licensed cache, not the default proprietary one. No other workflow saves it: the first
+          # to save wins, and the others build only a part of what pull requests need.
           cache-provider: basic
       - name: Add Firebase config (optional)
         env:
