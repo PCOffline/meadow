@@ -140,7 +140,7 @@ class AskByReasonStory : Story("Ask for more by why the app rests") {
                     shown++
                 }
             }
-            step("A yes outside the hours: It is open for 15m.") {
+            step("A yes outside the hours: YouTube is open for 15m.") {
                 compose.runOnIdle {
                     rest = yes(RestReason.HOURS, budget(0, 100 * minute) { copy(outsideHours = true, untilScheduleChangeMs = 2 * 60 * minute, outsideHoursAllowanceMs = 15 * minute, capRemainingMs = null) })
                     shown++

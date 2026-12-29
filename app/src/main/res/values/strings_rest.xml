@@ -3,8 +3,8 @@
     <string name="rest_title">%1$s is resting\u00A0🌙</string>
     <string name="rest_title_yes">Your Bumblebee approved\u00A0🌸</string>
     <string name="rest_title_emergency">Emergency unlock is on\u00A0🚨</string>
-    <string name="rest_body_today">You used the %1$s you set for today. It opens again tomorrow.</string>
-    <string name="rest_body_week">You used the %1$s you set for this week. It opens again next week.</string>
+    <string name="rest_body_today">You used the %1$s you set for today. %2$s opens again tomorrow.</string>
+    <string name="rest_body_week">You used the %1$s you set for this week. %2$s opens again next week.</string>
     <string name="rest_body_generic">You used the time you set.</string>
     <string name="rest_body_yes">You have %1$s more.</string>
     <string name="rest_body_emergency">%1$s is open for %2$s.</string>
@@ -22,11 +22,11 @@
     <!-- After a yes, what it gives (#254). -->
     <string name="rest_body_yes_day">You have %1$s more today.</string>
     <string name="rest_body_yes_week">You have %1$s more this week.</string>
-    <string name="rest_body_yes_open">It is open for %1$s.</string>
+    <string name="rest_body_yes_open">%1$s is open for %2$s.</string>
     <!-- A time approved ahead is on, or still to come. -->
-    <string name="rest_body_yes_until">It is open until %1$s.</string>
+    <string name="rest_body_yes_until">%1$s is open until %2$s.</string>
     <string name="rest_body_yes_total">You have %1$s until %2$s.</string>
-    <string name="rest_opens_later">It opens %1$s\u00A0🌸</string>
+    <string name="rest_opens_later">%1$s opens %2$s\u00A0🌸</string>
     <string name="rest_body_yes_cap">You have %1$s more until %2$s.</string>
     <string name="rest_home">Go do something lovely</string>
     <string name="rest_emergency">Emergency? Unlock now</string>

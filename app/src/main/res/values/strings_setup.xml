@@ -59,7 +59,7 @@
     <string name="trouble_notify_no_phone">This phone can\'t get notifications. Make sure that you\'re online and Google Play services is up to date. Then try again.</string>
     <string name="trouble_notify_undelivered">Meadow can\'t reach this phone. Try again in a few minutes.</string>
     <string name="trouble_report_title">Usage report</string>
-    <string name="trouble_report_body">If a limited app\'s time looks wrong, save a report of today. It stays on this phone until you share it.</string>
+    <string name="trouble_report_body">If a limited app\'s time looks wrong, save a report of today. The report stays on this phone until you share it.</string>
     <string name="trouble_report_none">Limit an app first. The report covers limited apps only.</string>
     <string name="trouble_report_save">Save a usage report</string>
     <string name="trouble_report_saving">Saving…</string>
