@@ -103,7 +103,7 @@ class RequestChangesTest : ScreenTest() {
         val ask = change(null).copy(
             type = RequestType.EXTRA_TIME, minutes = 15, reasons = listOf(RestReason.CAP), capFrom = 1320, capTo = 1380,
         )
-        show { Box(Modifier.width(width)) { RequestCard(ask, myUid = "bee") } }
+        showScrolling { Box(Modifier.width(width)) { RequestCard(ask, myUid = "bee") } }
         compose.onNodeWithText("15m more in the 22:00–23:00 cap on Instagram").assertExists()
         width = 210.dp
         compose.onNodeWithText("15m more in the 22:00–\u200B23:00 cap on Instagram").assertExists()
