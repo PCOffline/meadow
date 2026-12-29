@@ -36,7 +36,7 @@
     <string name="limit_line_stays">Stays the same: %1$s</string>
     <string name="limit_line_stays_show">Show what stays the same</string>
     <string name="limit_line_stays_hide">Hide what stays the same</string>
-    <string name="request_remove_limit">removing the limit on %1$s</string>
+    <string name="request_remove_limit">the removal of the limit on %1$s</string>
     <string name="request_disable_strict_mode">turning off strict mode</string>
 
     <!-- App picker -->

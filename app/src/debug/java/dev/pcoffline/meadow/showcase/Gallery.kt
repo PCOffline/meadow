@@ -406,6 +406,11 @@ private object Demo {
         breaks = Breaks(45, 60), message = "Long calls with family.", previous = AppLimit("demo.instagram", "Instagram", 30, 0, breaks = Breaks(30, 60)),
     )
 
+    /** Ana asks to remove her limit on Instagram. */
+    val removalFromAna = DemoGarden.askFromAna.copy(
+        id = "r10", type = RequestType.REMOVE_LIMIT, minutes = 0, dailyMinutes = 0, weeklyMinutes = 0, message = "I only use it for work now.",
+    )
+
     /** Ana's weekday hours as they are: 09:00–10:00 and 11:00–12:00, and all day at weekends. */
     private val anaHours = AppLimit(
         "demo.instagram", "Instagram", 30, 0,
@@ -632,6 +637,7 @@ internal object Scenarios {
         Scenario("People", "A change to one time, struck and bold") { ChangeDemo(Demo.hoursFromAna) },
         Scenario("People", "A change that adds and removes hours, and adds a cap past midnight") { ChangeDemo(Demo.stretchesFromAna) },
         Scenario("People", "A change to Breaks") { ChangeDemo(Demo.breaksFromAna) },
+        Scenario("People", "The removal of a limit") { ChangeDemo(Demo.removalFromAna) },
         Scenario("People", "More time today") { ChangeDemo(Demo.askFor(RestReason.DAY)) },
         Scenario("People", "More time this week") { ChangeDemo(Demo.askFor(RestReason.WEEK)) },
         Scenario("People", "Open outside its hours") { ChangeDemo(Demo.askFor(RestReason.HOURS)) },
