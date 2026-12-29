@@ -2,6 +2,11 @@ package dev.pcoffline.meadow.ui.requests
 
 import android.app.Application
 import android.content.res.Resources
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
@@ -139,6 +144,31 @@ class LimitLinesTest {
             "Hours, Mon–Fri: from 09:00–10:00, 11:00–12:00 to 08:00–10:00, 11:00–12:00",
             res.limitLines(new, old).single { it.label == "Hours, Mon–Fri" }.description,
         )
+    }
+
+    /** [text] on lines of [width] characters, with each break that it is given as a "|". */
+    private fun breaks(text: String, width: Int) =
+        AnnotatedString(text).breakWhereWide { it.length <= width }.text.replace('\u200B', '|')
+
+    @Test
+    fun `hours that fit on a line stay whole, and wider ones break after the dash, then before AM`() {
+        val hours = "8:00\u202FAM–10:00\u202FAM, 6:00\u202FPM–8:00\u202FPM"
+        assertEquals(hours, breaks(hours, width = 17))
+        // Only the hours that are too wide break: with its comma, the first range takes 17.
+        assertEquals("8:00\u202FAM–|10:00\u202FAM, 6:00\u202FPM–8:00\u202FPM", breaks(hours, width = 16))
+        assertEquals("8:00\u202F|AM–|10:00\u202F|AM, 6:00\u202F|PM–|8:00\u202FPM", breaks(hours, width = 7))
+        assertEquals("up to 30m 18:00–|22:00 on weekdays", breaks("up to 30m 18:00–22:00 on weekdays", width = 10))
+    }
+
+    @Test
+    fun `a time that breaks keeps what is struck and bold`() {
+        val text = buildAnnotatedString {
+            append("10:00–")
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("18:00") }
+        }
+        val broken = text.breakWhereWide { it.length <= 6 }
+        assertEquals("10:00–\u200B18:00", broken.text)
+        assertEquals(listOf("18:00"), broken.spanStyles.map { broken.text.substring(it.start, it.end) })
     }
 
     @Test
