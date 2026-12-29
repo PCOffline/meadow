@@ -138,8 +138,9 @@ fun DocumentSnapshot.stringMap(field: String): Map<String, String> =
         ?.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }
         ?.toMap() ?: emptyMap()
 
+/** The times in a map. One that the server hasn't set yet reads as this phone's estimate, as in [millis]. */
 fun DocumentSnapshot.timestampMap(field: String): Map<String, Long> =
-    (get(field) as? Map<*, *>)?.entries
+    (get(field, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) as? Map<*, *>)?.entries
         ?.mapNotNull { (k, v) -> if (k is String && v is Timestamp) k to v.toDate().time else null }
         ?.toMap() ?: emptyMap()
 
