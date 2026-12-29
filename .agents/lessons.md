@@ -192,6 +192,11 @@ Write the rule that prevents the mistake in each task, not the story of this one
   the next. Re-run the failed job once, after the whole run ends: GitHub refuses a re-run while
   other jobs of the run go on. When it fails again, find the cause. Look for the same failure in
   `main`'s latest run of the job first: when `main` has it, say so in the pull request.
+- The `integration` job also fails when the integration tests take less than 90% of the functions'
+  branches. A new branch in `backend/functions/src` needs an integration test, not only a unit
+  test. The coverage table at the end of the log lists the lines that no test runs.
+- The integration tests run in a cloud session: install `openjdk-25-jre-headless` with `apt`, set
+  `JAVA_HOME` to it, then run `npm run test:integration` in `backend/`.
 - A stacked pull request: when its base is squash-merged, merge `main` into it. Compare the old
   base with `main` (`git diff <old base> origin/main`). For each file that `main` changed only
   through the base, take your branch's side of each conflict. Then set the base to `main`.
@@ -225,6 +230,12 @@ Write the rule that prevents the mistake in each task, not the story of this one
   status checks to pass", GitHub then refuses each push to a branch that exists.
 - Deliver releases `main`'s head. That is often the Screenshots commit, which changes only
   `docs/images`. Check each change to Deliver against that commit too.
+
+## Cloud Functions
+
+- Make each document reference before the reads of a `Promise.all` start. A reference with a broken
+  id throws at once. Inside the array, the reads before it go on alone, and their failure stops the
+  whole function.
 
 ## Cloud sessions
 
