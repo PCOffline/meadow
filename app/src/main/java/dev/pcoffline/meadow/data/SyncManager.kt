@@ -1,6 +1,7 @@
 package dev.pcoffline.meadow.data
 
 import android.util.Log
+import com.google.firebase.firestore.MetadataChanges.INCLUDE
 import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import dev.pcoffline.meadow.AppGraph
@@ -90,7 +91,8 @@ class SyncManager(
         var pushRegistered = false
         var appearanceSynced = false
         // The name card plus the owner-only account (who looks after whom, settings, status).
-        combine(backend.user(uid).liveSnapshots(), backend.account(uid).liveSnapshots()) { doc, accountDoc -> doc to accountDoc }
+        // INCLUDE, as most starts find nothing changed: the server's yes to the cache is news too.
+        combine(backend.user(uid).liveSnapshots(INCLUDE), backend.account(uid).liveSnapshots(INCLUDE)) { doc, accountDoc -> doc to accountDoc }
             .onEach { (doc, accountDoc) ->
                 if (!doc.exists()) {
                     if (!doc.metadata.isFromCache && !leaving) _profile.value = ProfileState.Missing
@@ -150,12 +152,11 @@ class SyncManager(
     private suspend fun syncLimits(uid: String) {
         // Stored in onEach, before relisten, so a snapshot that can't be stored is retried like a
         // dropped listener rather than ending sync.
-        backend.user(uid).collection("limits").liveSnapshots().onEach { snapshot ->
-            // An empty answer from a cold cache must not wipe commitments we already hold. One that
-            // comes from this phone's own pending write (the last limit removed offline) is real.
-            if (snapshot.isEmpty && snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites() &&
-                store.limits.value.isNotEmpty()
-            ) return@onEach
+        backend.user(uid).collection("limits").liveSnapshots(INCLUDE).onEach { snapshot ->
+            // An empty answer from a cold cache must not wipe commitments we already hold. INCLUDE
+            // brings the server's own answer, also when it is empty too. The last limit removed
+            // offline looks the same as a cold cache, so LimitsRepository.remove drops it itself.
+            if (snapshot.isEmpty && snapshot.metadata.isFromCache && store.limits.value.isNotEmpty()) return@onEach
             store.setLimits(snapshot.documents.map { it.toLimit() }.filter { it.packageName.isNotBlank() })
         }.relisten("Limits listener").collect()
     }
@@ -164,7 +165,7 @@ class SyncManager(
         val since = Days.key(Days.today().minusDays(7))
         backend.user(uid).collection("grants")
             .whereGreaterThanOrEqualTo("dayKey", since)
-            .liveSnapshots()
+            .liveSnapshots(INCLUDE)
             .onEach { snapshot ->
                 if (snapshot.isEmpty && snapshot.metadata.isFromCache && store.grants.value.isNotEmpty()) return@onEach
                 store.setGrants(snapshot.documents.map { it.toGrant() })
