@@ -1,5 +1,9 @@
 package dev.pcoffline.meadow.ui.screens
 
+import dev.pcoffline.meadow.ui.openTimeText
+import dev.pcoffline.meadow.enforcement.OpenNow
+import dev.pcoffline.meadow.data.OpenTime
+import dev.pcoffline.meadow.data.Days
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -157,5 +161,20 @@ class RestWordsTest : ScreenTest() {
         state = state.copy(budget = AppBudget(limit, 30 * minute, 30 * minute, 0, 0, emergencyUntilMillis = System.currentTimeMillis() + 15 * minute))
         compose.waitForIdle()
         assertTrue(says(text(R.string.rest_title_emergency)))
+    }
+
+    @Test
+    fun `a time approved ahead says when it opens, and then until when`() {
+        val used = AppBudget(limit, 30 * minute, 30 * minute, 0, 0)
+        val coming = OpenTime(Days.key(Days.today().plusDays(1)), 0, 180)
+        var state by mutableStateOf(DemoGarden.rest.copy(budget = used.copy(opensLater = coming)))
+        show { RestContent("demo.tiktok", state) }
+        assertTrue(says(text(R.string.rest_opens_later, app.resources.openTimeText(coming))))
+        assertAccessible()
+
+        state = DemoGarden.rest.copy(budget = used.copy(open = OpenNow(endsInMs = 60 * minute)))
+        assertTrue(says(text(R.string.rest_body_yes_until, "|").substringBefore("|")))
+        state = DemoGarden.rest.copy(budget = used.copy(open = OpenNow(endsInMs = 60 * minute, totalLeftMs = 40 * minute)))
+        assertTrue(says(text(R.string.rest_body_yes_total, "40m", "|").substringBefore("|")))
     }
 }

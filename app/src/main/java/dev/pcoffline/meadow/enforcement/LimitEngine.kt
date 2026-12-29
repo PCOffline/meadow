@@ -3,7 +3,9 @@ package dev.pcoffline.meadow.enforcement
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.Grant
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.LocalStore
+import dev.pcoffline.meadow.data.OpenTime
 import dev.pcoffline.meadow.data.RestReason
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.SiteClock
@@ -18,6 +20,24 @@ import dev.pcoffline.meadow.usage.UsageTracker
 import dev.pcoffline.meadow.usage.Visit
 import java.time.ZoneId
 import java.time.ZonedDateTime
+
+/**
+ * An app open for a time that a Bumblebee approved ahead: only its end, its own total and its own
+ * breaks hold the app back.
+ */
+data class OpenNow(
+    /** Until that time ends. */
+    val endsInMs: Long,
+    /** Time left of its own total; null without one. */
+    val totalLeftMs: Long? = null,
+    /** Time used of that total. */
+    val usedMs: Long = 0L,
+    val breaks: Breaks? = null,
+    /** The app's own limit would let it stay open too, so its end doesn't rest the app. */
+    val staysOpen: Boolean = false,
+) {
+    val leftMs: Long get() = minOf(endsInMs, totalLeftMs ?: Long.MAX_VALUE)
+}
 
 /** Where one limited app stands right now. */
 data class AppBudget(
@@ -53,6 +73,10 @@ data class AppBudget(
     val untilWeekEndsMs: Long? = null,
     /** Extra time granted today, whatever it is for. */
     val grantedTodayMinutes: Int = bonusTodayMinutes,
+    /** Open now, for a time approved ahead; null when none is on. Its limits don't count until it ends. */
+    val open: OpenNow? = null,
+    /** The next time approved ahead that hasn't started. */
+    val opensLater: OpenTime? = null,
 ) {
     val emergency: Boolean get() = emergencyUntilMillis > System.currentTimeMillis()
 
@@ -65,11 +89,17 @@ data class AppBudget(
     val weeklyRemainingMs: Long? = weeklyAllowedMs?.let { it - usedWeekMs }
 
     /** Time left before the tighter of the two limits is reached. */
-    private val limitRemainingMs: Long =
+    private val ownRemainingMs: Long =
         listOfNotNull(dailyRemainingMs, weeklyRemainingMs).minOrNull()?.coerceAtLeast(0) ?: Long.MAX_VALUE
 
+    /** The same, or what is left of a time approved ahead while one is on. */
+    private val limitRemainingMs: Long = open?.leftMs ?: ownRemainingMs
+
+    /** The breaks that hold now: those of a time approved ahead while one is on, else the limit's. */
+    val breaksNow: Breaks? get() = if (open != null) open.breaks else limit.breaks
+
     /** All the time today allows, spent or not; null when only the hours limit the app. */
-    val allowedTodayMs: Long? = if (limitRemainingMs == Long.MAX_VALUE) null else usedTodayMs + limitRemainingMs
+    val allowedTodayMs: Long? = if (ownRemainingMs == Long.MAX_VALUE) null else usedTodayMs + ownRemainingMs
 
     /**
      * Time left before the app rests: the tighter limit, the end of the allowed hours, or a cap
@@ -132,8 +162,10 @@ data class AppBudget(
      */
     internal val leftByReason: Map<RestReason, Long>
         get() = buildMap {
-            dailyRemainingMs?.let { put(RestReason.DAY, it) }
-            weeklyRemainingMs?.let { put(RestReason.WEEK, it) }
+            if (open == null) {
+                dailyRemainingMs?.let { put(RestReason.DAY, it) }
+                weeklyRemainingMs?.let { put(RestReason.WEEK, it) }
+            }
             val allowance = outsideHoursAllowanceMs.coerceAtLeast(0L)
             if (outsideHours) put(RestReason.HOURS, allowance) else untilScheduleChangeMs?.let { put(RestReason.HOURS, it + allowance) }
             capRemainingMs?.let { put(RestReason.CAP, it) }
@@ -170,6 +202,8 @@ data class AppBudget(
     /** 0 = untouched, 1 = used up. Drives how bloomed each flower looks. */
     val usedFraction: Float
         get() {
+            // A time approved ahead uses up only its own total.
+            if (open != null) return open.totalLeftMs?.let { open.usedMs.toFloat() / (open.usedMs + it) } ?: 0f
             val daily = dailyAllowedMs?.let { usedTodayMs.toFloat() / it.coerceAtLeast(1) }
             val weekly = weeklyAllowedMs?.let { usedWeekMs.toFloat() / it.coerceAtLeast(1) }
             return (listOfNotNull(daily, weekly).maxOrNull() ?: 0f).coerceIn(0f, 1f)
@@ -313,6 +347,7 @@ class LimitEngine(
                 grantedTodayMinutes = todays.sumOf { it.minutes },
             ).withCaps(limit, dayOfWeek, minuteNow, now, todays, if (pkg == foregroundPackage && !site) extra else 0L)
                 .withBreaks(limit, grants, nowMillis, todayStart, if (pkg == foregroundPackage && !site) extra else 0L)
+                .withOpenTime(grants, now, todayStart, if (pkg == foregroundPackage && !site) extra else 0L)
         }
     }
 
@@ -323,17 +358,47 @@ class LimitEngine(
     private fun AppBudget.withBreaks(limit: AppLimit, grants: List<Grant>, nowMillis: Long, todayStart: Long, extra: Long): AppBudget {
         val breaks = limit.breaks ?: return this
         val pkg = limit.packageName
-        val visits = if (Sites.isSite(pkg)) {
-            sites.visitsSince(pkg, todayStart - BREAK_LOOKBACK_MS)
-        } else {
-            val measured = visitsIn(todayStart)[pkg].orEmpty()
-            // The time on screen since usage was last measured goes on the last visit, or makes one.
-            if (extra <= 0L) measured
-            else if (measured.lastOrNull()?.end == measuredAt) measured.dropLast(1) + measured.last().copy(end = nowMillis)
-            else measured + Visit(nowMillis - extra, nowMillis)
+        return withBreakState(BreakClock.state(breaks, visitsOf(pkg, nowMillis, todayStart, extra), breakGrants(grants, pkg), nowMillis))
+    }
+
+    private fun AppBudget.withBreakState(state: BreakState?): AppBudget =
+        copy(breakLeftMs = state?.leftMs, breakUntilMillis = state?.breakUntil ?: 0L, useStartedAt = state?.useStartedAt ?: 0L)
+
+    /** [pkg]'s visits since 3 hours before today, up to now. */
+    private fun visitsOf(pkg: String, nowMillis: Long, todayStart: Long, extra: Long): List<Visit> {
+        if (Sites.isSite(pkg)) return sites.visitsSince(pkg, todayStart - BREAK_LOOKBACK_MS)
+        val measured = visitsIn(todayStart)[pkg].orEmpty()
+        // The time on screen since usage was last measured goes on the last visit, or makes one.
+        return if (extra <= 0L) measured
+        else if (measured.lastOrNull()?.end == measuredAt) measured.dropLast(1) + measured.last().copy(end = nowMillis)
+        else measured + Visit(nowMillis - extra, nowMillis)
+    }
+
+    /**
+     * A time approved ahead. While it is on, it stands in for the whole limit: the day's and week's
+     * time, the hours, the caps and the breaks. Only its own total and breaks hold the app back,
+     * counted from its start. When its total is used up, the limit holds again.
+     */
+    private fun AppBudget.withOpenTime(grants: List<Grant>, now: ZonedDateTime, todayStart: Long, extra: Long): AppBudget {
+        val pkg = limit.packageName
+        val at = now.toInstant().toEpochMilli()
+        val times = grants.filter { it.packageName == pkg }.mapNotNull { it.open }
+        val own = copy(opensLater = times.filter { it.startMillis(now.zone) > at }.minByOrNull { it.startMillis(now.zone) })
+        val time = times.firstOrNull { at >= it.startMillis(now.zone) && at < it.endMillis(now.zone) } ?: return own
+        val start = time.startMillis(now.zone)
+        val end = time.endMillis(now.zone)
+        val used = time.totalMinutes?.let { usageIn(listOf(start to end), pkg) + extra } ?: 0L
+        val totalLeft = time.totalMinutes?.let { it * AppBudget.MINUTE - used }
+        if (totalLeft != null && totalLeft <= 0L) return own
+        val breakState = time.breaks?.let { breaks ->
+            val visits = visitsOf(pkg, at, todayStart, extra).filter { it.end > start }.map { it.copy(start = maxOf(it.start, start)) }
+            BreakClock.state(breaks, visits, breakGrants(grants, pkg), at)
         }
-        val state = BreakClock.state(breaks, visits, breakGrants(grants, pkg), nowMillis)
-        return copy(breakLeftMs = state.leftMs, breakUntilMillis = state.breakUntil, useStartedAt = state.useStartedAt)
+        return own.copy(
+            outsideHours = false, untilScheduleChangeMs = null, outsideHoursAllowanceMs = 0L,
+            capRemainingMs = null, untilCapEndsMs = null, cap = null,
+            open = OpenNow(endsInMs = end - at, totalLeftMs = totalLeft, usedMs = used, breaks = time.breaks, staysOpen = !own.exhausted),
+        ).withBreakState(breakState)
     }
 
     private var visits: Map<String, List<Visit>> = emptyMap()

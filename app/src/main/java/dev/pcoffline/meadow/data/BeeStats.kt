@@ -53,7 +53,7 @@ data class BeeStats(
         private fun rate(yes: Int, no: Int): Float? = if (yes + no == 0) null else yes.toFloat() / (yes + no)
 
         /**
-         * A no counts 0 and a yes counts 1, except a yes to extra time that gave less than asked,
+         * A no counts 0 and a yes counts 1, except a yes to extra time or a time to come that gave less than asked,
          * which counts the share given.
          */
         fun from(inbox: List<LimitRequest>): BeeStats {
@@ -67,7 +67,7 @@ data class BeeStats(
                 when {
                     r.myDecision == "yes" -> {
                         yes++
-                        val given = if (r.type == RequestType.EXTRA_TIME && r.minutes > 0) {
+                        val given = if ((r.type == RequestType.EXTRA_TIME || r.type == RequestType.OPEN_LATER) && r.minutes > 0) {
                             granted += r.grantedMinutes
                             (r.grantedMinutes.toFloat() / r.minutes).coerceIn(0f, 1f)
                         } else {

@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,30 +36,16 @@ import dev.pcoffline.meadow.data.Breaks
 
 /**
  * Breaks (#215): off, or a break after some use in a row and how long it lasts. Each amount opens
- * the keypad. On gives 30m, then a 1h break.
+ * the keypad. On gives [start]: 30m, then a 1h break.
  */
 @Composable
-fun BreaksCard(breaks: Breaks?, enabled: Boolean, onChange: (Breaks?) -> Unit) {
+fun BreaksCard(breaks: Breaks?, enabled: Boolean, start: Breaks = Breaks(Breaks.DEFAULT_AFTER, Breaks.DEFAULT_REST), onChange: (Breaks?) -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    val title = stringResource(R.string.breaks_title)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            // A heading, as Your week's title is: a screen reader can jump to the card.
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() }.toggleable(
-                value = breaks != null,
-                enabled = enabled,
-                role = Role.Switch,
-            ) { on -> onChange(if (on) Breaks(Breaks.DEFAULT_AFTER, Breaks.DEFAULT_REST) else null) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.LocalCafe, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 10.dp))
-            // The row is the switch: one target, read once.
-            Switch(checked = breaks != null, onCheckedChange = null, enabled = enabled)
-        }
+        SwitchRow(stringResource(R.string.breaks_title), Icons.Outlined.LocalCafe, breaks != null, enabled) { on -> onChange(if (on) start else null) }
         if (breaks != null) {
-            BreakRow(stringResource(R.string.breaks_after), Icons.Outlined.HourglassTop, breaks.afterMinutes, enabled) { editing = AFTER }
-            BreakRow(stringResource(R.string.breaks_rest), Icons.Outlined.Bedtime, breaks.restMinutes, enabled) { editing = REST }
+            AmountRow(stringResource(R.string.breaks_after), Icons.Outlined.HourglassTop, breaks.afterMinutes, enabled) { editing = AFTER }
+            AmountRow(stringResource(R.string.breaks_rest), Icons.Outlined.Bedtime, breaks.restMinutes, enabled) { editing = REST }
         }
     }
     val dismiss = { editing = null }
@@ -76,9 +63,23 @@ fun BreaksCard(breaks: Breaks?, enabled: Boolean, onChange: (Breaks?) -> Unit) {
     }
 }
 
+/** A row that is a switch: one target, read once. It's a heading, so a screen reader can jump to it. */
+@Composable
+internal fun SwitchRow(title: String, icon: ImageVector, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 10.dp))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
 /** "Take a break after  [⧗ 30m ✎]": the text, then the field that opens the keypad. */
 @Composable
-private fun BreakRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, minutes: Int, enabled: Boolean, onClick: () -> Unit) {
+internal fun AmountRow(label: String, icon: ImageVector, minutes: Int, enabled: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // The field says its label, so a screen reader hears it once.
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp).clearAndSetSemantics { })

@@ -38,6 +38,31 @@
     <string name="ask_title_break">End this break</string>
     <string name="ask_how_long">For how long?</string>
     <string name="ask_open_for">Open it for</string>
+
+    <!-- Ask ahead of time: the app opens in a time to come, whatever its limit holds back. -->
+    <string name="ask_when_now">Now</string>
+    <string name="ask_when_later">Later</string>
+    <string name="ask_title_later">Open it later</string>
+    <string name="ask_day">Day</string>
+    <string name="ask_day_today">Today</string>
+    <string name="ask_day_tomorrow">Tomorrow</string>
+    <string name="ask_open_length">Open for %1$s.</string>
+    <string name="ask_passed">%1$s today has passed.</string>
+    <string name="ask_to_tomorrow">Change to tomorrow</string>
+    <string name="ask_already_open">%1$s is already open then.</string>
+    <string name="ask_total">Limit the time</string>
+    <string name="ask_total_at_most">At most</string>
+    <string name="ask_total_too_long">The time limit must be shorter than %1$s.</string>
+    <string name="ask_total_max">Shorter than %1$s.</string>
+    <!-- "Wed 00:00–03:00": the word joiners keep the hours on one line. -->
+    <string name="open_later_when">%1$s %2$s\u2060–\u2060%3$s</string>
+    <string name="open_later_on_today">today</string>
+    <string name="request_open_later">%1$s open %2$s</string>
+    <string name="request_open_total">For %1$s at most</string>
+    <string name="request_open_breaks">Breaks: after %1$s, for %2$s</string>
+    <string name="request_open_free">No limits, caps or breaks in that time</string>
+    <string name="request_decide_until">Until %1$s</string>
+
     <string name="ask_why">Why?</string>
     <string name="ask_sending">Sending…</string>
     <string name="ask_sent">Asked your Bumblebees\u00A0💌</string>

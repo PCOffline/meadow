@@ -667,6 +667,57 @@ describe("requests", () => {
     assert.deepEqual([grant.reasons, grant.capFrom, grant.capTo], [null, null, null]);
   });
 
+  /** YouTube's kind of ask: open tomorrow from 00:00 (UTC, as the test's clock) for 3h. */
+  const tomorrowNight = () => {
+    const startsAt = (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000;
+    return { type: "open_later", packageName: "com.insta", minutes: 180, dayKey: today(), openDay: new Date(startsAt).toISOString().slice(0, 10), openFrom: 0, startsAt };
+  };
+
+  test("a time to come: the Bumblebee sees it, gives less, and the grant holds the time and its own rules", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const ask = { ...tomorrowNight(), totalMinutes: 90, breakAfterMinutes: 30, breakMinutes: 15 };
+    const { requestId } = await sam.call("createRequest", ask);
+    const when = [ask.openDay, 0, ask.startsAt, 90, 30, 15];
+    for (const path of [`requests/${requestId}`, `users/${bee.uid}/inbox/${requestId}`]) {
+      const r = await read(path);
+      assert.deepEqual([r.openDay, r.openFrom, r.startsAt, r.totalMinutes, r.breakAfterMinutes, r.breakMinutes], when, path);
+    }
+    // It waits on its own: a question for now can still be asked, a second one for later can't.
+    await rejects(sam.call("createRequest", ask), "already-exists");
+    await sam.call("createRequest", { type: "extra_time", packageName: "com.insta", minutes: 5, dayKey: today() });
+
+    // An hour is less than the 90 minutes at most, so nothing more is held back in it.
+    await bee.call("decideRequest", { requestId, approve: true, minutes: 60 });
+    const grant = await read(`users/${sam.uid}/grants/${requestId}`);
+    assert.deepEqual(
+      [grant.minutes, grant.dayKey, grant.openDay, grant.openFrom, grant.openMinutes, grant.totalMinutes, grant.breakAfterMinutes, grant.breakMinutes],
+      [0, ask.openDay, ask.openDay, 0, 60, null, 30, 15],
+    );
+    const settled = await read(`requests/${requestId}`);
+    assert.deepEqual([settled.status, settled.minutes, settled.totalMinutes], ["approved", 60, null]);
+  });
+
+  test("a time to come can't overlap an approved one, nor have started", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const ask = tomorrowNight();
+    const { requestId } = await sam.call("createRequest", ask);
+    await bee.call("decideRequest", { requestId, approve: true });
+    await rejects(sam.call("createRequest", { ...ask, openFrom: 120, startsAt: ask.startsAt + 120 * 60_000 }), "failed-precondition");
+    await rejects(sam.call("createRequest", { ...ask, startsAt: ask.startsAt - 86_400_000, openDay: today() }), "invalid-argument");
+  });
+
+  test("a time to come expires when it starts, not after half an hour", async () => {
+    const { sam, bee } = await gardenWithLimit();
+    const { requestId } = await sam.call("createRequest", tomorrowNight());
+    const old = Timestamp.fromMillis(Date.now() - 3 * 60 * 60_000);
+    await admin((db) => updateDoc(doc(db, `requests/${requestId}`), { createdAt: old }));
+    await sam.call("runSchedulesForTests", {});
+    assert.equal((await read(`requests/${requestId}`)).status, "pending");
+    await admin((db) => updateDoc(doc(db, `requests/${requestId}`), { startsAt: Date.now() - 1 }));
+    await rejects(bee.call("decideRequest", { requestId, approve: true }), "failed-precondition");
+    assert.equal((await read(`requests/${requestId}`)).status, "expired");
+  });
+
   test("a request can go to just some Bumblebees", async () => {
     const { sam, bee, other } = await gardenWithLimit();
     const stranger = await person("Stranger");

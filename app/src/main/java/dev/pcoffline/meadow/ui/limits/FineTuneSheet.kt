@@ -140,7 +140,7 @@ internal object FineTuneRules {
 }
 
 /** A time as its boxes say it: an hour, a minute, and AM or PM on a 12-hour phone. */
-private data class Boxes(val hour: String, val minute: String, val pm: Boolean) {
+internal data class Boxes(val hour: String, val minute: String, val pm: Boolean) {
     constructor(minute: Int, is24: Boolean) : this(FineTuneRules.hourText(minute, is24), FineTuneRules.minuteText(minute), minute >= 720)
 }
 
@@ -261,7 +261,7 @@ fun FineTuneSheet(start: FineTune, firstDay: DayOfWeek, step: Int, onDismiss: ()
 }
 
 /** What a screen reader calls a time's hour box, minute box, − and +. */
-private data class TimeNames(val hour: Int, val minute: Int, val earlier: Int, val later: Int)
+internal data class TimeNames(val hour: Int, val minute: Int, val earlier: Int, val later: Int)
 
 /** [Boxes] across a configuration change. */
 private val BoxesSaver = androidx.compose.runtime.saveable.listSaver<Boxes, Any>(
@@ -271,29 +271,43 @@ private val BoxesSaver = androidx.compose.runtime.saveable.listSaver<Boxes, Any>
 
 /**
  * A time as − , an hour box, a minute box, AM or PM on a 12-hour phone, and + . The boxes take
- * numbers; a [bad] time outlines them in red. − and + say the new [time] to a screen reader.
+ * numbers; a [bad] time outlines them in red. − and + say the new [time] to a screen reader. The
+ * boxes narrow where the row is short of room. Without [amPm], its place is elsewhere.
  */
 @Composable
-private fun TimeBoxes(boxes: Boxes, is24: Boolean, bad: Boolean, names: TimeNames, time: String, onChange: (Boxes) -> Unit, onStep: (later: Boolean) -> Unit) {
+internal fun TimeBoxes(
+    boxes: Boxes,
+    is24: Boolean,
+    bad: Boolean,
+    names: TimeNames,
+    time: String,
+    onChange: (Boxes) -> Unit,
+    amPm: Boolean = !is24,
+    onStep: (later: Boolean) -> Unit,
+) {
     fun digits(text: String) = text.filter(Char::isDigit).take(2)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         StepButton("−", stringResource(names.earlier), time) { onStep(false) }
-        NumberBox(boxes.hour, stringResource(names.hour), bad) { onChange(boxes.copy(hour = digits(it))) }
+        NumberBox(boxes.hour, stringResource(names.hour), bad, Modifier.weight(1f, fill = false)) { onChange(boxes.copy(hour = digits(it))) }
         Text(":", style = MaterialTheme.typography.headlineSmall)
-        NumberBox(boxes.minute, stringResource(names.minute), bad) { onChange(boxes.copy(minute = digits(it))) }
-        if (!is24) {
-            val amPm = DateFormatSymbols.getInstance().amPmStrings
-            TextButton(onClick = { onChange(boxes.copy(pm = !boxes.pm)) }, modifier = Modifier.width(64.dp)) {
-                Text(amPm[if (boxes.pm) 1 else 0], style = MaterialTheme.typography.titleMedium)
-            }
-        }
+        NumberBox(boxes.minute, stringResource(names.minute), bad, Modifier.weight(1f, fill = false)) { onChange(boxes.copy(minute = digits(it))) }
+        if (amPm) AmPmButton(boxes, onChange)
         StepButton("+", stringResource(names.later), time) { onStep(true) }
+    }
+}
+
+/** AM or PM on a 12-hour phone: a tap changes it. */
+@Composable
+internal fun AmPmButton(boxes: Boxes, onChange: (Boxes) -> Unit) {
+    val names = DateFormatSymbols.getInstance().amPmStrings
+    TextButton(onClick = { onChange(boxes.copy(pm = !boxes.pm)) }, modifier = Modifier.width(64.dp)) {
+        Text(names[if (boxes.pm) 1 else 0], style = MaterialTheme.typography.titleMedium)
     }
 }
 
 /** A box for an hour or a minute: two digits, from the number keyboard. */
 @Composable
-private fun NumberBox(value: String, name: String, bad: Boolean, onChange: (String) -> Unit) {
+private fun NumberBox(value: String, name: String, bad: Boolean, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -301,7 +315,7 @@ private fun NumberBox(value: String, name: String, bad: Boolean, onChange: (Stri
         isError = bad,
         textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.width(68.dp).semantics { contentDescription = name },
+        modifier = modifier.width(68.dp).semantics { contentDescription = name },
     )
 }
 

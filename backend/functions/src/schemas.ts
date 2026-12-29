@@ -86,10 +86,27 @@ const reasons = {
   capTo: z.number().int().min(1).max(2880).nullish(),
 };
 
+/**
+ * A time to come when the app opens whatever its limit holds back. The day and the minute are on
+ * the phone's own clock, as the phone applies them; `startsAt` is the same moment for the server.
+ * It is shorter than a day, and can hold a total time and breaks of its own.
+ */
+const openLater = {
+  minutes: z.number().int().min(1).max(1439),
+  openDay: dayKey,
+  openFrom: z.number().int().min(0).max(1439),
+  startsAt: z.number().int().positive(),
+  totalMinutes: z.number().int().min(1).max(1438).nullish(),
+  breakAfterMinutes: limitShape.breakAfterMinutes,
+  breakMinutes: limitShape.breakMinutes,
+};
+
 export const CreateRequestInput = z.discriminatedUnion("type", [
   z.object({ type: z.literal("extra_time"), packageName, appName, minutes: z.number().int().min(1).max(240), message: note, dayKey, approverIds: askWho, ...usage, ...reasons }),
   z.object({ type: z.literal("change_limit"), ...limitShape, message: note, dayKey, approverIds: askWho, ...usage })
     .refine(hasALimit, errors.setALimit).refine(breaksPaired, errors.breakBoth),
+  z.object({ type: z.literal("open_later"), packageName, appName, ...openLater, message: note, dayKey, approverIds: askWho, ...usage })
+    .refine(breaksPaired, errors.breakBoth).refine((r) => r.totalMinutes == null || r.totalMinutes < r.minutes, errors.totalTooLong),
   z.object({ type: z.literal("remove_limit"), packageName, appName, message: note, dayKey, approverIds: askWho, ...usage }),
 ], { error: errors.unknownRequest });
 

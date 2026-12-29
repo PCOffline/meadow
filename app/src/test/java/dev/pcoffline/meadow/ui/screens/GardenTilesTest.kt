@@ -1,5 +1,9 @@
 package dev.pcoffline.meadow.ui.screens
 
+import dev.pcoffline.meadow.ui.openTimeText
+import dev.pcoffline.meadow.enforcement.OpenNow
+import dev.pcoffline.meadow.data.OpenTime
+import dev.pcoffline.meadow.data.Days
 import android.app.Application
 import dev.pcoffline.meadow.ui.components.ShareCommitment
 import dev.pcoffline.meadow.R
@@ -100,6 +104,21 @@ class GardenTilesTest : ScreenTest() {
         compose.onNode(hasText(text(R.string.garden_tile_until_break, "12m"))).performScrollTo().assertExists()
         // "On a break until 15:40 ☕": the time is 40 minutes from now.
         compose.onNode(hasText(text(R.string.garden_tile_on_break, "|").substringBefore("|"), substring = true)).assertExists()
+        assertAccessible()
+    }
+
+    @Test
+    fun `a card says when a time approved ahead starts, and while it is on, when it ends`() {
+        val coming = OpenTime(Days.key(Days.today().plusDays(1)), 0, 180)
+        val budgets = listOf(
+            budget("demo.reader", "Reader").copy(opensLater = coming),
+            budget("demo.tiktok", "TikTok").copy(open = OpenNow(endsInMs = 60 * 60_000L)),
+            budget("demo.games", "Games").copy(open = OpenNow(endsInMs = 60 * 60_000L, totalLeftMs = 40 * 60_000L)),
+        )
+        show { GardenContent(DemoGarden.robin, GardenState(budgets = budgets, loaded = true)) }
+        compose.onNode(hasText(text(R.string.garden_tile_opens_later, app.resources.openTimeText(coming)), substring = true)).performScrollTo().assertExists()
+        compose.onNode(hasText(text(R.string.garden_tile_open_until, "|").substringBefore("|"), substring = true)).assertExists()
+        compose.onNode(hasText(text(R.string.garden_tile_left_until, "40m", "|").substringBefore("|"), substring = true)).assertExists()
         assertAccessible()
     }
 }
