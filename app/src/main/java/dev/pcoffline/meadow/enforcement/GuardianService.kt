@@ -45,7 +45,15 @@ class GuardianService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, Notifier.GUARDIAN_ID, notification, type)
+        try {
+            ServiceCompat.startForeground(this, Notifier.GUARDIAN_ID, notification, type)
+        } catch (e: IllegalStateException) {
+            // Android 12 and later can refuse this when it restarts the service in the background.
+            // The next sync or the next look at Meadow starts it again.
+            Log.w(TAG, "Could not go to the foreground", e)
+            stopSelf()
+            return
+        }
         scope.launch { loop() }
     }
 

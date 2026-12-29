@@ -75,6 +75,15 @@ class GuardianServiceTest {
     }
 
     @Test
+    fun `it stops when Android refuses the foreground, and doesn't crash`() {
+        val starting = Robolectric.buildService(GuardianService::class.java)
+        shadowOf(starting.get()).setThrowInStartForeground(IllegalStateException("startForegroundService() not allowed"))
+        starting.create()
+        assertTrue(shadowOf(starting.get()).isStoppedBySelf)
+        starting.destroy()
+    }
+
+    @Test
     fun `it keeps running after the system stops it, and nothing binds to it`() {
         val service = create()
 

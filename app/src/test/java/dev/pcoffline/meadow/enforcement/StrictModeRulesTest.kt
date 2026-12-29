@@ -27,6 +27,15 @@ class StrictModeRulesTest {
     }
 
     @Test
+    fun `blocks changing the clock in the phone's language`() {
+        fun blocks(pkg: String, text: String) =
+            StrictModeRules.shouldBlock(pkg, text.lowercase(), "meadow", localClockWords = listOf("datum und uhrzeit automatisch"))
+        assertTrue(blocks("com.android.settings", "Datum und Uhrzeit\nDatum und Uhrzeit automatisch"))
+        assertFalse(blocks("com.android.settings", "Datum und Uhrzeit"))
+        assertFalse(blocks("com.google.android.deskclock", "Datum und Uhrzeit automatisch"))
+    }
+
+    @Test
     fun `leaves other settings alone`() {
         assertFalse(blocks("com.android.settings", "Instagram\nForce stop\nUninstall"))
         assertFalse(blocks("com.android.settings", "Apps\nMeadow\nInstagram"))
