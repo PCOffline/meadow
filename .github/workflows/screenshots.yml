@@ -89,9 +89,9 @@ jobs:
         run: |
           python3 .github/scripts/prepare_screenshots.py build/showcase/meadow build/showcase/readme
           # A picture that the README shows and this run didn't make would be a hole in the README.
-          for name in $(grep -oE 'pictures/readme/[A-Za-z0-9._-]+' README.md | sort -u); do
+          while read -r name; do
             [ -f "build/showcase/readme/${name##*/}" ] || { echo "::error::No picture for $name"; exit 1; }
-          done
+          done < <(grep -oE 'pictures/readme/[A-Za-z0-9._-]+' README.md | sort -u)
       - name: Publish the images
         run: |
           git config user.name "github-actions[bot]"

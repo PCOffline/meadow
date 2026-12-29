@@ -181,7 +181,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 ## CI and pull requests
 
 - Push in batches. Each push cancels the CI run before it.
-- Run each CI linter locally, at the version that `build.yml` pins.
+- Run each CI linter locally, at the version that `build.yml` pins. Install `shellcheck` first
+  (`pip install shellcheck-py`): without it, actionlint skips the scripts in the workflows and passes.
 - Read a failed job with `get_job_logs` and `return_content`. The proxy blocks the log download
   URL. Search the log for `FAILED`, `error` and `✖` (a failed end-to-end test): its tail is the
   clean-up. A long log comes back as a file of JSON: read its `logs_content` with Python and
