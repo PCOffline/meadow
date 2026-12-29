@@ -911,14 +911,14 @@ describe("requests", () => {
       type: "remove_limit", packageName: "com.insta", appName: "Calculator", dayKey: today(),
     });
     const [push] = await outbox(bee.uid, "request_new");
-    assert.match(push.title, /removing the limit on Instagram/);
+    assert.match(push.title, /the removal of the limit on Instagram/);
     assert.doesNotMatch(push.title + push.body, /Calculator/);
     assert.equal((await read(`users/${bee.uid}/inbox/${requestId}`)).appName, "Instagram");
     assert.equal((await read(`requests/${requestId}`)).appName, "Instagram");
     assert.equal((await read(`requests/${requestId}`)).previous, null, "only a change keeps the limit as it was");
     const chatId = [sam.uid, bee.uid].sort().join("_");
     const notes = await admin(async (db) => (await getDocs(collection(db, `chats/${chatId}/messages`))).docs.map((d) => d.get("text")));
-    assert.ok(notes.some((t) => /removing the limit on Instagram/.test(t)), notes.join(" | "));
+    assert.ok(notes.some((t) => /the removal of the limit on Instagram/.test(t)), notes.join(" | "));
     assert.ok(notes.every((t) => !/Calculator/.test(t)), notes.join(" | "));
 
     // A yes to a new limit keeps the app's name, too.

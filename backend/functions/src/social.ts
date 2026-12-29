@@ -302,8 +302,10 @@ export async function partWays(ownerUid: string, beeUid: string, endedBy: "owner
   const { owner, bee, parting } = await db().runTransaction(async (tx) => {
     // Someone whose account was only partly deleted can still be let go of.
     const evenIfGone = { orMissing: true };
+    // Made before the reads start: an id that isn't one throws here, with no read left to fail unseen.
+    const beeRef = accountRef(beeUid);
     const [owner, bee, beeAccount, chat, fromOwner, fromBee] = await Promise.all([
-      loadPerson(ownerUid, tx, evenIfGone), loadPerson(beeUid, tx, evenIfGone), tx.get(accountRef(beeUid)), tx.get(chatRef),
+      loadPerson(ownerUid, tx, evenIfGone), loadPerson(beeUid, tx, evenIfGone), tx.get(beeRef), tx.get(chatRef),
       tx.get(pendingInvites(ownerUid, beeUid)), tx.get(pendingInvites(beeUid, ownerUid)),
     ]);
     if (!owner.account.approverIds.includes(beeUid)) throw new HttpsError("failed-precondition", errors.notBumblebees);
@@ -314,7 +316,7 @@ export async function partWays(ownerUid: string, beeUid: string, endedBy: "owner
       approverIds: FieldValue.arrayRemove(beeUid),
       [`pendingRemovals.${beeUid}`]: FieldValue.delete(),
     });
-    if (beeAccount.exists) tx.update(accountRef(beeUid), { approveeIds: FieldValue.arrayRemove(ownerUid) });
+    if (beeAccount.exists) tx.update(beeRef, { approveeIds: FieldValue.arrayRemove(ownerUid) });
     tx.delete(removals().doc(removalId(ownerUid, beeUid)));
     if (parting && chat.exists) tx.update(chatRef, { closed: true, names: FieldValue.delete(), avatars: FieldValue.delete() });
     withdrawBumblebee(tx, questions, beeUid);
