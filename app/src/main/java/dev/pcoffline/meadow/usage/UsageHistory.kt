@@ -110,14 +110,14 @@ class UsageHistory(
     }
 
     companion object {
+        /** How long a day without a record is taken for one. */
+        private const val ASK_AGAIN_MS = 6 * 60 * 60_000L
+
         /** How far back history is kept; Growth doesn't page past it. */
         const val KEEP_DAYS = 120L
         const val FILE = "usage_history_v2.json"
         const val LEGACY_FILE = "usage_history.json"
         const val COUNTED_FILE = "usage_counted.json"
         private const val CATALOG_FRESH_MS = 60_000L
-
-        /** How long a day without a record is taken for one. */
-        private const val ASK_AGAIN_MS = 6 * 60 * 60_000L
     }
 }
