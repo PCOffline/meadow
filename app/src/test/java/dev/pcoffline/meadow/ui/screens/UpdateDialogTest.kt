@@ -268,7 +268,7 @@ class UpdateDialogTest : ScreenTest() {
     @Test
     fun `the notification says so when the check fails`() {
         tapNotification(FakeWeb.Answer(500))
-        shown(text(R.string.update_failed_check))
+        shown(text(R.string.error_offline))
     }
 
     @Test
