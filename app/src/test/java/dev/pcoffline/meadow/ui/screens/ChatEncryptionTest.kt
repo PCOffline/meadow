@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.ChatMessage
+import dev.pcoffline.meadow.data.ChatPicture
 import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.data.SealedText
 import dev.pcoffline.meadow.showcase.DemoGarden
@@ -73,6 +74,28 @@ class ChatEncryptionTest : ScreenTest() {
         show { ChatContent(robin, DemoGarden.chat, listOf(plain("m1", "Hi"), plain("m2", "Hello", from = robin.uid))) }
         compose.waitForIdle()
         assertEquals(0, count(text(R.string.chat_encrypted_line)))
+    }
+
+    @Test
+    fun `an encrypted picture shows as a picture, and one this phone can't open says so`() {
+        val photo = plain("m1", "", kind = MessageKind.IMAGE).copy(picture = ChatPicture("chats/c/maya/aaaaaaaa.jpg", 800, 600, gif = false))
+        show {
+            ChatContent(
+                robin, encrypted,
+                listOf(
+                    photo,
+                    photo.copy(id = "m2", sealed = SealedText("c2VhbGVk", key, key), picture = photo.picture?.copy(path = "chats/c/maya/bbbbbbbb.jpg", key = key)),
+                    photo.copy(id = "m3", sealed = SealedText("c2VhbGVk", key, key), unreadable = true, picture = photo.picture?.copy(path = "chats/c/maya/cccccccc.jpg")),
+                ),
+                pictureFile = { null },
+            )
+        }
+        compose.waitForIdle()
+        // The plain photo and the encrypted one both show as pictures (here, already gone).
+        assertEquals(2, count(text(R.string.chat_picture_gone)))
+        assertEquals(1, count(text(R.string.chat_cant_open)))
+        assertEquals(1, count(text(R.string.chat_encrypted_line)))
+        assertAccessible()
     }
 
     @Test

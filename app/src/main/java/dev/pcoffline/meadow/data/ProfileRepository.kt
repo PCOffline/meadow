@@ -109,17 +109,20 @@ class ProfileRepository(
 
     /**
      * [exportData] as a zip: the JSON, then each chat photo and GIF it mentions, at the same path
-     * as in the JSON. Pictures that are already gone are left out.
+     * as in the JSON. Encrypted ones are opened on this phone. Pictures that are already gone, or
+     * that this phone can't open, are left out.
      */
     suspend fun exportTo(out: OutputStream) {
         val json = exportData()
+        val keys = pictureKeys(json, backend.uid?.let(AppGraph.chatKeys::saved))
         withContext(Dispatchers.IO) {
             ZipOutputStream(out).use { zip ->
                 zip.putNextEntry(ZipEntry(EXPORT_JSON))
                 zip.write(json.toByteArray())
                 zip.closeEntry()
                 for (path in picturePaths(json)) {
-                    val bytes = runCatchingCancellable { chatPicture(path) }.getOrNull() ?: continue
+                    val fetched = runCatchingCancellable { chatPicture(path) }.getOrNull() ?: continue
+                    val bytes = ChatMedia.opened(fetched, path, keys[path]) ?: continue
                     zip.putNextEntry(ZipEntry(path))
                     zip.write(bytes)
                     zip.closeEntry()
@@ -187,9 +190,29 @@ class ProfileRepository(
             val fields = message as? JsonObject ?: return message
             fun text(key: String) = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val sealed = text("sealed") ?: return message
+            // A picture's message holds its key, which opens the picture in the zip (pictureKeys).
+            if (text("kind") == "image") return message
             val words = ChatSeal.open(mine, SealedText(sealed, text("from").orEmpty(), text("to").orEmpty()), chatId, text("senderId").orEmpty())
                 ?: return message
             return JsonObject(fields + ("text" to JsonPrimitive(words)))
+        }
+
+        /** The key of each encrypted chat picture in [json] that [mine] can open, by its path. */
+        fun pictureKeys(json: String, mine: Identity?): Map<String, String> {
+            mine ?: return emptyMap()
+            val conversations = runCatching { Json.parseToJsonElement(json).jsonObject["conversations"]?.jsonArray }.getOrNull()
+            return conversations.orEmpty().flatMap { chat ->
+                val chatFields = chat as? JsonObject ?: return@flatMap emptyList()
+                val chatId = (chatFields["id"] as? JsonPrimitive)?.content ?: return@flatMap emptyList()
+                (chatFields["messages"] as? JsonArray).orEmpty().mapNotNull { message ->
+                    val fields = message as? JsonObject ?: return@mapNotNull null
+                    fun text(key: String) = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    if (text("kind") != "image") return@mapNotNull null
+                    val path = text("path") ?: return@mapNotNull null
+                    val sealed = SealedText(text("sealed") ?: return@mapNotNull null, text("from").orEmpty(), text("to").orEmpty())
+                    ChatSeal.open(mine, sealed, chatId, text("senderId").orEmpty())?.let { path to it }
+                }
+            }.toMap()
         }
 
         /** The chat pictures an export mentions, each once. */

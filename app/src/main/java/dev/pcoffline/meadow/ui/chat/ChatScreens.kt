@@ -51,6 +51,7 @@ import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
 import coil3.request.ImageRequest
 import dev.pcoffline.meadow.data.ChatPicture
+import dev.pcoffline.meadow.data.ChatSeal
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.pcoffline.meadow.notifications.Notifier
 import dev.pcoffline.meadow.data.runCatchingCancellable
@@ -199,8 +200,11 @@ class ChatViewModel(private val chatId: String, private val myUid: String) : Vie
     private suspend fun sendPicture(uri: Uri) {
         val media = AppGraph.chatMedia
         val picture = media.prepare(uri)
-        val path = media.upload(myUid, chatId, picture)
-        AppGraph.chats.sendPicture(chatId, ChatPicture(path, picture.width, picture.height, picture.gif))
+        val chat = chat.value?.chat
+        // In a chat that encrypts, each picture gets its own key (#256).
+        val key = if (AppGraph.chats.encrypts(chat)) ChatSeal.newPictureKey() else null
+        val path = media.upload(myUid, chatId, picture, key)
+        AppGraph.chats.sendPicture(chatId, ChatPicture(path, picture.width, picture.height, picture.gif, key?.let(ChatSeal::encode)), chat)
     }
 
     fun markRead() {
@@ -337,7 +341,7 @@ fun ChatContent(
     onOpenGarden: (uid: String) -> Unit = {},
     // A limit card's Copy, or Change on a suggested one: opens my limit editor from it.
     onCopyLimit: (AppLimit) -> Unit = {},
-    pictureFile: suspend (path: String) -> File? = { AppGraph.chatMedia.file(it) },
+    pictureFile: suspend (picture: ChatPicture) -> File? = { AppGraph.chatMedia.file(it.path, it.key) },
     removeBee: suspend (uid: String) -> Unit = { AppGraph.social.removeApprover(it) },
     keepBee: suspend (uid: String) -> Unit = { AppGraph.social.cancelRemoval(it) },
     requestCard: @Composable (requestId: String, mine: Boolean) -> Unit = { id, mine -> RequestMessage(id, profile.uid, mine) },
@@ -436,7 +440,11 @@ fun ChatContent(
                                 MessageKind.REQUEST -> message.requestId?.let { requestCard(it, message.senderId == profile.uid) }
                                 MessageKind.SYSTEM -> SystemMessage(message)
                                 MessageKind.TEXT -> Bubble(message, mine = message.senderId == profile.uid)
-                                MessageKind.IMAGE -> PictureBubble(message, mine = message.senderId == profile.uid, pictureFile) { viewing = it }
+                                MessageKind.IMAGE -> if (message.unreadable) {
+                                    UnreadableBubble(message, mine = message.senderId == profile.uid)
+                                } else {
+                                    PictureBubble(message, mine = message.senderId == profile.uid, pictureFile) { viewing = it }
+                                }
                                 MessageKind.LIMIT -> chat?.let {
                                     LimitCardMessage(
                                         it.id, message, mine = message.senderId == profile.uid,
@@ -536,12 +544,12 @@ private sealed interface PictureLoad {
  * deleted, and says so.
  */
 @Composable
-private fun PictureBubble(message: ChatMessage, mine: Boolean, file: suspend (String) -> File?, onOpen: (ViewedPicture) -> Unit) {
+private fun PictureBubble(message: ChatMessage, mine: Boolean, file: suspend (ChatPicture) -> File?, onOpen: (ViewedPicture) -> Unit) {
     val picture = message.picture ?: return
     var attempt by remember { mutableIntStateOf(0) }
     val load by produceState<PictureLoad>(PictureLoad.Loading, picture.path, attempt) {
         value = PictureLoad.Loading
-        value = runCatchingCancellable { file(picture.path) }
+        value = runCatchingCancellable { file(picture) }
             .fold({ found -> found?.let { PictureLoad.Ready(it) } ?: PictureLoad.Gone }, { PictureLoad.Failed })
     }
     val description = stringResource(if (picture.gif) R.string.chat_gif else R.string.chat_picture_photo)

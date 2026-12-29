@@ -56,7 +56,8 @@ export const onChatMessage = onDocumentCreated("chats/{chatId}/messages/{message
   }
   const text = pushText(message);
   // End-to-end encrypted words (#256) travel as they are, for the phone to open.
-  const sealed: Record<string, string> = typeof message.sealed === "string" && message.sealed.length <= SEALED_PUSH_MAX
+  // A picture's message holds its key instead: its push says only that a photo came.
+  const sealed: Record<string, string> = message.kind === "text" && typeof message.sealed === "string" && message.sealed.length <= SEALED_PUSH_MAX
     // A push's own "to" names its recipient (pushPayload), so the keys go as keyFrom and keyTo.
     ? { sealed: message.sealed, keyFrom: String(message.from), keyTo: String(message.to), senderId: String(message.senderId) }
     : {};

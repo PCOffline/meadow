@@ -702,6 +702,18 @@ describe("chats", () => {
     await assertFails(addDoc(messages, { ...sealed, senderId: "bee" }));
   });
 
+  test("an encrypted picture's message holds its key sealed, with the two public keys (#256)", async () => {
+    const messages = collection(as("sam"), "chats/bee_sam/messages");
+    const picture = { senderId: "sam", kind: "image", path: "chats/bee_sam/sam/photo1234.jpg", width: 640, height: 480, gif: false, createdAt: serverTimestamp() };
+    const sealedKey = { sealed: "c2VhbGVk", from: "A".repeat(43) + "=", to: "B".repeat(43) + "=" };
+    await assertSucceeds(addDoc(messages, picture));
+    await assertSucceeds(addDoc(messages, { ...picture, ...sealedKey }));
+    await assertFails(addDoc(messages, { ...picture, ...sealedKey, sealed: "x".repeat(201) }));
+    await assertFails(addDoc(messages, { ...picture, ...sealedKey, to: "not a key" }));
+    const { from: _from, ...noSender } = sealedKey;
+    await assertFails(addDoc(messages, { ...picture, ...noSender }));
+  });
+
   test("you can't put words in the other person's mouth or mark their messages read", async () => {
     await env.withSecurityRulesDisabled((ctx) =>
       updateDoc(doc(ctx.firestore(), "chats/bee_sam"), { lastMessage: "Hello", lastSenderId: "bee", lastMessageAt: Timestamp.now() }));

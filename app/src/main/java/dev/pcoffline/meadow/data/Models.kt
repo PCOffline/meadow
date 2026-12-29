@@ -310,8 +310,11 @@ enum class LimitCardMode(val wire: String) {
     }
 }
 
-/** A photo or GIF sent in a chat: where it is in Storage, and its size to lay it out before it loads. */
-data class ChatPicture(val path: String, val width: Int, val height: Int, val gif: Boolean)
+/**
+ * A photo or GIF sent in a chat: where it is in Storage, and its size to lay it out before it
+ * loads. [key] (Base64) opens an end-to-end encrypted one (#256); null for one sent in plain.
+ */
+data class ChatPicture(val path: String, val width: Int, val height: Int, val gif: Boolean, val key: String? = null)
 
 data class ChatMessage(
     val id: String,
@@ -328,7 +331,10 @@ data class ChatMessage(
     val limitMode: LimitCardMode? = null,
     /** Set for a [LimitCardMode.PRESET] card: the preset's name. Its [limit] names no app. */
     val presetName: String? = null,
-    /** Set for end-to-end encrypted words (#256), as stored. [text] is empty until they're opened. */
+    /**
+     * Set for end-to-end encrypted words, or a picture's key (#256), as stored. [text], or the
+     * picture's key, is empty until opened.
+     */
     val sealed: SealedText? = null,
     /** True for encrypted words that this phone can't open: they were sealed to a key it doesn't have. */
     val unreadable: Boolean = false,

@@ -33,7 +33,8 @@ service firebase.storage {
         && uid in chat().participants
         && !chat().get('closed', false)
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|gif)');
+        // An end-to-end encrypted picture (#256) is stored as bytes only its two people can open.
+        && request.resource.contentType.matches('image/(jpeg|gif)|application/octet-stream');
       allow update, delete: if false;
     }
 
