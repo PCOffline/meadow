@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
@@ -217,4 +218,16 @@ dependencies {
     implementation(libs.tink.android)
     implementation(libs.play.services.blockstore)
     implementation(libs.markdown.renderer.m3)
+}
+
+// Compiling the unit tests doesn't download what only running them needs, such as Robolectric's
+// native libraries. This task does, and runs no test. Warm caches saves the files for pull requests.
+tasks.register("downloadUnitTestLibraries") {
+    val needed = configurations.matching { it.name in setOf("debugUnitTestRuntimeClasspath", "androidJacocoAnt", "jacocoAgent") }
+    doLast {
+        needed.forEach { configuration ->
+            val libraries = configuration.incoming.artifactView { componentFilter { it is ModuleComponentIdentifier } }.files.files
+            logger.lifecycle("${configuration.name}: ${libraries.size} libraries")
+        }
+    }
 }
