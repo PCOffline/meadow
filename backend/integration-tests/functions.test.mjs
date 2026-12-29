@@ -533,6 +533,55 @@ describe("parting ways closes the chat", () => {
     assert.equal((await outbox(bee.uid, "chat")).length, 0);
   });
 
+  test("an older invite can't make them a Bumblebee again", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await sam.call("sendInvite", { friendCode: await friendCodeOf(bee) });
+    const [{ inviteId }] = await outbox(bee.uid, "invite");
+    await link(sam, bee); // By link, so the invite still waits.
+    await bee.call("stepDown", { approveeUid: sam.uid });
+    assert.equal((await read(`invites/${inviteId}`)).status, "cancelled");
+    await rejects(bee.call("respondInvite", { inviteId, accept: true }), "failed-precondition");
+    assert.deepEqual((await read(`users/${sam.uid}/private/account`)).approverIds, []);
+  });
+
+  test("while they look after each other the other way, an invite for that way stays", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    await sam.call("inviteFromChat", { uid: bee.uid, offer: true });
+    const [{ inviteId }] = await outbox(bee.uid, "invite");
+    await link(bee, sam);
+    await bee.call("stepDown", { approveeUid: sam.uid });
+    assert.equal((await read(`invites/${inviteId}`)).status, "pending");
+  });
+
+  test("a question ends for a Bumblebee who leaves, and for everyone when nobody else can answer", async () => {
+    const sam = await person("Sam");
+    const [bee, other] = [await person("Bee"), await person("Other")];
+    await link(sam, bee);
+    await link(sam, other);
+    await admin((db) => setDoc(doc(db, `users/${sam.uid}/limits/com.insta`), {
+      packageName: "com.insta", appName: "Instagram", dailyMinutes: 30, weeklyMinutes: 0,
+    }));
+    const { requestId } = await sam.call("createRequest", { type: "extra_time", packageName: "com.insta", minutes: 5, dayKey: today() });
+    await bee.call("stepDown", { approveeUid: sam.uid });
+    assert.equal((await read(`users/${bee.uid}/inbox/${requestId}`)).status, "expired");
+    assert.equal((await read(`users/${other.uid}/inbox/${requestId}`)).status, "pending");
+    assert.equal((await read(`requests/${requestId}`)).status, "pending");
+    await other.call("stepDown", { approveeUid: sam.uid });
+    assert.equal((await read(`requests/${requestId}`)).status, "expired");
+  });
+
+  test("two ways of parting at once end it once", async () => {
+    const sam = await person("Sam");
+    const bee = await person("Bee");
+    await link(sam, bee);
+    const results = await Promise.allSettled([bee.call("stepDown", { approveeUid: sam.uid }), bee.call("stepDown", { approveeUid: sam.uid })]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal((await outbox(sam.uid, "approver_left")).length, 1);
+  });
+
   test("becoming a Bumblebee again opens it again", async () => {
     const sam = await person("Sam");
     const bee = await person("Bee");
@@ -614,6 +663,8 @@ describe("requests", () => {
       type: "extra_time", packageName: "com.insta", minutes: 20, message: "One more episode", dayKey: today(),
     });
     assert.equal((await outbox(bee.uid, "request_new")).length, 1);
+    // A phone that comes back after the question expired never shows it.
+    assert.equal((await outbox(bee.uid, "request_new"))[0].ttlMs, 30 * 60_000);
     assert.equal((await outbox(other.uid, "request_new")).length, 1);
     // Each Bumblebee gets a copy that doesn't say who else was asked.
     const copy = await read(`users/${bee.uid}/inbox/${requestId}`);
@@ -631,6 +682,10 @@ describe("requests", () => {
     assert.equal((await read(`requests/${requestId}`)).status, "approved");
     assert.equal((await outbox(sam.uid, "request_decided")).length, 1);
     await rejects(other.call("decideRequest", { requestId, approve: false }), "failed-precondition");
+    // The same answer again, as after a lost reply, works and tells nobody twice. A different one doesn't.
+    assert.deepEqual(await bee.call("decideRequest", { requestId, approve: true, minutes: 10 }), { ok: true });
+    await rejects(bee.call("decideRequest", { requestId, approve: false }), "failed-precondition");
+    assert.equal((await outbox(sam.uid, "request_decided")).length, 1);
     // The one who answered sees their answer; the other only that it was answered, not by whom.
     const mine = await read(`users/${bee.uid}/inbox/${requestId}`);
     assert.equal(mine.myDecision, "yes");
@@ -1249,6 +1304,11 @@ describe("your data", () => {
       await setDoc(doc(db, `users/${sam.uid}/appUsage/today`), { dayKey: "2026-10-27", apps: [] });
       await setDoc(doc(db, `users/${sam.uid}/progress/current`), { weekChange: -12, calmerWeeks: 2, keptDays: 6, limitDays: 7 });
     });
+    await sam.call("createInviteLink");
+    await admin((db) => setDoc(doc(db, "requests/exported"), {
+      requesterId: bee.uid, requesterName: "Bee", approverIds: [sam.uid], status: "denied", decidedBy: sam.uid, decidedByName: "Sam",
+      decisionNote: "Go outside", message: "private words", createdAt: new Date(),
+    }));
     const { path } = await sam.call("exportMyData");
     assert.match(path, new RegExp(`^exports/${sam.uid}/`));
     const data = JSON.parse(await readFile(path));
@@ -1260,6 +1320,15 @@ describe("your data", () => {
     assert.equal(data.sharedUsage[0].totalMinutes, 42);
     assert.equal(data.sharedTopApps.length, 1);
     assert.equal(data.sharedProgress[0].weekChange, -12);
+    assert.equal(data.signIn.email, sam.email.toLowerCase());
+    assert.ok(data.lastCheckIn);
+    assert.ok(data.recentActions.export);
+    // Your answer to a friend's question, but not the question: that is theirs.
+    assert.equal(data.answersYouGave[0].note, "Go outside");
+    assert.doesNotMatch(JSON.stringify(data), /private words/);
+    // One link used, by an unnamed person, and one waiting. Neither can be opened from the file.
+    assert.deepEqual(data.inviteLinks.map((l) => l.used).toSorted(), [false, true]);
+    assert.ok(data.inviteLinks.every((l) => !("id" in l) && !("token" in l)));
     assert.equal(data.conversations.length, 1);
     assert.ok(data.conversations[0].messages.length >= 1);
     assert.doesNotMatch(await readFile(path), /secret-phone-id|secret-old-token/);
@@ -1276,9 +1345,24 @@ describe("your data", () => {
       await setDoc(doc(db, `users/${sam.uid}/appUsage/today`), { dayKey: "2026-10-27", apps: [] });
       await setDoc(doc(db, `users/${sam.uid}/progress/current`), { weekChange: null, calmerWeeks: 0, keptDays: 0, limitDays: 0 });
       await setDoc(doc(db, `users/${sam.uid}/presets/p0`), { name: "No nights", limit: { dailyMinutes: 60, weeklyMinutes: 0 } });
+      const asked = { requesterId: friend.uid, requesterName: "Friend", type: "extra_time", packageName: "com.insta", createdAt: new Date() };
+      await setDoc(doc(db, "requests/answered-by-sam"), {
+        ...asked, approverIds: [sam.uid, bystander.uid], status: "approved", decidedBy: sam.uid, decidedByName: "Sam", decisionNote: "Enjoy",
+      });
+      await setDoc(doc(db, `users/${friend.uid}/grants/answered-by-sam`), { packageName: "com.insta", minutes: 5, grantedBy: sam.uid });
+      await setDoc(doc(db, "requests/only-sam"), { ...asked, approverIds: [sam.uid], status: "pending" });
+      await setDoc(doc(db, "requests/sam-and-another"), { ...asked, approverIds: [sam.uid, bystander.uid], status: "pending" });
     });
 
     await sam.call("deleteAccount");
+
+    // The friend keeps the answer, without Sam's name, words or id.
+    const answered = await read("requests/answered-by-sam");
+    assert.equal(answered.status, "approved");
+    assert.doesNotMatch(JSON.stringify(answered), new RegExp(`Sam|Enjoy|${sam.uid}`));
+    assert.deepEqual(await read(`users/${friend.uid}/grants/answered-by-sam`), { packageName: "com.insta", minutes: 5 });
+    assert.equal((await read("requests/only-sam")).status, "expired");
+    assert.equal((await read("requests/sam-and-another")).status, "pending");
 
     assert.equal(await read(`users/${sam.uid}`), undefined);
     assert.equal(await read(`users/${sam.uid}/private/account`), undefined);

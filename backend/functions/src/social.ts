@@ -9,6 +9,7 @@ import {
   postToChat, projectId, removals, requireAuth, users,
 } from "./db";
 import { chatIdFor, inviteUrl, randomFriendCode, randomInviteToken, withPhotoToken } from "./format";
+import { openQuestionsTo, withdrawBumblebee } from "./requests";
 import {
   CancelRemovalInput, InviteByCodeInput, InviteFromChatInput, InviteIdInput, InviteTokenInput, ProfileInput, RemoveBumblebeeInput,
   RespondInviteInput, StepDownInput,
@@ -281,6 +282,10 @@ export const cancelInvite = onCall(async (req) => {
   return { ok: true };
 });
 
+/** Invites from one person to another that still wait for an answer. */
+const pendingInvites = (fromUid: string, toUid: string) =>
+  invites().where("fromUid", "==", fromUid).where("toUid", "==", toUid).where("status", "==", "pending");
+
 /**
  * Ends a Bumblebee relationship. Only the person on the other side is told: who looks after
  * whom is nobody else's business.
@@ -290,25 +295,35 @@ export const cancelInvite = onCall(async (req) => {
  * Each person's photo gets a new link too, so the one the other kept stops working.
  */
 export async function partWays(ownerUid: string, beeUid: string, endedBy: "owner" | "bee"): Promise<void> {
-  // Someone whose account was only partly deleted can still be let go of.
-  const evenIfGone = { orMissing: true };
-  const [owner, bee] = await Promise.all([loadPerson(ownerUid, undefined, evenIfGone), loadPerson(beeUid, undefined, evenIfGone)]);
-  if (!owner.account.approverIds.includes(beeUid)) throw new HttpsError("failed-precondition", errors.notBumblebees);
-  const parting = !owner.account.approveeIds.includes(beeUid);
   const chatId = chatIdFor(ownerUid, beeUid);
   const chatRef = chats().doc(chatId);
+  // In a transaction, so two ways of parting at once (the hourly job, and the Bumblebee stepping
+  // down) end it once.
+  const { owner, bee, parting } = await db().runTransaction(async (tx) => {
+    // Someone whose account was only partly deleted can still be let go of.
+    const evenIfGone = { orMissing: true };
+    const [owner, bee, beeAccount, chat, fromOwner, fromBee] = await Promise.all([
+      loadPerson(ownerUid, tx, evenIfGone), loadPerson(beeUid, tx, evenIfGone), tx.get(accountRef(beeUid)), tx.get(chatRef),
+      tx.get(pendingInvites(ownerUid, beeUid)), tx.get(pendingInvites(beeUid, ownerUid)),
+    ]);
+    if (!owner.account.approverIds.includes(beeUid)) throw new HttpsError("failed-precondition", errors.notBumblebees);
+    const questions = await openQuestionsTo(tx, ownerUid, beeUid);
+    const parting = !owner.account.approveeIds.includes(beeUid);
 
-  const batch = db().batch();
-  batch.update(accountRef(ownerUid), {
-    approverIds: FieldValue.arrayRemove(beeUid),
-    [`pendingRemovals.${beeUid}`]: FieldValue.delete(),
+    tx.update(accountRef(ownerUid), {
+      approverIds: FieldValue.arrayRemove(beeUid),
+      [`pendingRemovals.${beeUid}`]: FieldValue.delete(),
+    });
+    if (beeAccount.exists) tx.update(accountRef(beeUid), { approveeIds: FieldValue.arrayRemove(ownerUid) });
+    tx.delete(removals().doc(removalId(ownerUid, beeUid)));
+    if (parting && chat.exists) tx.update(chatRef, { closed: true, names: FieldValue.delete(), avatars: FieldValue.delete() });
+    withdrawBumblebee(tx, questions, beeUid);
+    // An older invite still waiting would make them a Bumblebee again with one tap. While they
+    // look after each other the other way round, an invite for that way stays.
+    const renews = [...fromOwner.docs.filter((d) => d.get("offer") !== true), ...fromBee.docs.filter((d) => d.get("offer") === true)];
+    for (const invite of parting ? [...fromOwner.docs, ...fromBee.docs] : renews) tx.update(invite.ref, { status: "cancelled" });
+    return { owner, bee, parting };
   });
-  if ((await accountRef(beeUid).get()).exists) batch.update(accountRef(beeUid), { approveeIds: FieldValue.arrayRemove(ownerUid) });
-  batch.delete(removals().doc(removalId(ownerUid, beeUid)));
-  if (parting && (await chatRef.get()).exists) {
-    batch.update(chatRef, { closed: true, names: FieldValue.delete(), avatars: FieldValue.delete() });
-  }
-  await batch.commit();
 
   if (parting) await Promise.all([renewPhotoLink(ownerUid), renewPhotoLink(beeUid), deleteChatMedia(chatId)]);
   if (endedBy === "owner") {
