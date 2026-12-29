@@ -69,7 +69,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
 - When a screen says when something opens or ends, check each other rule that applies at that time.
-  The end of one limit opens an app only when no other limit rests it then.
+  The end of one limit opens an app only when no other limit rests it then. Test such a rule
+  with random mixes of all limits against a plain step-by-step walk, as `OpeningTimesTest.kt` does.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
   edge case, find a device, a log or an Android source that produces it.
 
