@@ -148,7 +148,7 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async (req) => {
     removals().where("ownerUid", "==", uid),
     removals().where("beeUid", "==", uid),
   ]) {
-    (await query.get()).docs.forEach((d) => write("links", cleanup.delete(d.ref)));
+    for (const d of (await query.get()).docs) write("links", cleanup.delete(d.ref));
   }
   await cleanup.flush();
 
@@ -189,7 +189,7 @@ export const deleteAccount = onCall({ timeoutSeconds: 300 }, async (req) => {
     write("requests", cleanup.delete(d.ref));
   }
   for (const query of [invites().where("fromUid", "==", uid), invites().where("toUid", "==", uid)]) {
-    (await query.get()).docs.forEach((d) => write("invites", cleanup.delete(d.ref)));
+    for (const d of (await query.get()).docs) write("invites", cleanup.delete(d.ref));
   }
   // The friend code lives on the account now, or on the profile for one not yet migrated.
   const code = (await accountRef(uid).get()).get("friendCode") ?? (await userRef.get()).get("friendCode");
