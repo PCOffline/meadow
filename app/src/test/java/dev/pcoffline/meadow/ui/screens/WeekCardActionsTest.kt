@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,10 +22,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.limits.WeekGridTouch
@@ -37,6 +41,7 @@ import dev.pcoffline.meadow.ui.theme.DarkMode
 import dev.pcoffline.meadow.ui.theme.GardenTheme
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,7 +59,7 @@ class WeekCardActionsTest : ScreenTest() {
     private var step by mutableIntStateOf(30)
     private val snackbar = SnackbarHostState()
 
-    private fun card() = compose.setContent {
+    private fun card(setContent: (@Composable () -> Unit) -> Unit = compose::setContent) = setContent {
         MeadowTheme(GardenTheme.MEADOW, DarkMode.LIGHT) {
             AppBackground {
                 CompositionLocalProvider(LocalSnackbar provides snackbar) {
@@ -197,6 +202,79 @@ class WeekCardActionsTest : ScreenTest() {
         node(R.string.action_cancel).performClick()
         compose.onNodeWithContentDescription(text(R.string.week_let_go)).performClick()
         node(R.string.week_day_hours).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Hours on a day with no hours to bring back opens Fine-tune, and Cancel leaves the day as it was`() {
+        limit = limit.copy(schedule = Schedule(mapOf(6 to emptyList())))
+        card()
+        compose.onNode(hasText(short(6))).performTouchInput { click() }
+        node(R.string.week_day_hours).performClick()
+        node(R.string.fine_tune_title).assertExists()
+        node(R.string.action_cancel).performClick()
+        assertEquals(emptyList<TimeWindow>(), limit.schedule!!.days[6])
+
+        node(R.string.week_day_hours).performClick()
+        node(R.string.action_ok).performClick()
+        assertEquals(listOf(TimeWindow(600, 960)), limit.schedule!!.days[6])
+    }
+
+    @Test
+    fun `hours drawn against others are picked as the one stretch that they become`() {
+        limit = limit.copy(schedule = Schedule(mapOf(1 to listOf(TimeWindow(600, 840)))))
+        card()
+        touch.draw(1, 14f, 18f)
+        assertEquals(listOf(TimeWindow(600, 1080)), limit.schedule!!.days[1])
+        // Remove acts on what is picked: the whole stretch goes, so the day is allowed all day.
+        node(R.string.week_remove).performClick()
+        assertNull(limit.schedule?.days?.get(1))
+    }
+
+    @Test
+    fun `a handle dragged into the next hours picks the one stretch that they become`() {
+        limit = limit.copy(schedule = Schedule(mapOf(1 to listOf(TimeWindow(480, 600), TimeWindow(720, 960)))))
+        card()
+        tap(1, 9f)
+        touch.dragHandle(1, 10f, 13f)
+        assertEquals(listOf(TimeWindow(480, 960)), limit.schedule!!.days[1])
+        node(R.string.week_remove).performClick()
+        assertNull(limit.schedule?.days?.get(1))
+    }
+
+    @Test
+    fun `the keypad, Fine-tune and Duplicate stay open when the phone turns`() {
+        val turn = StateRestorationTester(compose)
+        card(turn::setContent)
+        compose.onNodeWithContentDescription("${text(R.string.limit_editor_daily)} 30m").performClick()
+        type("4", "5")
+        turn.emulateSavedInstanceStateRestore()
+        node(R.string.action_ok).performClick()
+        assertEquals(45, limit.daily)
+
+        tap(1, 14f)
+        node(R.string.week_fine_tune).performClick()
+        turn.emulateSavedInstanceStateRestore()
+        node(R.string.fine_tune_title).assertExists()
+        node(R.string.action_cancel).performClick()
+
+        // The hours are still picked.
+        node(R.string.week_duplicate).performClick()
+        compose.onNodeWithContentDescription(dayName(6)).performClick()
+        turn.emulateSavedInstanceStateRestore()
+        node(R.string.action_ok).performClick()
+        assertEquals(listOf(TimeWindow(600, 1320)), limit.schedule!!.days[6])
+    }
+
+    @Test
+    fun `in a right-to-left language, each day's name is over its column`() {
+        card { content -> compose.setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { content() } } }
+        for (d in 1..7) {
+            val name = compose.onNode(hasText(short(d))).fetchSemanticsNode().boundsInRoot.center.x
+            val column = day(d).fetchSemanticsNode().boundsInRoot
+            assertTrue("${dayName(d)}'s name is over another day", name > column.left && name < column.right)
+        }
+        val columns = (1..7).map { day(it).fetchSemanticsNode().boundsInRoot.left }
+        assertEquals(columns.sorted(), columns)
     }
 
     @Test

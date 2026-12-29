@@ -74,6 +74,7 @@ import dev.pcoffline.meadow.data.TimeWindow
 import dev.pcoffline.meadow.ui.clockText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import java.text.DateFormatSymbols
 import java.time.DayOfWeek
 
@@ -87,6 +88,7 @@ private const val REPEAT_MS = 90L
  * What Fine-tune edits: hours from [from] to [to] on [days], or a cap of [minutes] (null for hours).
  * Only a cap's [to] can pass 1440, to end on the next day.
  */
+@Serializable
 data class FineTune(val days: List<Int>, val from: Int, val to: Int, val minutes: Int? = null)
 
 /**

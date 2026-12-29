@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.performTextInput
 import android.app.Application
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ import dev.pcoffline.meadow.ui.limits.ShareLimitButton
 import dev.pcoffline.meadow.ui.components.ShareCommitment
 import androidx.compose.runtime.remember
 import dev.pcoffline.meadow.ui.minutesText
+import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -151,6 +153,42 @@ class LimitFlowTest : ScreenTest() {
         val hours = Schedule(mapOf(1 to listOf(TimeWindow(540, 720), TimeWindow(720, 1020))))
         editorWithShare(AppLimit(pkg, "Instagram", dailyMinutes = 0, weeklyMinutes = 120, schedule = hours))
         compose.onNodeWithContentDescription(text(R.string.limit_share)).assertIsEnabled()
+    }
+
+    @Test
+    fun `when the saved limit changes under the editor, untouched fields take it and edits stay`() {
+        var saved by mutableStateOf(AppLimit(pkg, "Instagram", dailyMinutes = 30, weeklyMinutes = 0))
+        val turn = StateRestorationTester(compose)
+        turn.setContent {
+            MeadowTheme {
+                AppBackground {
+                    var unsaved by remember { mutableStateOf(false) }
+                    Column {
+                        BackTopBar(text(R.string.limit_editor_existing), onBack = {}) { ShareLimitButton(saved, unsaved) }
+                        LimitEditor(pkg, LimitEditorState(existing = saved, appName = "Instagram", loaded = true), onDone = {}, onUnsaved = { unsaved = it })
+                    }
+                }
+            }
+        }
+        val share = compose.onNodeWithContentDescription(text(R.string.limit_share))
+        fun shows(label: Int, amount: String) = compose.onNodeWithContentDescription("${text(label)} $amount").assertExists()
+
+        // A Bumblebee said yes to 45m while the editor was open: the field says it, and nothing is unsaved.
+        saved = saved.copy(dailyMinutes = 45)
+        shows(R.string.limit_editor_daily, "45m")
+        share.assertIsEnabled()
+
+        // An edit stays when another field changes, and after the phone turns.
+        typeDaily("45m", "2", "0")
+        saved = saved.copy(weeklyMinutes = 180)
+        shows(R.string.limit_editor_daily, "20m")
+        shows(R.string.limit_editor_weekly, "3h")
+        turn.emulateSavedInstanceStateRestore()
+        shows(R.string.limit_editor_daily, "20m")
+        share.assertIsNotEnabled()
+
+        typeDaily("20m", "4", "5")
+        share.assertIsEnabled()
     }
 
     @Test

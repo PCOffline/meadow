@@ -71,6 +71,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   `ui/limits/WeekGrid.kt` does. `rememberUpdatedState` compares with `equals`, and two references
   to the same local function (`::drawn`) are equal whatever they capture. So it keeps the first
   one, with the values of the first composition.
+  The content of a small wrapper composable skips for the same reason. Read what the reference gives
+  outside the wrapper, and use the values inside.
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
 - When a screen says when something opens or ends, check each other rule that applies at that time.

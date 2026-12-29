@@ -194,49 +194,51 @@ internal fun TapADay(days: List<Int>, still: Boolean) {
     val bar = if (still) 1f else ramp(t, 0.38f, 0.46f) * (1f - ramp(t, 0.92f, 1f))
     val locale = currentLocale()
     val scheme = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val column = (maxWidth - AXIS_WIDTH) / days.size
-        val x = AXIS_WIDTH + column * (days.indexOf(TAPPED) + 0.5f)
-        Column {
-            DayNames(days, DAY_SAMPLE, picked, enabled = false) {}
-            SampleGrid(DAY_SAMPLE.schedule, emptyList(), days, picked, DAY_GRID_HEIGHT)
-            val slide = with(LocalDensity.current) { 10.dp.toPx() }
-            Box(Modifier.graphicsLayer { alpha = bar; translationY = (1f - bar) * slide }) {
-                DayActionBar(
-                    DayOfWeek.of(TAPPED).getDisplayName(TextStyle.FULL, locale),
-                    WeekPlan.modeOf(DAY_SAMPLE.schedule, TAPPED),
-                    dayLimitText(DAY_SAMPLE, TAPPED),
-                    enabled = true,
-                    canAddCap = true,
-                    onClose = {},
-                    onMode = {},
-                    onAddHours = {},
-                    onAddCap = {},
-                    onDayLimit = {},
-                    onDuplicate = {},
-                )
+    LeftToRight {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val column = (maxWidth - AXIS_WIDTH) / days.size
+            val x = AXIS_WIDTH + column * (days.indexOf(TAPPED) + 0.5f)
+            Column {
+                DayNames(days, DAY_SAMPLE, picked, enabled = false) {}
+                SampleGrid(DAY_SAMPLE.schedule, emptyList(), days, picked, DAY_GRID_HEIGHT)
+                val slide = with(LocalDensity.current) { 10.dp.toPx() }
+                Box(Modifier.graphicsLayer { alpha = bar; translationY = (1f - bar) * slide }) {
+                    DayActionBar(
+                        DayOfWeek.of(TAPPED).getDisplayName(TextStyle.FULL, locale),
+                        WeekPlan.modeOf(DAY_SAMPLE.schedule, TAPPED),
+                        dayLimitText(DAY_SAMPLE, TAPPED),
+                        enabled = true,
+                        canAddCap = true,
+                        onClose = {},
+                        onMode = {},
+                        onAddHours = {},
+                        onAddCap = {},
+                        onDayLimit = {},
+                        onDuplicate = {},
+                    )
+                }
             }
-        }
-        if (!still) {
-            // The ripple of the tap, on the day's name.
-            val grow = 0.2f + 1.4f * ramp(t, 0.32f, 0.5f)
-            val ripple = 0.5f * ramp(t, 0.32f, 0.36f) * (1f - ramp(t, 0.36f, 0.5f))
-            Box(
-                Modifier.offset(x - 18.dp, NAME_Y - 18.dp).size(36.dp)
-                    .graphicsLayer { scaleX = grow; scaleY = grow; alpha = ripple }
-                    .background(scheme.primary, CircleShape),
-            )
-            // The finger comes in from below, presses, lifts and fades.
-            val move = FastOutSlowInEasing.transform(ramp(t, 0f, 0.3f))
-            val press = ramp(t, 0.3f, 0.34f) - ramp(t, 0.34f, 0.4f)
-            val shown = ramp(t, 0f, 0.15f) * (1f - ramp(t, 0.6f, 0.75f))
-            val finger = Modifier.offset(x - FINGER_TIP_X + 60.dp * (1f - move), NAME_Y - FINGER_TIP_Y + 140.dp * (1f - move) + 3.dp * press)
-                .size(FINGER_SIZE)
-                .graphicsLayer { alpha = shown; scaleX = 1f - 0.08f * press; scaleY = 1f - 0.08f * press }
-            // A light hand with a dark edge: it shows on the picked name and on the grid.
-            Box(finger) {
-                Icon(Icons.Filled.TouchApp, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.fillMaxSize())
-                Icon(Icons.Filled.TouchApp, contentDescription = null, tint = scheme.surface, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 0.82f; scaleY = 0.82f })
+            if (!still) {
+                // The ripple of the tap, on the day's name.
+                val grow = 0.2f + 1.4f * ramp(t, 0.32f, 0.5f)
+                val ripple = 0.5f * ramp(t, 0.32f, 0.36f) * (1f - ramp(t, 0.36f, 0.5f))
+                Box(
+                    Modifier.offset(x - 18.dp, NAME_Y - 18.dp).size(36.dp)
+                        .graphicsLayer { scaleX = grow; scaleY = grow; alpha = ripple }
+                        .background(scheme.primary, CircleShape),
+                )
+                // The finger comes in from below, presses, lifts and fades.
+                val move = FastOutSlowInEasing.transform(ramp(t, 0f, 0.3f))
+                val press = ramp(t, 0.3f, 0.34f) - ramp(t, 0.34f, 0.4f)
+                val shown = ramp(t, 0f, 0.15f) * (1f - ramp(t, 0.6f, 0.75f))
+                val finger = Modifier.offset(x - FINGER_TIP_X + 60.dp * (1f - move), NAME_Y - FINGER_TIP_Y + 140.dp * (1f - move) + 3.dp * press)
+                    .size(FINGER_SIZE)
+                    .graphicsLayer { alpha = shown; scaleX = 1f - 0.08f * press; scaleY = 1f - 0.08f * press }
+                // A light hand with a dark edge: it shows on the picked name and on the grid.
+                Box(finger) {
+                    Icon(Icons.Filled.TouchApp, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.fillMaxSize())
+                    Icon(Icons.Filled.TouchApp, contentDescription = null, tint = scheme.surface, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 0.82f; scaleY = 0.82f })
+                }
             }
         }
     }
