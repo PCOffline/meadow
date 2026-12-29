@@ -39,8 +39,8 @@ class UpdatesCardTest : ScreenTest() {
     private val apk = ByteArray(1000) { 7 }
 
     private val release = """
-        {"tag_name": "v99.0.0", "body": "* feat: a new flower by @sam in #1",
-         "assets": [{"name": "meadow.apk", "browser_download_url": "https://example.com/meadow.apk", "size": ${apk.size}, "digest": "sha256:00"}]}
+        [{"tag_name": "v99.0.0", "body": "* feat: a new flower by @sam in #1",
+         "assets": [{"name": "meadow.apk", "browser_download_url": "https://example.com/meadow.apk", "size": ${apk.size}, "digest": "sha256:00"}]}]
     """.trimIndent().toByteArray()
 
     /** Gives [before] bytes of [bytes] at once, and the rest after [open]. */

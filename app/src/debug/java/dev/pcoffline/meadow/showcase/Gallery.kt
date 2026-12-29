@@ -719,6 +719,7 @@ internal object Scenarios {
         Scenario("Update", "A release with a highlight") { UpdateDemo.Popup(UpdateDemo.highlight) },
         Scenario("Update", "A release with only fixes") { UpdateDemo.Popup(UpdateDemo.fixes) },
         Scenario("Update", "A release with no notable change") { UpdateDemo.Popup(UpdateDemo.stability) },
+        Scenario("Update", "Three missed versions") { UpdateDemo.Popup(UpdateDemo.missed) },
         Scenario("Update", "The picture can't load") { UpdateDemo.Popup(UpdateDemo.highlight, pictures = false) },
         Scenario("Update", "Downloading") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.Downloading(0.42f)) },
         Scenario("Update", "Android asks for permission") { UpdateDemo.Popup(UpdateDemo.highlight, UpdatePhase.NeedsPermission) },

@@ -48,8 +48,8 @@ class UpdaterTest {
     private fun online(web: FakeWeb) = Updater(app, { notifier }, Updater.INSTALL_TIMEOUT_MS, web::open)
 
     private fun release(tag: String, vararg assets: String) = """
-        {"tag_name": "$tag", "body": "* feat: a new flower by @sam in #1", "html_url": "https://example.com/r",
-         "assets": [${assets.joinToString()}]}
+        [{"tag_name": "$tag", "body": "* feat: a new flower by @sam in #1", "html_url": "https://example.com/r",
+         "assets": [${assets.joinToString()}]}]
     """.trimIndent()
 
     private fun apkAsset(size: Long = 4, digest: String? = null) =
@@ -134,7 +134,7 @@ class UpdaterTest {
         assertEquals("abcd", update.sha256)
         assertEquals("• A new flower", update.notes)
         assertEquals(UpdateState.Available(update), updater.state.value)
-        assertTrue(web.asked.single(), web.asked.single().endsWith("/releases/latest"))
+        assertTrue(web.asked.single(), web.asked.single().endsWith("/releases?per_page=30"))
     }
 
     @Test
@@ -147,6 +147,13 @@ class UpdaterTest {
     @Test
     fun `with no releases yet, Meadow is up to date`() = runBlocking {
         val updater = online(FakeWeb { FakeWeb.Answer(HttpURLConnection.HTTP_NOT_FOUND) })
+        assertNull(updater.check())
+        assertEquals(UpdateState.UpToDate, updater.state.value)
+    }
+
+    @Test
+    fun `an empty list of releases means Meadow is up to date`() = runBlocking {
+        val updater = online(FakeWeb { FakeWeb.Answer(200, "[]".toByteArray()) })
         assertNull(updater.check())
         assertEquals(UpdateState.UpToDate, updater.state.value)
     }

@@ -2,6 +2,7 @@ package dev.pcoffline.meadow.update
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** A version like 1.4.2, optionally with a pre-release suffix (1.5.0-beta.1). */
@@ -47,6 +48,14 @@ data class GitHubRelease(
     val assets: List<GitHubAsset> = emptyList(),
 )
 
+/** What one release changed: its [text] as Settings shows it, and its [notes] for the update pop-up. */
+data class VersionNotes(
+    val version: Version,
+    val text: String,
+    /** Null for a release from before Deliver wrote notes. The pop-up then shows [text]. */
+    val notes: ReleaseNotes?,
+)
+
 /** A newer Meadow, ready to download. */
 data class AvailableUpdate(
     val version: Version,
@@ -57,6 +66,8 @@ data class AvailableUpdate(
     val pageUrl: String,
     /** The notes for the update pop-up, or null for a release from before Deliver wrote them. */
     val releaseNotes: ReleaseNotes? = null,
+    /** The other versions that this phone missed, between its own and [version], newest first. */
+    val missed: List<VersionNotes> = emptyList(),
 )
 
 object Releases {
@@ -123,14 +134,21 @@ object Releases {
 
     private val notForPeople = setOf("build", "ci", "chore", "docs", "test", "refactor", "style", "revert")
 
-    fun parse(body: String): GitHubRelease = json.decodeFromString(GitHubRelease.serializer(), body)
+    /** The releases in GitHub's answer. */
+    fun parse(body: String): List<GitHubRelease> = json.decodeFromString(ListSerializer(GitHubRelease.serializer()), body)
 
-    /** The update [release] offers over [current], or null if it isn't newer or has no APK. */
-    fun updateFrom(release: GitHubRelease, current: String): AvailableUpdate? {
-        if (release.draft || release.prerelease) return null
-        val offered = Version.parse(release.tag) ?: return null
+    /**
+     * The update to the newest of [releases], with the notes of each version after [current]. Null
+     * if none is newer, or the newest has no APK.
+     */
+    fun updateFrom(releases: List<GitHubRelease>, current: String): AvailableUpdate? {
         val installed = Version.parse(current) ?: return null
-        if (offered <= installed) return null
+        val newer = releases
+            .filterNot { it.draft || it.prerelease }
+            .mapNotNull { release -> Version.parse(release.tag)?.let { it to release } }
+            .filter { (version, _) -> version > installed }
+            .sortedByDescending { (version, _) -> version }
+        val (offered, release) = newer.firstOrNull() ?: return null
         val apk = release.assets
             .filter { it.name.endsWith(".apk", ignoreCase = true) }
             .minByOrNull { if (it.name.startsWith("meadow", ignoreCase = true)) 0 else 1 }
@@ -143,6 +161,9 @@ object Releases {
             sha256 = apk.digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
             pageUrl = release.pageUrl,
             releaseNotes = ReleaseNotes.parse(release.body.orEmpty()),
+            missed = newer.drop(1).map { (version, earlier) ->
+                VersionNotes(version, notesForPeople(earlier.body.orEmpty()), ReleaseNotes.parse(earlier.body.orEmpty()))
+            },
         )
     }
 }

@@ -71,7 +71,7 @@ class Updater(
     val currentVersion: String get() = BuildConfig.VERSION_NAME
 
     /**
-     * Asks GitHub for the latest release. Returns the update, or null if Meadow is current.
+     * Asks GitHub for the recent releases. Returns the update, or null if Meadow is current.
      * While an update is already downloading or installing, that one is returned untouched.
      */
     suspend fun check(): AvailableUpdate? {
@@ -186,7 +186,7 @@ class Updater(
     }
 
     private fun fetchLatest(): AvailableUpdate? {
-        val connection = open("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest").apply {
+        val connection = open("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=$RELEASES").apply {
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             setRequestProperty("User-Agent", "Meadow/$currentVersion")
@@ -297,6 +297,9 @@ class Updater(
 
         /** The most an update may be when its release doesn't say: several times Meadow's size. */
         const val MAX_APK_BYTES = 300L * 1024 * 1024
+
+        /** How many releases a check reads. A phone that missed more sees the notes of the newest ones. */
+        private const val RELEASES = 30
 
         /** The most to download for [update]: the size its release gives, or [MAX_APK_BYTES]. */
         internal fun maxBytes(update: AvailableUpdate): Long = update.sizeBytes.takeIf { it > 0 } ?: MAX_APK_BYTES
