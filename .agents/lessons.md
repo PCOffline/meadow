@@ -49,6 +49,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - `data` and `usage` import nothing from `ui`. Put a value that both sides need in `data`.
 - With no local build, copy the `@OptIn` and the imports from a file that already uses the API.
   For example, `ModalBottomSheet` needs `@file:OptIn(ExperimentalMaterial3Api::class)`.
+- When you change the signature of a function, search all of `app/src` for its callers. Tests in
+  other files call it too, and one missed caller stops the whole test job from compiling.
 - Change the screen at once, before the server answers. `awaitWrite` can wait for seconds (`WRITE_TIMEOUT_MS`).
   When the write fails, show the failure and put back what the person entered.
 - Use `ActionState.run` for an action that runs once. It drops a call while it is busy, and the
