@@ -70,6 +70,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   restarts when the flag changes, and that cancels the work.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
   edge case, find a device, a log or an Android source that produces it.
+- Put a zero-width space (`\u200B`) after the en dash of a range that can wrap. Android doesn't
+  break a line there, and splits "3:00 AM" inside "AM" when the range is too wide.
 
 ## Tests
 
