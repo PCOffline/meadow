@@ -7,8 +7,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.emoji2.text.EmojiCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import coil3.EventListener
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assume.assumeTrue
 
 /**
@@ -21,6 +28,15 @@ internal object Device {
 
     /** The longest Meadow's emoji font takes to load. */
     private const val EMOJI_MS = 10_000L
+
+    /** The longest a test's window takes to show. The first one on a cold emulator is slow. */
+    private const val WINDOW_MS = 30_000L
+
+    /** The longest the images on a screen take to load. */
+    private const val IMAGES_MS = 10_000L
+
+    /** How many images are loading now. */
+    private val loading = AtomicInteger()
 
     private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
@@ -41,6 +57,7 @@ internal object Device {
      * motion too, so two runs draw the same pixels.
      */
     fun prepare(animations: Boolean) {
+        countImages()
         shell("mkdir -p $DIR")
         shell("settings put global hide_error_dialogs 1")
         shell("am force-stop com.google.android.apps.nexuslauncher")
@@ -73,6 +90,37 @@ internal object Device {
             if (state == EmojiCompat.LOAD_STATE_SUCCEEDED || state == EmojiCompat.LOAD_STATE_FAILED) return
             Thread.sleep(50)
         }
+    }
+
+    /** Counts the images that the app's own loader is loading, for [waitForImages]. */
+    @OptIn(DelicateCoilApi::class)
+    private fun countImages() {
+        SingletonImageLoader.setUnsafe { context ->
+            (context.applicationContext as SingletonImageLoader.Factory).newImageLoader(context).newBuilder()
+                .eventListener(object : EventListener() {
+                    override fun onStart(request: ImageRequest) { loading.incrementAndGet() }
+                    override fun onSuccess(request: ImageRequest, result: SuccessResult) { loading.decrementAndGet() }
+                    override fun onError(request: ImageRequest, result: ErrorResult) { loading.decrementAndGet() }
+                    override fun onCancel(request: ImageRequest) { loading.decrementAndGet() }
+                })
+                .build()
+        }
+    }
+
+    /** Waits until no image is loading. A picture taken before that lacks the image. */
+    fun waitForImages() = waitUntil(IMAGES_MS) { loading.get() <= 0 }
+
+    /** Waits until [activity]'s window is on screen. A picture taken before that is blank. */
+    fun waitForWindow(activity: Activity) = waitUntil(WINDOW_MS) {
+        var shown = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { shown = activity.hasWindowFocus() }
+        shown
+    }
+
+    /** Waits, up to [timeoutMs], until [done]. */
+    private fun waitUntil(timeoutMs: Long, done: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + timeoutMs
+        while (!done() && SystemClock.uptimeMillis() < end) Thread.sleep(50)
     }
 
     /** Saves the whole screen as [path], under [DIR]. */

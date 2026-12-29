@@ -175,8 +175,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
-  A blank "after" of a screen that the change doesn't touch is a flaw of the run: suggest that
-  the person runs the workflow again.
+  Look at the "before" ones too. A blank picture, or one without its image, is a bug in the picture
+  tests: make them wait for what is missing (`waitForWindow` and `waitForImages` in `Device.kt`).
 
 ## CI and pull requests
 
