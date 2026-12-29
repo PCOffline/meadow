@@ -53,7 +53,7 @@ enum class Weather {
 @Serializable
 data class WeatherReading(val weather: Weather, val atMillis: Long)
 
-/** Open-Meteo: free, needs no account or key, and keeps no record of who asked. */
+/** Open-Meteo: free, and needs no account or key. Its data is CC BY 4.0, so `legal/licenses.md` credits it. */
 object OpenMeteo {
     private val json = Json { ignoreUnknownKeys = true }
 

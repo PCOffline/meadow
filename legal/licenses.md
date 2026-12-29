@@ -13,6 +13,10 @@ Source: github.com/PCOffline/meadow
 - **Nunito** by Vernon Adams, Cyreal and Jacques Le Bailly, SIL Open Font License 1.1
 - **Noto Color Emoji** by Google, SIL Open Font License 1.1
 
+## Data
+
+- **Weather** by [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Meadow shows it as a sky
+
 ## Libraries
 
 - **Android Jetpack** (AndroidX, Jetpack Compose, Material 3 and its icons, Navigation, Lifecycle, WorkManager) by Google, Apache License 2.0
