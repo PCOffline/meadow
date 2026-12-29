@@ -1759,6 +1759,18 @@ describe("cases the app meets less often", () => {
     assert.equal((await read(`users/${sam.uid}/private/account`)).emergencyUntil.toMillis(), endedAt);
   });
 
+  test("a late offline report leaves the unlock that is on now as it is", async () => {
+    const sam = await person("Sam");
+    const now = await sam.call("emergencyUnlock", { minutes: 30, reason: "Need maps to find the vet", packageName: "com.maps" });
+    await sam.call("emergencyUnlock", {
+      minutes: 15, reason: "Was offline and needed music", packageName: "com.music",
+      startedAt: Date.now() - 5 * 60_000, reportId: "offline-report-0002",
+    });
+    const account = await read(`users/${sam.uid}/private/account`);
+    assert.equal(account.emergencyPackage, "com.maps");
+    assert.equal(account.emergencyUntil.toMillis(), now.until);
+  });
+
   test("a profile from an older version moves its private fields to the account", async () => {
     const sam = await person("Sam");
     const heartbeat = Timestamp.fromMillis(Date.now() - 3600_000);

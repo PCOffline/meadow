@@ -11,6 +11,7 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -247,6 +248,30 @@ class ProfileAndPrivacyTest : ScreenTest() {
         compose.mainClock.autoAdvance = true
         compose.waitUntil(5_000) { saves.isNotEmpty() }
         assertEquals(listOf(DemoGarden.sharesEverything.copy(shareTime = false, shareApps = false)), saves)
+    }
+
+    @Test
+    fun `a change made just before leaving is saved too, once`() {
+        val saves = mutableListOf<Privacy>()
+        var open by mutableStateOf(true)
+        show {
+            if (open) {
+                PrivacyPreviewContent(
+                    robin.copy(privacy = DemoGarden.sharesEverything), DemoGarden.today, DemoGarden.progress, DemoGarden.myLimits,
+                    save = { saves += it },
+                )
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        switch(R.string.settings_share_time).performClick()
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(emptyList<Privacy>(), saves)
+        compose.runOnUiThread { open = false }
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(5_000) { saves.isNotEmpty() }
+        compose.mainClock.advanceTimeBy(PRIVACY_SETTLE_MS * 2)
+        compose.waitForIdle()
+        assertEquals(listOf(DemoGarden.sharesEverything.copy(shareTime = false)), saves)
     }
 
     @Test

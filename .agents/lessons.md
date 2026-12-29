@@ -56,6 +56,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Use `ActionState.run` for an action that runs once. It drops a call while it is busy, and the
   same call for a short time after a success (`SETTLE_MS`). Start an action that people repeat quickly in
   `AppGraph.scope`.
+- Listen with `MetadataChanges.INCLUDE` when the code reads `isFromCache`. By default, Firestore
+  sends nothing when the server only confirms the cache, so code that waits for the server hangs.
+  To test this, turn the network off, start the listener, then turn the network on.
 - Firestore keeps the order of writes that start on the same thread. Start them with
   `Dispatchers.Main.immediate`, with no suspension before the write.
 - A stored field lives in many places: the model, the reader, each write path, the security
