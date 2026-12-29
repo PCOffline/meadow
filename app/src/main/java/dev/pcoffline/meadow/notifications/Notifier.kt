@@ -95,7 +95,7 @@ class Notifier(private val context: Context, private val store: LocalStore) {
         val app = budget.limit.appName
         val title = if (breakFirst) R.string.notify_warning_title_break else R.string.notify_warning_title
         val body = when {
-            breakFirst -> context.getString(R.string.notify_warning_body_break, res.minutesText(budget.breaksNow?.restMinutes ?: 0))
+            breakFirst -> context.getString(R.string.notify_warning_body_break, app, res.minutesText(budget.breaksNow?.restMinutes ?: 0))
             budget.open != null -> context.getString(R.string.notify_warning_body_open, app)
             budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)
             budget.capRemainingMs != null && budget.capRemainingMs <= remaining -> context.getString(R.string.notify_warning_body_cap, app)

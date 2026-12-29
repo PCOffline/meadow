@@ -19,7 +19,6 @@ import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.RestContent
 import dev.pcoffline.meadow.enforcement.RestState
 import dev.pcoffline.meadow.showcase.DemoGarden
-import dev.pcoffline.meadow.ui.minutesText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,7 +43,7 @@ class RestWordsTest : ScreenTest() {
 
         // A week's limit used up.
         state = DemoGarden.rest.copy(budget = AppBudget(limit.copy(dailyMinutes = 0, weeklyMinutes = 120), 10 * minute, 120 * minute, 0, 0))
-        assertTrue(says(text(R.string.rest_body_week, app.resources.minutesText(120))))
+        assertTrue(says("You used the 2h you set for this week. TikTok opens again next week."))
 
         // Outside its hours, with no hours to come this week.
         state = DemoGarden.rest.copy(budget = AppBudget(limit, 0, 0, 0, 0, outsideHours = true, untilScheduleChangeMs = null))
@@ -67,7 +66,7 @@ class RestWordsTest : ScreenTest() {
             ),
         )
         assertTrue(says(text(R.string.rest_title_break)))
-        assertTrue(says(text(R.string.rest_body_break, "TikTok", "30m", "|").substringBefore("|")))
+        assertTrue(says("You used TikTok for 30m. TikTok opens again at "))
         assertAccessible()
     }
 
@@ -99,13 +98,13 @@ class RestWordsTest : ScreenTest() {
         var state by mutableStateOf(resting(AppBudget(limit, 30 * minute, 30 * minute, 0, 0)))
         show { RestContent("demo.tiktok", state) }
         node(R.string.rest_ask_day).assertExists()
-        assertTrue(says(text(R.string.rest_body_today, "30m")))
+        assertTrue(says("You used the 30m you set for today. TikTok opens again tomorrow."))
 
         // Today and the week are both used: the week ends last, so the ask is for it.
         val weekly = limit.copy(weeklyMinutes = 120)
         state = resting(AppBudget(weekly, 30 * minute, 120 * minute, 0, 0, untilDayEndsMs = 60 * minute, untilWeekEndsMs = 3000 * minute))
         node(R.string.rest_ask_week).assertExists()
-        assertTrue(says(text(R.string.rest_body_week, "2h")))
+        assertTrue(says(text(R.string.rest_body_week, "2h", "TikTok")))
 
         state = resting(AppBudget(limit, 0, 0, 0, 0, outsideHours = true, untilScheduleChangeMs = 60 * minute))
         node(R.string.rest_ask_hours).assertExists()
@@ -126,9 +125,9 @@ class RestWordsTest : ScreenTest() {
         state = yes(RestReason.DAY)
         assertTrue(says(text(R.string.rest_body_yes_day, "15m")))
         state = yes(RestReason.HOURS)
-        assertTrue(says(text(R.string.rest_body_yes_open, "15m")))
+        assertTrue(says("TikTok is open for 15m."))
         state = yes(RestReason.BREAK)
-        assertTrue(says(text(R.string.rest_body_yes_open, "15m")))
+        assertTrue(says("TikTok is open for 15m."))
         state = yes(RestReason.CAP).copy(budget = open.copy(untilCapEndsMs = 60 * minute))
         assertTrue(says(text(R.string.rest_body_yes_cap, "15m", "|").substringBefore("|")))
         state = yes(RestReason.CAP)
@@ -169,11 +168,11 @@ class RestWordsTest : ScreenTest() {
         val coming = OpenTime(Days.key(Days.today().plusDays(1)), 0, 180)
         var state by mutableStateOf(DemoGarden.rest.copy(budget = used.copy(opensLater = coming)))
         show { RestContent("demo.tiktok", state) }
-        assertTrue(says(text(R.string.rest_opens_later, app.resources.openTimeText(coming))))
+        assertTrue(says("TikTok opens ${app.resources.openTimeText(coming)}"))
         assertAccessible()
 
         state = DemoGarden.rest.copy(budget = used.copy(open = OpenNow(endsInMs = 60 * minute)))
-        assertTrue(says(text(R.string.rest_body_yes_until, "|").substringBefore("|")))
+        assertTrue(says("TikTok is open until "))
         state = DemoGarden.rest.copy(budget = used.copy(open = OpenNow(endsInMs = 60 * minute, totalLeftMs = 40 * minute)))
         assertTrue(says(text(R.string.rest_body_yes_total, "40m", "|").substringBefore("|")))
     }

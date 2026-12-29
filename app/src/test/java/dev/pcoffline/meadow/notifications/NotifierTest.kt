@@ -274,7 +274,7 @@ class NotifierTest {
 
         notifier.maybeWarn(AppBudget(limit.copy(dailyMinutes = 60), 0, 0, 0, 0, capRemainingMs = 9 * 60_000L, untilCapEndsMs = 60 * 60_000L,
             cap = TimeCap(listOf(1, 2, 3, 4, 5, 6, 7), 0, 1440, 30)))
-        assertEquals(app.getString(R.string.notify_warning_body_cap, "Demo"), body())
+        assertEquals("Your Demo time for these hours is almost used. Demo opens again when they end.", body())
         manager.cancelAll()
 
         notifier.maybeWarn(AppBudget(limit.copy(weeklyMinutes = 120), 0, 116 * 60_000L, 0, 0))
@@ -312,7 +312,7 @@ class NotifierTest {
         notifier.maybeWarn(using(1_000L))
         val shown = only()
         assertEquals("A break in 5m on Demo\u00A0🌷", shown.extras.getCharSequence("android.title").toString())
-        assertEquals(app.getString(R.string.notify_warning_body_break, "1h"), shown.extras.getCharSequence("android.text").toString())
+        assertEquals("Demo rests for 1h after that.", shown.extras.getCharSequence("android.text").toString())
         manager.cancelAll()
         // The same use: said once.
         notifier.maybeWarn(using(1_000L))

@@ -200,6 +200,7 @@ that it stays on the line of the last word.
 
 - Describe what people see and do. Services, providers, error codes, browsers and how a feature
   works go in the README, `docs/` and the legal documents.
+- Name the app or the thing: "YouTube opens again tomorrow", not "It opens again tomorrow".
 - A setting has a short description, or none. For example: "Requires location services".
 - Put text under a control only when Android or Google Play requires a disclosure before a
   sensitive permission.
