@@ -383,16 +383,19 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                 state.unlocked && budget.emergency ->
                     stringResource(R.string.rest_body_emergency, state.appName, durationText(budget.emergencyUntilMillis - System.currentTimeMillis()))
                 state.unlocked -> yesText(budget, state.grant, state.appName)
-                reason == RestReason.BREAK -> stringResource(
+                reason == RestReason.BREAK && budget.wakesInMs != null -> stringResource(
                     R.string.rest_body_break, state.appName, minutesText(budget.breaksNow?.afterMinutes ?: 0),
-                    opensAtText((budget.breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(0L)),
+                    opensAtText(budget.wakesInMs ?: 0L),
                 )
-                reason == RestReason.HOURS || reason == RestReason.CAP ->
-                    (if (reason == RestReason.CAP) budget.untilCapEndsMs else budget.untilScheduleChangeMs)
-                        ?.takeIf { it < Long.MAX_VALUE / 4 }
+                reason == RestReason.HOURS || reason == RestReason.CAP || reason == RestReason.BREAK ->
+                    budget.wakesInMs
                         ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
                         ?: stringResource(R.string.rest_body_hours_closed, state.appName)
+                reason == RestReason.WEEK && budget.approvedFirst ->
+                    stringResource(R.string.rest_body_week_until, minutesText(budget.limit.weeklyMinutes), state.appName, opensAtText(budget.wakesInMs ?: 0L))
                 reason == RestReason.WEEK -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes), state.appName)
+                reason == RestReason.DAY && (budget.opensAfterTomorrow || budget.approvedFirst) && budget.wakesInMs != null ->
+                    stringResource(R.string.rest_body_today_until, minutesText(budget.dailyMinutesToday), state.appName, opensAtText(budget.wakesInMs ?: 0L))
                 reason == RestReason.DAY -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday), state.appName)
                 else -> stringResource(R.string.rest_body_generic)
             },

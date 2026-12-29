@@ -73,6 +73,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   one, with the values of the first composition.
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
+- When a screen says when something opens or ends, check each other rule that applies at that time.
+  The end of one limit opens an app only when no other limit rests it then. Test such a rule
+  with random mixes of all limits against a plain step-by-step walk, as `OpeningTimesTest.kt` does.
 - Give an item in a lazy list a different key in each place where it can show. The list follows
   its first visible item by key, so an item that moves takes the list with it.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
@@ -177,6 +180,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   (6:00 PM), so a caption that says 18:00 doesn't match its picture.
 - Give each time to come in story data from `System.currentTimeMillis()`. Screens count it from
   the real clock and say it from the story's clock (`LocalNow`, set to `Device.now`).
+- Give demo data that shows an age ("4 min. ago") a time before `DemoGarden.now`. The gallery pictures
+  count ages to that moment, so that they don't grow while the pictures are drawn.
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
   A blank "after" of a screen that the change doesn't touch is a flaw of the run: suggest that
   the person runs the workflow again.

@@ -6,10 +6,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.enforcement.RestContent
 import dev.pcoffline.meadow.showcase.DemoGarden
+import dev.pcoffline.meadow.ui.LocalAgesTo
 import dev.pcoffline.meadow.ui.LocalNow
 import dev.pcoffline.meadow.ui.home.GardenContent
 import dev.pcoffline.meadow.ui.home.GardenState
 import dev.pcoffline.meadow.ui.opensAtText
+import dev.pcoffline.meadow.ui.relativeTime
+import dev.pcoffline.meadow.ui.requests.RequestCard
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -58,6 +61,15 @@ class PinnedClockTest : ScreenTest() {
             }
         }
         compose.onNodeWithText(opensAtText(threeHours, lateEvening), substring = true).assertExists()
+    }
+
+    @Test
+    fun `an age counts to the pinned time, however long ago that was`() {
+        val pinned = System.currentTimeMillis() - threeHours
+        val asked = DemoGarden.askFromAna.copy(createdAtMillis = pinned - 4 * 60_000L)
+        show { CompositionLocalProvider(LocalAgesTo provides { pinned }) { RequestCard(asked, DemoGarden.robin.uid) } }
+        compose.onNodeWithText(relativeTime(app, asked.createdAtMillis, pinned)).assertExists()
+        compose.onNodeWithText(relativeTime(app, asked.createdAtMillis)).assertDoesNotExist()
     }
 
     @Test

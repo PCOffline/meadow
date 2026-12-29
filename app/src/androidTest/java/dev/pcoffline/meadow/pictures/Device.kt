@@ -48,6 +48,12 @@ internal object Device {
         val scale = if (animations) "1" else "0"
         listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
             .forEach { shell("settings put global $it $scale") }
+        tidyStatusBar()
+        waitForEmoji()
+    }
+
+    /** Shows the fixed time, signal and battery in the status bar, with no notification icons. */
+    fun tidyStatusBar() {
         shell("settings put global sysui_demo_allowed 1")
         listOf(
             "enter",
@@ -57,7 +63,6 @@ internal object Device {
             "network -e mobile show -e datatype none -e level 4",
             "notifications -e visible false",
         ).forEach { shell("am broadcast -a com.android.systemui.demo -e command $it") }
-        waitForEmoji()
     }
 
     /**

@@ -132,6 +132,7 @@ import dev.pcoffline.meadow.ui.theme.DarkMode
 import dev.pcoffline.meadow.ui.theme.GardenTheme
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.pcoffline.meadow.data.Weather
 import dev.pcoffline.meadow.ui.components.LocalSkyWeather
@@ -329,7 +330,7 @@ private object Demo {
      */
     fun encryptedMessages(unreadable: Boolean = false): List<ChatMessage> {
         fun plain(id: String, from: UserProfile, text: String, minsAgo: Int) =
-            ChatMessage(id, from.uid, text, MessageKind.TEXT, null, now - minsAgo * MIN, pending = false)
+            ChatMessage(id, from.uid, text, MessageKind.TEXT, null, DemoGarden.now - minsAgo * MIN, pending = false)
         fun sealed(id: String, from: UserProfile, text: String, minsAgo: Int) = plain(id, from, if (unreadable) "" else text, minsAgo)
             .copy(sealed = SealedText("c2VhbGVk", DEMO_KEY, DEMO_KEY), unreadable = unreadable)
         return listOf(
@@ -342,13 +343,13 @@ private object Demo {
 
     /** [preset] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
     fun presetCard(preset: LimitPreset, mine: Boolean = false) = ChatMessage(
-        "preset", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false,
+        "preset", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, DemoGarden.now, pending = false,
         limit = preset.limit, limitMode = LimitCardMode.PRESET, presetName = preset.name,
     )
 
     /** [limit] as a card in Maya's chat with Robin, from Maya, or from Robin when [mine]. */
     fun limitCard(limit: AppLimit, mode: LimitCardMode, mine: Boolean = false) = ChatMessage(
-        "limit", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, now, pending = false, limit = limit, limitMode = mode,
+        "limit", if (mine) DemoGarden.robin.uid else DemoGarden.maya.uid, "", MessageKind.LIMIT, null, DemoGarden.now, pending = false, limit = limit, limitMode = mode,
     )
     private val youtubeBudget get() = AppBudget(youtube, 52 * MIN, 240 * MIN, 0, 0)
 
@@ -482,6 +483,15 @@ private object Demo {
             ),
         )
 
+    /** The same cap, with no allowed hours for 3h after it. */
+    val restCapThenClosed get() = rest.copy(budget = restCap.budget!!.copy(closedAfterRestMs = 3 * 60 * MIN))
+
+    /** A break, with no allowed hours for 3h after it. */
+    val restBreakThenClosed get() = rest.copy(budget = restBreak.budget!!.copy(closedAfterRestMs = 3 * 60 * MIN))
+
+    /** Today's time is used, and tomorrow has no allowed hours. */
+    val restDayThenClosed get() = rest.copy(budget = rest.budget!!.copy(untilDayEndsMs = 10 * 60 * MIN, closedAfterRestMs = 34 * 60 * MIN))
+
     /** Today's and this week's time are both used: the week ends last, so the ask is for it (#254). */
     val restDayAndWeek
         get() = rest.copy(
@@ -525,6 +535,12 @@ private object Demo {
                 }
             },
         )
+    }
+
+    /** The cap ends in 2 hours, and a time approved ahead starts in one. */
+    fun restApprovedFirst(now: ZonedDateTime) = now.plusHours(1).let { at ->
+        val later = OpenTime(Days.key(at.toLocalDate()), at.hour * 60 + at.minute, 60)
+        rest.copy(budget = restCap.budget!!.copy(opensLater = later, opensLaterInMs = 60 * MIN))
     }
 
     fun restOpensLater(today: LocalDate) = rest.copy(budget = DemoGarden.tiktok.copy(opensLater = nightAfterNext(today)))
@@ -729,10 +745,14 @@ internal object Scenarios {
         Scenario("Resting app", "Time for a break") { RestContent("demo.tiktok", Demo.restBreak) },
         Scenario("Resting app", "Outside its hours") { RestContent("demo.tiktok", Demo.restHours) },
         Scenario("Resting app", "A cap is used") { RestContent("demo.tiktok", Demo.restCap) },
+        Scenario("Resting app", "A cap is used, and the hours are closed after it") { RestContent("demo.tiktok", Demo.restCapThenClosed) },
+        Scenario("Resting app", "On a break, and the hours are closed after it") { RestContent("demo.tiktok", Demo.restBreakThenClosed) },
+        Scenario("Resting app", "Today is used, and the hours are closed tomorrow") { RestContent("demo.tiktok", Demo.restDayThenClosed) },
         Scenario("Resting app", "Today's and this week's time are used") { RestContent("demo.tiktok", Demo.restDayAndWeek) },
         Scenario("Resting app", "A Bumblebee approved more this week") { RestContent("demo.tiktok", Demo.restYesWeek) },
         Scenario("Resting app", "A Bumblebee approved it outside its hours") { RestContent("demo.tiktok", Demo.restYesHours) },
         Scenario("Resting app", "A Bumblebee approved more in a cap") { RestContent("demo.tiktok", Demo.restYesCap) },
+        Scenario("Resting app", "A time approved ahead comes before the cap ends") { RestContent("demo.tiktok", Demo.restApprovedFirst(LocalNow.current())) },
         Scenario("Resting app", "A time approved ahead is to come") { RestContent("demo.tiktok", Demo.restOpensLater(LocalNow.current().toLocalDate())) },
         Scenario("Resting app", "A time approved ahead is on") { RestContent("demo.tiktok", Demo.restOpen) },
         Scenario("Resting app", "A time approved ahead is on, with a total") { RestContent("demo.tiktok", Demo.restOpenTotal) },
