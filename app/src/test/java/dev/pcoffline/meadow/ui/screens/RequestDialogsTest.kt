@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import android.app.Application
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -226,6 +228,16 @@ class RequestDialogsTest : ScreenTest() {
         // Now is as it was.
         tap(R.string.ask_when_now)
         node(R.string.ask_title_later).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a tap on a switch leaves the time's box, so the keyboard doesn't hide the amounts`() {
+        askLater()
+        type(R.string.fine_tune_to_hour, "3")
+        val hour = compose.onNodeWithContentDescription(text(R.string.fine_tune_to_hour))
+        hour.assertIsFocused()
+        tap(R.string.breaks_title)
+        hour.assertIsNotFocused()
     }
 
     @Test

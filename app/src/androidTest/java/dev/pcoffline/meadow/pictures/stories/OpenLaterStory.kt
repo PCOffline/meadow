@@ -51,6 +51,7 @@ class OpenLaterStory : Story("Ask ahead of time for an app to open") {
     private fun text(id: Int, vararg args: Any) = compose.activity.getString(id, *args)
     private fun tap(id: Int) = compose.onNode(hasText(text(id)) and hasAnyAncestor(isDialog())).performScrollTo().performClick()
     private fun type(id: Int, value: String) = compose.onNode(hasContentDescription(text(id))).performScrollTo().performTextReplacement(value)
+    private fun showAmount(id: Int) = compose.onNode(hasContentDescription(text(id), substring = true)).performScrollTo()
     private fun garden(next: AppBudget) = compose.runOnIdle {
         budget = next
         where = Where.GARDEN
@@ -85,8 +86,14 @@ class OpenLaterStory : Story("Ask ahead of time for an app to open") {
                 tap(R.string.ask_to_tomorrow)
                 compose.onNode(hasText(text(R.string.ask_open_length, "3h"), substring = true)).performScrollTo()
             }
-            step("With both switches off, nothing holds YouTube back then. Turn on Limit the time for a total of 1h.") { tap(R.string.ask_total) }
-            step("Turn on Breaks for rests in that time.") { tap(R.string.breaks_title) }
+            step("With both switches off, nothing holds YouTube back then. Turn on Limit the time for a total of 1h.") {
+                tap(R.string.ask_total)
+                showAmount(R.string.ask_total_at_most)
+            }
+            step("Turn on Breaks for rests in that time.") {
+                tap(R.string.breaks_title)
+                showAmount(R.string.breaks_rest)
+            }
             step("On the Bumblebee's phone, the request says when, and with what rules.") {
                 compose.onNode(hasText(text(R.string.action_cancel)) and hasAnyAncestor(isDialog())).performClick()
                 compose.runOnIdle { where = Where.REQUEST }

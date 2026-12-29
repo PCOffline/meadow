@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -130,15 +131,21 @@ internal data class LaterDraft(
 
 /**
  * The ask's form for a time to come: the day, From and To, and the time's own rules. With none, the
- * app is fully open in it. [approved] are the times that [appName] already opens.
+ * app is fully open in it. [approved] are the times that [appName] already opens. A tap on a day or
+ * a switch closes the keyboard, which would hide what the tap shows.
  */
 @Composable
 internal fun OpenLaterForm(draft: LaterDraft, appName: String, approved: List<OpenTime>, onChange: (LaterDraft) -> Unit) {
     val now = LocalNow.current()
     val is24 = DateFormat.is24HourFormat(LocalContext.current)
     val open = draft.open(is24)
+    val focus = LocalFocusManager.current
+    val pick = { next: LaterDraft ->
+        focus.clearFocus()
+        onChange(next)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        DayPicker(draft.day, now.toLocalDate()) { onChange(draft.copy(day = it)) }
+        DayPicker(draft.day, now.toLocalDate()) { pick(draft.copy(day = it)) }
         TimeRow(
             stringResource(R.string.fine_tune_from), draft.from, draft.lastFrom, is24, draft.fromTime(is24) == null,
             TimeNames(R.string.fine_tune_from_hour, R.string.fine_tune_from_minute, R.string.fine_tune_from_earlier, R.string.fine_tune_from_later),
@@ -163,10 +170,10 @@ internal fun OpenLaterForm(draft: LaterDraft, appName: String, approved: List<Op
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             if (problem == LaterProblem.PASSED) {
-                TextButton(onClick = { onChange(draft.copy(day = now.toLocalDate().plusDays(1))) }) { Text(stringResource(R.string.ask_to_tomorrow)) }
+                TextButton(onClick = { pick(draft.copy(day = now.toLocalDate().plusDays(1))) }) { Text(stringResource(R.string.ask_to_tomorrow)) }
             }
         }
-        OwnRules(draft, open?.minutes, onChange)
+        OwnRules(draft, open?.minutes, pick)
     }
 }
 
