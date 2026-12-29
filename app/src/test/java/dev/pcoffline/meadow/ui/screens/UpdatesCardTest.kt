@@ -1,6 +1,13 @@
 package dev.pcoffline.meadow.ui.screens
 
 import android.provider.Settings
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -11,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.NetworkType
 import androidx.work.WorkManager
@@ -21,13 +29,16 @@ import dev.pcoffline.meadow.notifications.Notifier
 import dev.pcoffline.meadow.ui.settings.UpdatesCard
 import dev.pcoffline.meadow.update.FakeWeb
 import dev.pcoffline.meadow.update.UpdateCheckWorker
+import dev.pcoffline.meadow.update.UpdateState
 import dev.pcoffline.meadow.update.Updater
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -126,6 +137,29 @@ class UpdatesCardTest : ScreenTest() {
         // The download doesn't match the checksum its release gives.
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("🍂 " + text(R.string.update_failed_checksum))).fetchSemanticsNodes().isNotEmpty() }
         node(R.string.settings_updates_check).assertIsEnabled()
+    }
+
+    @Test
+    fun `a failed check scrolls to its message only when a tap here started it`() {
+        val web = FakeWeb { FakeWeb.Answer(200, failure = IOException("offline")) }
+        val updater = updater(web)
+        runBlocking { updater.check() }
+        val scroll = ScrollState(0)
+        show {
+            Column(Modifier.height(400.dp).verticalScroll(scroll)) {
+                Spacer(Modifier.height(600.dp))
+                UpdatesCard(updater)
+            }
+        }
+        val message = hasText("🍂 " + text(R.string.error_offline))
+        compose.onNode(message).assertExists()
+        compose.runOnIdle { assertEquals(0, scroll.value) }
+
+        val before = web.asked.size
+        node(R.string.settings_updates_check).performScrollTo().performClick()
+        compose.waitUntil(5_000) { web.asked.size > before && updater.state.value is UpdateState.Failed }
+        compose.waitForIdle()
+        compose.onNode(message).assertIsDisplayed()
     }
 
     @Test
