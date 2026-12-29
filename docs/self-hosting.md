@@ -48,8 +48,8 @@ You need:
 
 - A Google account and a payment method, for the Blaze plan. Low usage costs nothing.
 - **Node.js 24** with npm. To check, run `node --version`.
-- **Java 25 or newer**, to build the app and run the Firebase emulators. The Java in
-  Android Studio works.
+- **Java 25 or newer**, to build the app and run the Firebase emulators. The emulators refuse an
+  older Java, such as the Java 21 in some versions of Android Studio.
 - **git**. For automatic builds and releases, also a GitHub account.
 - The **Firebase CLI**. Run `npm install -g firebase-tools`, then `firebase login`.
 
