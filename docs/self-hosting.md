@@ -207,8 +207,8 @@ firebase deploy --only firestore,functions,storage,hosting
 ```
 
 The lifecycle rule needs a Google Cloud sign-in and a Firebase sign-in. Run
-`gcloud auth application-default login` one time. Without it, the deploy stops after the rules
-and tells you why.
+`gcloud auth application-default login` one time. Without it, the deploy publishes the backend,
+then fails at the lifecycle rule and tells you why.
 
 `firebase use --add` writes `backend/.firebaserc`, which stays out of git. With
 [just](https://just.systems), use `just setup`, `just use-project` and `just deploy`. Run `just` to
@@ -465,10 +465,11 @@ releases. The overview is one paragraph of 40 words or fewer.
 Release builds look for updates on the repository that built them. Thus copies from your fork
 update from the releases of your fork. People can turn off these checks in Settings.
 
-A release build also looks for an update as it opens, at most once in 30 minutes. When a new
-version is ready, a pop-up shows the notes of each version that the phone missed, with Update,
-Remind me later and Dismiss. Debug builds don't show it as they open. If you publish on Google
-Play, updates come from Google Play.
+A release build also looks for an update as it opens, when the last check is older than the
+interval in Settings. When a new version is ready, a pop-up shows the notes of each version that
+the phone missed, with Update, Remind me later and Dismiss. It shows at most once in 30 minutes.
+Debug builds don't show it as they open. Google Play doesn't allow apps that update themselves,
+so publish your copy on GitHub only.
 
 ### 7.6 Deploy the backend automatically
 
