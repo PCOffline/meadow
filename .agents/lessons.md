@@ -201,6 +201,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - After each merge in a stack, check each pull request above it at once. Deleting a base branch
   closes the pull requests on it. To reopen one, push its old base branch again, reopen it, and
   set its base to `main`.
+- Warm caches saves no Gradle cache when one with the same key exists. The key comes from the Gradle
+  build files. When you change what that workflow downloads, change a Gradle build file too.
 - CodeQL runs only on pull requests to `main`, and a ruleset needs its results before a merge.
   A new base doesn't start it. When you set a pull request's base to `main`, push to it after
   that: merge `main` into it when `main` has moved.
