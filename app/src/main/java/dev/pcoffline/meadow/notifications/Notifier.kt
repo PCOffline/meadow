@@ -103,8 +103,8 @@ class Notifier(private val context: Context, private val store: LocalStore) {
                 val rest = budget.breaksNow?.restMinutes ?: 0
                 // A time approved ahead that starts during the break ends it.
                 val opens = budget.opensLaterInMs?.takeIf { budget.open == null && it < remaining + rest * AppBudget.MINUTE }
-                if (opens == null) context.getString(R.string.notify_warning_body_break, res.minutesText(rest))
-                else context.getString(R.string.notify_warning_body_break_until, opensAtText(opens, now))
+                if (opens == null) context.getString(R.string.notify_warning_body_break, app, res.minutesText(rest))
+                else context.getString(R.string.notify_warning_body_break_until, app, opensAtText(opens, now))
             }
             budget.open != null -> context.getString(R.string.notify_warning_body_open, app)
             budget.untilScheduleChangeMs != null && budget.untilScheduleChangeMs <= remaining -> context.getString(R.string.notify_warning_body_hours, app)

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,9 +39,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -316,20 +320,67 @@ private fun LimitLineRow(line: LimitLine, tinted: Boolean) {
         )
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             when (line.change) {
-                LineChange.SAME -> Text(line.value, style = body, color = onTint)
-                LineChange.CHANGED -> Text(tokensText(line.tokens, onTint.copy(alpha = 0.75f)), style = body, color = onTint)
+                LineChange.SAME -> ValueText(AnnotatedString(line.value), body, onTint)
+                LineChange.CHANGED -> ValueText(tokensText(line.tokens, onTint.copy(alpha = 0.75f)), body, onTint)
                 LineChange.ADDED -> {
                     Badge(R.string.limit_line_new, colors.primary, colors.onPrimary)
-                    Text(line.value, style = body, color = onTint, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+                    ValueText(AnnotatedString(line.value), body.copy(fontWeight = FontWeight.ExtraBold), onTint, Modifier.padding(start = 6.dp))
                 }
                 LineChange.REMOVED -> {
                     Badge(R.string.limit_line_removed, colors.error, colors.onError)
-                    Text(line.value, style = body.copy(textDecoration = TextDecoration.LineThrough), color = onTint, modifier = Modifier.padding(start = 6.dp))
+                    ValueText(AnnotatedString(line.value), body.copy(textDecoration = TextDecoration.LineThrough), onTint, Modifier.padding(start = 6.dp))
                 }
             }
         }
     }
 }
+
+/** A row's value. Hours too wide for a line of their own break between their times ([breakWhereWide]). */
+@Composable
+private fun ValueText(text: AnnotatedString, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val shown = remember(text, style, width, measurer) {
+            text.breakWhereWide { measurer.measure(it, style, softWrap = false).size.width <= width }
+        }
+        Text(shown, style = style, color = color)
+    }
+}
+
+/**
+ * Lets the hours that don't [fit] on a line, such as "8:00 AM–10:00 AM", break after the dash. A time
+ * that still doesn't fit can break before its AM or PM. Android breaks at neither by itself, and would
+ * split inside "AM". Hours that fit stay whole. A zero-width space makes each break.
+ */
+internal fun AnnotatedString.breakWhereWide(fit: (AnnotatedString) -> Boolean): AnnotatedString = buildAnnotatedString {
+    for (word in piecesAfter { it == ' ' }) {
+        if (fit(word.trimmed())) {
+            append(word)
+            continue
+        }
+        word.piecesAfter { it == '–' }.forEachIndexed { i, time ->
+            if (i > 0) append(BREAK)
+            if (fit(time.trimmed())) append(time)
+            else time.piecesAfter { it == '\u202F' || it == '\u00A0' }.forEachIndexed { k, part ->
+                if (k > 0) append(BREAK)
+                append(part)
+            }
+        }
+    }
+}
+
+/** This text cut after each character that is an [end]. The pieces make the whole text again. */
+private fun AnnotatedString.piecesAfter(end: (Char) -> Boolean): List<AnnotatedString> {
+    val cuts = listOf(0) + indices.filter { end(this[it]) }.map { it + 1 } + length
+    return cuts.distinct().zipWithNext { from, to -> subSequence(from, to) }
+}
+
+/** Without the space that ends it, which takes no room at the end of a line. */
+private fun AnnotatedString.trimmed() = if (text.endsWith(' ')) subSequence(0, length - 1) else this
+
+/** A zero-width space: a line can break here. */
+private const val BREAK = "\u200B"
 
 /** [tokens] as one text: what was struck in [struck], what will be in bold, a space after each struck piece. */
 private fun tokensText(tokens: List<Token>, struck: Color) = buildAnnotatedString {

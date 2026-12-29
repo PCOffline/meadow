@@ -6,7 +6,7 @@
 <resources>
     <string name="app_name">Meadow</string>
     <string name="accessibility_label">Meadow garden keeper</string>
-    <string name="accessibility_description">Meadow sees which app is on screen. It closes an app when the app\'s time is used. It never reads what you type. Nothing on your screen leaves your phone.</string>
+    <string name="accessibility_description">Meadow sees which app is on screen. Meadow closes an app when the app\'s time is used. Meadow never reads what you type. Nothing on your screen leaves your phone.</string>
     <string name="device_admin_label">Meadow uninstall protection</string>
     <string name="device_admin_description">Stops the removal of Meadow while this is on. Your Bumblebees get a message if you turn it off.</string>
 
@@ -72,7 +72,7 @@
     <string name="duration_under_a_minute">&lt;1m</string>
     <string name="duration_seconds">%1$ds</string>
     <string name="update_failed_checksum">The download had an error, so Meadow didn\'t install it. Try again.</string>
-    <string name="update_failed_signature">Meadow can\'t verify this update, so it didn\'t install it.</string>
+    <string name="update_failed_signature">Meadow can\'t verify this update and didn\'t install it.</string>
     <string name="update_failed_check">Meadow can\'t check for updates now. Try again later.</string>
     <string name="update_failed_install">Android can\'t install the update. Try again.</string>
     <string name="update_cancelled">Update cancelled.</string>

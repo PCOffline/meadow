@@ -277,7 +277,7 @@ class NotifierTest {
 
         notifier.maybeWarn(AppBudget(limit.copy(dailyMinutes = 60), 0, 0, 0, 0, capRemainingMs = 9 * 60_000L, untilCapEndsMs = 60 * 60_000L,
             cap = TimeCap(listOf(1, 2, 3, 4, 5, 6, 7), 0, 1440, 30)))
-        assertEquals(app.getString(R.string.notify_warning_body_cap, "Demo"), body())
+        assertEquals("Your Demo time for these hours is almost used. Demo opens again when they end.", body())
         manager.cancelAll()
 
         // The hours are closed when the cap ends, so it says when they open.
@@ -307,7 +307,7 @@ class NotifierTest {
         // It starts during the break, so the break ends then.
         val using = AppBudget(limit, 10 * minute, 0, 0, 0, breakLeftMs = 5 * minute, useStartedAt = 1_000L, opensLaterInMs = 30 * minute)
         notifier.maybeWarn(using, now)
-        assertEquals(app.getString(R.string.notify_warning_body_break_until, opensAtText(30 * minute, now)), body())
+        assertEquals(app.getString(R.string.notify_warning_body_break_until, "Demo", opensAtText(30 * minute, now)), body())
         manager.cancelAll()
 
         // It starts before the time runs out: the app doesn't rest.
@@ -346,7 +346,7 @@ class NotifierTest {
         notifier.maybeWarn(using(1_000L))
         val shown = only()
         assertEquals("A break in 5m on Demo\u00A0🌷", shown.extras.getCharSequence("android.title").toString())
-        assertEquals(app.getString(R.string.notify_warning_body_break, "1h"), shown.extras.getCharSequence("android.text").toString())
+        assertEquals("Demo rests for 1h after that.", shown.extras.getCharSequence("android.text").toString())
         manager.cancelAll()
         // The same use: said once.
         notifier.maybeWarn(using(1_000L))

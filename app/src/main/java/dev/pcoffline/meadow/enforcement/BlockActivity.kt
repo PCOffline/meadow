@@ -382,7 +382,7 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                 budget == null -> stringResource(R.string.rest_body_generic)
                 state.unlocked && budget.emergency ->
                     stringResource(R.string.rest_body_emergency, state.appName, durationText(budget.emergencyUntilMillis - System.currentTimeMillis()))
-                state.unlocked -> yesText(budget, state.grant)
+                state.unlocked -> yesText(budget, state.grant, state.appName)
                 reason == RestReason.BREAK && budget.wakesInMs != null -> stringResource(
                     R.string.rest_body_break, state.appName, minutesText(budget.breaksNow?.afterMinutes ?: 0),
                     opensAtText(budget.wakesInMs ?: 0L),
@@ -392,11 +392,11 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
                         ?.let { stringResource(R.string.rest_body_hours, state.appName, opensAtText(it)) }
                         ?: stringResource(R.string.rest_body_hours_closed, state.appName)
                 reason == RestReason.WEEK && budget.approvedFirst ->
-                    stringResource(R.string.rest_body_week_until, minutesText(budget.limit.weeklyMinutes), opensAtText(budget.wakesInMs ?: 0L))
-                reason == RestReason.WEEK -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes))
+                    stringResource(R.string.rest_body_week_until, minutesText(budget.limit.weeklyMinutes), state.appName, opensAtText(budget.wakesInMs ?: 0L))
+                reason == RestReason.WEEK -> stringResource(R.string.rest_body_week, minutesText(budget.limit.weeklyMinutes), state.appName)
                 reason == RestReason.DAY && (budget.opensAfterTomorrow || budget.approvedFirst) && budget.wakesInMs != null ->
-                    stringResource(R.string.rest_body_today_until, minutesText(budget.dailyMinutesToday), opensAtText(budget.wakesInMs ?: 0L))
-                reason == RestReason.DAY -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday))
+                    stringResource(R.string.rest_body_today_until, minutesText(budget.dailyMinutesToday), state.appName, opensAtText(budget.wakesInMs ?: 0L))
+                reason == RestReason.DAY -> stringResource(R.string.rest_body_today, minutesText(budget.dailyMinutesToday), state.appName)
                 else -> stringResource(R.string.rest_body_generic)
             },
             style = MaterialTheme.typography.bodyLarge,
@@ -404,7 +404,7 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         // A Bumblebee already approved a time to come.
-        budget?.opensLater?.takeIf { !state.unlocked }?.let { Note(stringResource(R.string.rest_opens_later, openTimeText(it))) }
+        budget?.opensLater?.takeIf { !state.unlocked }?.let { Note(stringResource(R.string.rest_opens_later, state.appName, openTimeText(it))) }
         Spacer(Modifier.height(8.dp))
         if (state.unlocked) {
             Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.rest_open, state.appName)) }
@@ -435,17 +435,17 @@ internal fun askButton(reason: RestReason?): Int = when (reason) {
 
 /** After a yes, what it gives: by the reason of the latest grant, with the time left (#254). */
 @Composable
-private fun yesText(budget: AppBudget, grant: Grant?): String {
+private fun yesText(budget: AppBudget, grant: Grant?, appName: String): String {
     val left = durationText(budget.remainingMs)
     budget.open?.let { open ->
         val until = closesAtText(open.endsInMs)
         return if (open.totalLeftMs != null) stringResource(R.string.rest_body_yes_total, durationText(open.totalLeftMs), until)
-        else stringResource(R.string.rest_body_yes_until, until)
+        else stringResource(R.string.rest_body_yes_until, appName, until)
     }
     return when (grant?.reasons?.firstOrNull()) {
         RestReason.DAY -> stringResource(R.string.rest_body_yes_day, left)
         RestReason.WEEK -> stringResource(R.string.rest_body_yes_week, left)
-        RestReason.HOURS, RestReason.BREAK -> stringResource(R.string.rest_body_yes_open, left)
+        RestReason.HOURS, RestReason.BREAK -> stringResource(R.string.rest_body_yes_open, appName, left)
         RestReason.CAP -> budget.untilCapEndsMs?.let { stringResource(R.string.rest_body_yes_cap, left, opensAtText(it)) }
             ?: stringResource(R.string.rest_body_yes, left)
         null -> stringResource(R.string.rest_body_yes, left)
