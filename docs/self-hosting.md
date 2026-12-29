@@ -119,7 +119,8 @@ Chat messages and pictures that people send are end-to-end encrypted. Firestore 
 ciphertext of the messages, and each person's public key on each chat (`publicKeys`). Cloud
 Storage keeps the ciphertext of the pictures. The private keys stay on the phones. Each
 phone backs up its key with Google's Block Store, so that a new phone set up from the old one gets
-it. You don't set up anything for this.
+it. A phone that can't read the backup makes a new key, leaves the backup as it is, and reads the
+backup again at each start. You don't set up anything for this.
 
 ### 2.5 Cloud Storage
 

@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -35,6 +36,7 @@ import dev.pcoffline.meadow.data.Backend
 import dev.pcoffline.meadow.data.FriendlyException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -194,14 +196,23 @@ fun Throwable.friendlyMessage(context: Context): String = when (this) {
     else -> context.getString(R.string.error_generic)
 }
 
-fun relativeTime(context: Context, millis: Long): String {
-    val now = System.currentTimeMillis()
+fun relativeTime(context: Context, millis: Long, now: Long = System.currentTimeMillis()): String {
     if (millis <= 0L || now - millis < 60_000L) return context.getString(R.string.time_just_now)
     return DateUtils.getRelativeTimeSpanString(millis, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 }
 
+/** [relativeTime] now, and again each minute while it's on screen. */
 @Composable
-fun relativeTime(millis: Long): String = relativeTime(LocalContext.current, millis)
+fun relativeTime(millis: Long, now: () -> Long = System::currentTimeMillis): String {
+    val context = LocalContext.current
+    val time by produceState(relativeTime(context, millis, now()), context, millis) {
+        while (true) {
+            value = relativeTime(context, millis, now())
+            delay(60_000L)
+        }
+    }
+    return time
+}
 
 /** The app's language, read so that composables update when it changes. */
 @Composable

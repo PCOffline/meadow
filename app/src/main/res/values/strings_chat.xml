@@ -15,7 +15,11 @@
         <item quantity="one">Sending a picture…</item>
         <item quantity="other">Sending %1$d pictures…</item>
     </plurals>
+    <!-- A message as a screen reader says it: who wrote it, then its words. -->
+    <string name="chat_message_mine">You: %1$s</string>
+    <string name="chat_message_theirs">%1$s: %2$s</string>
     <string name="chat_copy_message">Copy message</string>
+    <string name="chat_not_sent">Your message to %1$s didn\'t send. You can send the message again from the chat.</string>
     <string name="chat_copied">Message copied</string>
     <string name="chat_encrypted_line">Messages are end-to-end encrypted</string>
     <string name="chat_cant_open">Can\'t open this message</string>

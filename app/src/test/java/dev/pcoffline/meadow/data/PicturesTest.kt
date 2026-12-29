@@ -2,11 +2,13 @@ package dev.pcoffline.meadow.data
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -34,6 +36,20 @@ class PicturesTest {
             ExifInterface.ORIENTATION_TRANSVERSE to (270f to true),
             ExifInterface.ORIENTATION_ROTATE_270 to (270f to false),
         ).forEach { (orientation, turn) -> assertEquals("orientation $orientation", turn, Pictures.turn(orientation)) }
+    }
+
+    @Test
+    fun `what is transparent in a picture is white in its JPEG`() {
+        // A sticker: a red square with nothing around it.
+        val sticker = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply {
+            for (x in 16 until 32) for (y in 16 until 32) setPixel(x, y, Color.RED)
+        }
+        val bytes = Pictures.jpeg(sticker, quality = 95)
+        val sent = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        val around = sent.getPixel(2, 2)
+        assertTrue("${Integer.toHexString(around)} is white", listOf(Color.red(around), Color.green(around), Color.blue(around)).all { it > 240 })
+        val middle = sent.getPixel(24, 24)
+        assertTrue("${Integer.toHexString(middle)} is red", Color.red(middle) > 200 && Color.green(middle) < 60)
     }
 
     @Test

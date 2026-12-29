@@ -2,15 +2,30 @@ package dev.pcoffline.meadow.data
 
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
+import dev.pcoffline.meadow.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Chats and their messages. [identity] is this phone's chat key (#256), once [ChatKeys] has it. */
-class ChatRepository(private val backend: Backend, private val identity: StateFlow<Identity?> = MutableStateFlow(null)) {
+class ChatRepository(
+    private val backend: Backend,
+    private val identity: StateFlow<Identity?> = MutableStateFlow(null),
+    /** How long a message waits for this phone's chat key. */
+    private val keyWaitMs: Long = 15_000L,
+) {
     private val chats get() = backend.db.collection("chats")
 
     fun chats(uid: String): Flow<List<Chat>> =
@@ -23,19 +38,36 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
     fun chat(chatId: String): Flow<Chat?> =
         chats.document(chatId).observe().map { if (it.exists()) openOrNull(it.toChat()) else null }
 
-    /** The latest messages, with encrypted words opened on this phone. */
-    fun messages(chatId: String): Flow<List<ChatMessage>> =
-        combine(
-            chats.document(chatId).collection("messages")
-                .orderBy("createdAt", Query.Direction.ASCENDING)
-                .limitToLast(300)
-                .observe(),
-            identity,
-        ) { snapshot, mine -> snapshot.documents.map { opened(it.toMessage(), mine, chatId) } }
+    /** The latest messages, with encrypted words opened on this phone, off the main thread. */
+    fun messages(chatId: String): Flow<List<ChatMessage>> = flow {
+        val words = OpenedWords(chatId)
+        emitAll(
+            combine(
+                chats.document(chatId).collection("messages")
+                    .orderBy("createdAt", Query.Direction.ASCENDING)
+                    .limitToLast(300)
+                    .observe(),
+                identity,
+            ) { snapshot, mine -> snapshot.documents.map { words.open(it.toMessage(), mine) } },
+        )
+    }.flowOn(Dispatchers.Default)
+
+    /** Words that failed to send after their person left the chat, by person and chat. */
+    private val unsent = MutableStateFlow<Map<Pair<String, String>, String>>(emptyMap())
+
+    /** Keeps [text], which failed to send, until [uid] opens the chat again. */
+    fun keepUnsent(uid: String, chatId: String, text: String) =
+        unsent.update { kept -> kept + (uid to chatId to listOfNotNull(kept[uid to chatId], text).joinToString("\n")) }
+
+    /** What [keepUnsent] keeps for the chat, null when nothing. */
+    fun unsent(uid: String, chatId: String): Flow<String?> = unsent.map { it[uid to chatId] }.distinctUntilChanged()
+
+    /** The kept words are back in the chat's box. */
+    fun takeUnsent(uid: String, chatId: String) = unsent.update { it - (uid to chatId) }
 
     /**
      * Sends [text]; throws if the server refuses it. Offline, it's queued and counts as sent
-     * ([awaitWrite]). When both people in [chat] have a key, the words go end-to-end encrypted.
+     * ([awaitWrite]). When the other person in [chat] has a key, the words go end-to-end encrypted.
      */
     suspend fun send(chatId: String, text: String, chat: Chat? = null) {
         val uid = backend.requireUid()
@@ -43,8 +75,8 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
         if (body.isEmpty()) return
         val chatRef = chats.document(chatId)
         val messageRef = chatRef.collection("messages").document()
-        val mine = identity.value
-        val theirs = chat?.let { ChatSeal.publicKey(it.keys[it.otherId(uid)]) }
+        val theirs = theirKey(chat, uid)
+        val mine = if (theirs != null) myKey() else identity.value
         val words = if (mine != null && theirs != null) {
             val sealed = ChatSeal.seal(mine, theirs, chatId, uid, body)
             mapOf("sealed" to sealed.sealed, "from" to sealed.from, "to" to sealed.to)
@@ -77,11 +109,23 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
     private fun missingKey(chat: Chat?, uid: String, mine: Identity?): Map<String, Any> =
         if (chat != null && mine != null && chat.keys[uid] == null) mapOf("publicKeys.$uid" to mine.publicText) else emptyMap()
 
-    /** Whether a picture sent in [chat] now goes end-to-end encrypted: both people have a key. */
-    fun encrypts(chat: Chat?): Boolean {
+    /** Whether a picture sent in [chat] now goes end-to-end encrypted: the other person has a key. */
+    suspend fun encrypts(chat: Chat?): Boolean {
         val uid = backend.uid ?: return false
-        return identity.value != null && chat != null && ChatSeal.publicKey(chat.keys[chat.otherId(uid)]) != null
+        if (theirKey(chat, uid) == null) return false
+        myKey()
+        return true
     }
+
+    /** The other person's key on [chat], when they have one. */
+    private fun theirKey(chat: Chat?, uid: String): ByteArray? = chat?.let { ChatSeal.publicKey(it.keys[it.otherId(uid)]) }
+
+    /**
+     * This phone's key. A new phone first gets it from the backup, which takes a moment: a message
+     * waits for it, as it must not go in plain text in a chat that says it is encrypted.
+     */
+    private suspend fun myKey(): Identity =
+        withTimeoutOrNull(keyWaitMs) { identity.filterNotNull().first() } ?: throw FriendlyException(R.string.error_generic)
 
     /**
      * Sends a picture already uploaded to [picture]'s path. Its key, when it has one, goes sealed
@@ -92,7 +136,7 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
         val chatRef = chats.document(chatId)
         val mine = identity.value
         val sealedKey = picture.key?.let { key ->
-            val theirs = requireNotNull(chat?.let { ChatSeal.publicKey(it.keys[it.otherId(uid)]) }) { "No key to seal the picture to" }
+            val theirs = requireNotNull(theirKey(chat, uid)) { "No key to seal the picture to" }
             val sealed = ChatSeal.seal(requireNotNull(mine), theirs, chatId, uid, key)
             mapOf("sealed" to sealed.sealed, "from" to sealed.from, "to" to sealed.to)
         }.orEmpty()
@@ -171,13 +215,34 @@ class ChatRepository(private val backend: Backend, private val identity: StateFl
         fun listed(chats: List<Chat>): List<Chat> = chats.filterNot { it.closed }
 
         fun openOrNull(chat: Chat): Chat? = chat.takeUnless { it.closed }
+    }
+}
 
-        /** [message] with its encrypted words opened by [mine], or marked [ChatMessage.unreadable]. */
-        fun opened(message: ChatMessage, mine: Identity?, chatId: String): ChatMessage {
-            val sealed = message.sealed ?: return message
-            val text = mine?.let { ChatSeal.open(it, sealed, chatId, message.senderId) } ?: return message.copy(unreadable = true)
-            // A picture's message holds its key, not words.
-            return if (message.picture != null) message.copy(picture = message.picture.copy(key = text)) else message.copy(text = text)
+/**
+ * Opens the encrypted messages of [chatId], each one once: every new message arrives with up to
+ * 299 that came before it.
+ */
+internal class OpenedWords(
+    private val chatId: String,
+    private val unseal: (Identity, SealedText, String, String) -> String? = ChatSeal::open,
+) {
+    private var key: Identity? = null
+
+    /** What each sealed text says, by its message. */
+    private val words = HashMap<Pair<String, SealedText>, String>()
+
+    /** [message] with its encrypted words opened by [mine], or marked [ChatMessage.unreadable]. */
+    fun open(message: ChatMessage, mine: Identity?): ChatMessage {
+        val sealed = message.sealed ?: return message
+        if (key?.publicText != mine?.publicText) {
+            words.clear()
+            key = mine
         }
+        val at = message.id to sealed
+        val text = words[at]
+            ?: mine?.let { unseal(it, sealed, chatId, message.senderId) }?.also { words[at] = it }
+            ?: return message.copy(unreadable = true)
+        // A picture's message holds its key, not words.
+        return if (message.picture != null) message.copy(picture = message.picture.copy(key = text)) else message.copy(text = text)
     }
 }

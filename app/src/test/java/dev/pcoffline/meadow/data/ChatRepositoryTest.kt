@@ -5,6 +5,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -177,6 +181,55 @@ class ChatRepositoryTest : EmulatorTest() {
     }
 
     @Test
+    fun `until this phone has its key, nothing goes in plain text to someone who has theirs`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        onBackend { chats.publishKey(bee.uid, ChatSeal.newIdentity(), replace = false) }
+        signInAs(robin)
+        val key = MutableStateFlow<Identity?>(null)
+        val asRobin = ChatRepository(backend, key)
+        onBackend {
+            val chat = asRobin.chat(chatId).firstWhere { it?.keys?.get(bee.uid) != null }!!
+            suspend fun sent() = backend.db.collection("chats").document(chatId).collection("messages")
+                .whereEqualTo("senderId", robin.uid).get().await().documents.filter { it.getString("kind") == "text" }
+
+            // No key comes: the message and the picture fail, and nothing is sent.
+            val impatient = ChatRepository(backend, key, keyWaitMs = 100)
+            assertTrue(runCatching { impatient.send(chatId, "Hello", chat) }.exceptionOrNull() is FriendlyException)
+            assertTrue(runCatching { impatient.encrypts(chat) }.exceptionOrNull() is FriendlyException)
+            assertTrue(sent().isEmpty())
+
+            // The key comes a moment later: the message waits for it and goes encrypted.
+            coroutineScope {
+                launch {
+                    delay(200)
+                    key.value = ChatSeal.newIdentity()
+                }
+                asRobin.send(chatId, "Hello", chat)
+            }
+            val stored = sent().single()
+            assertNull(stored.getString("text"))
+            assertEquals(key.value?.publicText, stored.getString("from"))
+        }
+    }
+
+    @Test
+    fun `words that failed wait for their person in their chat, in order`() {
+        onBackend {
+            assertNull(chats.unsent("robin", "a_b").first())
+            chats.keepUnsent("robin", "a_b", "First")
+            chats.keepUnsent("robin", "a_b", "Second")
+            assertEquals("First\nSecond", chats.unsent("robin", "a_b").first())
+            assertNull(chats.unsent("robin", "a_c").first())
+            assertNull(chats.unsent("sam", "a_b").first())
+            chats.takeUnsent("robin", "a_b")
+            assertNull(chats.unsent("robin", "a_b").first())
+        }
+    }
+
+    @Test
     fun `in a chat that encrypts, a picture's key goes sealed and only the two open it`() {
         val robin = person("Robin")
         val bee = person("Bee")
@@ -194,7 +247,6 @@ class ChatRepositoryTest : EmulatorTest() {
         onBackend {
             // Pictures go encrypted only with a key here and one from the other person on the chat.
             assertFalse(asRobin.encrypts(null))
-            assertFalse(ChatRepository(backend).encrypts(asRobin.chat(chatId).firstWhere { it != null }))
             assertFalse(asRobin.encrypts(asRobin.chat(chatId).firstWhere { it != null }!!.copy(keys = emptyMap())))
             asRobin.publishKey(robin.uid, robinKey, replace = false)
             val chat = asRobin.chat(chatId).firstWhere { it?.encrypted == true }!!
