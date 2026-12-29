@@ -5,7 +5,8 @@ and writing.
 
 ## Set up
 
-1. Install Java 25 or newer and Node 24. The Firebase emulators refuse an older Java. `mise install` installs both. CI uses Java 25.
+1. Install Java 25 or newer and Node 24. `mise install` installs both. The Firebase emulators refuse
+   an older Java.
 2. Run `just` to see the shortcuts for build, install, test and deploy.
 
 ## Checks
