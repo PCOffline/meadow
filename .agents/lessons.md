@@ -72,6 +72,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   restarts when the flag changes, and that cancels the work.
 - Give an item in a lazy list a different key in each place where it can show. The list follows
   its first visible item by key, so an item that moves takes the list with it.
+- Midnight splits a break, a cap and a request. When you read time from the day before, go back as
+  far as the longest setting reaches, and test a case that starts the day before.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
   edge case, find a device, a log or an Android source that produces it.
 - Put a zero-width space (`\u200B`) after the en dash of a range that can wrap. Android doesn't
