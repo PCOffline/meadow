@@ -224,8 +224,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   writing click paths from memory.
 - A ruleset that targets "All branches" also guards each pull request branch. With "Require
   status checks to pass", GitHub then refuses each push to a branch that exists.
-- Deliver releases `main`'s head. That is often the Screenshots commit, which changes only
-  `docs/images`. Check each change to Deliver against that commit too.
+- The rulesets of `main` refuse a commit without passing checks, so a workflow can't push to
+  `main`. Publish what a workflow makes on a branch of its own, as `pictures/readme`. Look at the
+  runs of a workflow on `main` after a ruleset changes: nothing else shows that they fail.
 
 ## Cloud sessions
 

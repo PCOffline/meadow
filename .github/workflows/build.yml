@@ -38,8 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The merge commit and its first parent, the base: their difference is the change. A run
-          # by hand checks the commit before its head, to skip a commit that only has images.
+          # The merge commit and its first parent, the base: their difference is the change.
           fetch-depth: 2
           persist-credentials: false
       - name: Find what changed
@@ -51,10 +50,6 @@ jobs:
             for name in detekt build unit e2e backend scripts; do echo "$name=$1"; done >> "$GITHUB_OUTPUT"
           }
           if [ "$EVENT" = push ]; then set_all false; cat "$GITHUB_OUTPUT"; exit 0; fi
-          # Screenshots starts a run on its commit of new README images, so Deliver finds a passing Build.
-          if [ "$EVENT" = workflow_dispatch ] && ! git diff --name-only HEAD^1 HEAD 2> /dev/null | grep -qvE '^docs/images/'; then
-            set_all false; cat "$GITHUB_OUTPUT"; exit 0
-          fi
           if [ "$EVENT" != pull_request ]; then set_all true; exit 0; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
