@@ -147,7 +147,7 @@ fun opensAtText(inMillis: Long, now: ZonedDateTime): String {
 fun closesAtText(inMillis: Long): String =
     LocalNow.current().plus(java.time.Duration.ofMillis(inMillis)).let { clockText(it.hour * 60 + it.minute) }
 
-/** A time to come: "Wed 00:00–03:00", or "today 22:00–23:00". Where a line is short, it breaks only between the parts and after the dash: Android needs the zero-width space there. */
+/** A time to come: "Wed 00:00–03:00", or "today 22:00–23:00". On a short line it can break after the day and after the dash. */
 fun Resources.openTimeText(open: OpenTime, today: LocalDate = Days.today()): String {
     val day = LocalDate.parse(open.day)
     val name = if (day == today) getString(R.string.open_later_on_today) else shortDay(day.dayOfWeek.value)
