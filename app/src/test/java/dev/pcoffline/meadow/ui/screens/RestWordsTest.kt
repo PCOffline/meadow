@@ -23,6 +23,7 @@ import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.LocalNow
 import dev.pcoffline.meadow.ui.opensAtText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -201,6 +202,53 @@ class RestWordsTest : ScreenTest() {
         state = state.copy(budget = AppBudget(limit, 30 * minute, 30 * minute, 0, 0, emergencyUntilMillis = System.currentTimeMillis() + 15 * minute))
         compose.waitForIdle()
         assertTrue(says(text(R.string.rest_title_emergency)))
+    }
+
+    @Test
+    fun `an app that opened by itself names no Bumblebee, and no time without an end`() {
+        val hours = AppBudget(limit, 0, 0, 0, 0, untilScheduleChangeMs = 240 * minute)
+        var state by mutableStateOf(DemoGarden.rest.copy(budget = hours, openedByItself = true))
+        show { RestContent("demo.tiktok", state) }
+        assertTrue(says(text(R.string.rest_title_open, "TikTok")))
+        assertTrue(says("You can use TikTok for 30m."))
+        assertFalse(says(text(R.string.rest_title_yes)))
+        assertAccessible()
+
+        // Nothing bounds the app now: only a cap at another time of the day limits it.
+        val free = AppBudget(limit.copy(dailyMinutes = 0), 0, 0, 0, 0)
+        state = DemoGarden.rest.copy(budget = free, openedByItself = true)
+        assertTrue(says(text(R.string.rest_title_open, "TikTok")))
+        assertFalse(says("You can use"))
+        // After a yes too.
+        state = DemoGarden.rest.copy(budget = free)
+        assertTrue(says(text(R.string.rest_title_yes)))
+        assertFalse(says("You have"))
+    }
+
+    @Test
+    fun `an app whose limit was removed can be opened`() {
+        val opened = mutableListOf<String>()
+        show {
+            RestContent("demo.tiktok", DemoGarden.rest.copy(budget = null, limitGone = true, openedByItself = true), onOpen = { opened += it })
+        }
+        assertTrue(says(text(R.string.rest_title_open, "TikTok")))
+        assertFalse(says(text(R.string.rest_body_generic)))
+        node(R.string.rest_open, "TikTok").performClick()
+        assertEquals(listOf("demo.tiktok"), opened)
+        assertAccessible()
+    }
+
+    @Test
+    fun `until the account is read, the screen says nothing of who to ask`() {
+        var state by mutableStateOf(RestState(appName = "TikTok", askKnown = false))
+        show { RestContent("demo.tiktok", state) }
+        assertTrue(says(text(R.string.rest_title, "TikTok")))
+        assertFalse(says(text(R.string.rest_signed_out)))
+        assertFalse(says(text(R.string.rest_no_bees)))
+        node(R.string.rest_home).assertExists()
+        node(R.string.rest_emergency).assertExists()
+        state = state.copy(askKnown = true)
+        assertTrue(says(text(R.string.rest_signed_out)))
     }
 
     @Test
