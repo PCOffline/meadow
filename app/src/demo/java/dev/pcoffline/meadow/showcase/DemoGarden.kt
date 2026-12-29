@@ -146,8 +146,8 @@ object DemoGarden {
         avatars = mapOf(maya.uid to maya.avatar, robin.uid to robin.avatar),
         lastMessageAtMillis = now - 2 * MIN,
         lastSenderId = robin.uid,
-        // Robin has read it all, so it opens at the latest message.
-        lastReadMillis = mapOf(robin.uid to now),
+        // Robin has read all of [messages], so it opens at the latest one. A message from [now] is new.
+        lastReadMillis = mapOf(robin.uid to now - MIN),
     )
 
     val request = LimitRequest(
