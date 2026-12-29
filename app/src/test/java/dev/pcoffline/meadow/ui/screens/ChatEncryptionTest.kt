@@ -1,6 +1,10 @@
 package dev.pcoffline.meadow.ui.screens
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
@@ -67,6 +71,19 @@ class ChatEncryptionTest : ScreenTest() {
         val line = text(R.string.chat_encrypted_line)
         assertEquals(1, count(line))
         assertTrue(top("Hello") < top(line))
+    }
+
+    @Test
+    fun `an encrypted chat that loads before its messages opens at the latest one`() {
+        var messages by mutableStateOf(emptyList<ChatMessage>())
+        show { ChatContent(robin, encrypted.copy(lastReadMillis = mapOf(robin.uid to Long.MAX_VALUE)), messages) }
+        compose.waitForIdle()
+        assertEquals(1, count(text(R.string.chat_encrypted_line)))
+        messages = (1..10).map { plain("m$it", "Older $it") } + (11..50).map { sealed("m$it", "Message $it") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Message 50").assertIsDisplayed()
+        // The line is far above, where encryption starts.
+        assertEquals(0, count(text(R.string.chat_encrypted_line)))
     }
 
     @Test

@@ -70,6 +70,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   one, with the values of the first composition.
 - Clear a request flag after the work that it starts. A `LaunchedEffect` keyed on the flag
   restarts when the flag changes, and that cancels the work.
+- Give an item in a lazy list a different key in each place where it can show. The list follows
+  its first visible item by key, so an item that moves takes the list with it.
 - Handle the cases that real phones and logs produce. Before you add a guard or a test for an
   edge case, find a device, a log or an Android source that produces it.
 - Put a zero-width space (`\u200B`) after the en dash of a range that can wrap. Android doesn't
@@ -102,6 +104,8 @@ Write the rule that prevents the mistake in each task, not the story of this one
   test, so that production code has no hooks for tests.
 - For a heuristic, such as a colour match or a ranking, write tests with real cases first. Then
   tune the heuristic until they pass.
+- Test a screen that reads several sources with each one arriving on its own, in the order that a
+  phone loads them. A test that gives all the data at once misses a list that opens in the wrong place.
 - Test an editor with several edits in a row, of different kinds, and check all of its state after
   each one. When a callback keeps the state of the first composition, only the first edit works.
 - Test each branch of the code that you add before the first push, also the edge cases that no

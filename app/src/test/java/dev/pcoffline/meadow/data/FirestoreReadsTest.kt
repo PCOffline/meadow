@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -156,6 +157,15 @@ class FirestoreReadsTest {
         val empty = doc(emptyMap()).toChat()
         assertTrue(empty.avatars.isEmpty() && empty.names.isEmpty() && empty.participants.isEmpty())
         assertFalse(empty.closed)
+    }
+
+    @Test
+    fun `a read mark that waits for the server reads as now, not as never read`() {
+        val before = System.currentTimeMillis()
+        val chat = doc(mapOf("participants" to listOf("a", "b"), "lastRead" to mapOf("a" to FieldValue.serverTimestamp(), "b" to at))).toChat()
+        assertEquals(setOf("a", "b"), chat.lastReadMillis.keys)
+        assertTrue(chat.lastReadMillis.getValue("a") >= before - 1_000)
+        assertEquals(atMs, chat.lastReadMillis["b"])
     }
 
     @Test

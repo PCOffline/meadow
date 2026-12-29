@@ -431,7 +431,10 @@ fun ChatContent(
                 reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
             ) {
-                if (lineAtEnd) item(key = "encrypted-line") { EncryptedLine(Modifier.animateItem()) }
+                // Its key differs from the line's below: the list follows its first item by key. The chat
+                // often loads before its messages, and this line is then that first item. With one
+                // key, the list would follow the line up to the first encrypted words.
+                if (lineAtEnd) item(key = "encrypted-line-at-end") { EncryptedLine(Modifier.animateItem()) }
                 // Newest first, drawn from the bottom up.
                 reversed.forEachIndexed { index, message ->
                     item(key = message.id) {
