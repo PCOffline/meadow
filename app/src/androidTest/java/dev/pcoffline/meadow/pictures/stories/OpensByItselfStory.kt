@@ -24,7 +24,7 @@ class OpensByItselfStory : Story("The rest screen says why an app is open again"
 
     @Test
     fun story() {
-        show(firstCaption = "The first moment of the screen: the app has its name, and nothing says to sign in.") {
+        show(firstCaption = "The first moment of the screen: only what Meadow knows. No reason yet, and nothing says to sign in.") {
             Box(Modifier.statusBarsPadding()) { RestContent("demo.youtube", shown) }
         }
         step("Then the screen says when the app opens, and offers to ask.") { compose.runOnIdle { shown = resting } }

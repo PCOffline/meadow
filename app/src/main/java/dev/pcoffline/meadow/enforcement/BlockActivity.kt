@@ -415,8 +415,8 @@ private fun RestCard(state: RestState, onAsk: () -> Unit, onEmergency: () -> Uni
             textAlign = TextAlign.Center,
         )
         val body = when {
-            state.limitGone -> null
-            budget == null -> stringResource(R.string.rest_body_generic)
+            // Without a limit there is nothing to say, and until the budget is read, why the app rests isn't known.
+            budget == null -> null
             state.unlocked && budget.emergency ->
                 stringResource(R.string.rest_body_emergency, state.appName, durationText(budget.emergencyUntilMillis - System.currentTimeMillis()))
             // With no end in sight, there is no time to name.

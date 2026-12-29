@@ -44,8 +44,9 @@ class RestWordsTest : ScreenTest() {
     fun `each reason reads as itself`() {
         var state by mutableStateOf(DemoGarden.rest.copy(budget = null))
         show { RestContent("demo.tiktok", state) }
-        // Before its budget is read, the words are general.
-        assertTrue(says(text(R.string.rest_body_generic)))
+        // Before its budget is read, the reason isn't known, so the screen gives none.
+        assertTrue(says(text(R.string.rest_title, DemoGarden.rest.appName)))
+        assertFalse(says(text(R.string.rest_body_generic)))
 
         // A week's limit used up.
         state = DemoGarden.rest.copy(budget = AppBudget(limit.copy(dailyMinutes = 0, weeklyMinutes = 120), 10 * minute, 120 * minute, 0, 0))
