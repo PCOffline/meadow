@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.data.LocalStore
+import dev.pcoffline.meadow.notifications.Notifier
 import java.util.concurrent.TimeUnit
 
 /**
@@ -23,15 +24,18 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
         if (!AppGraph.store.autoUpdate.value) return Result.success()
         UpdatePrompt(AppGraph.store).checked()
         val update = AppGraph.updater.check() ?: return Result.success()
-        val version = update.version.toString()
-        if (AppGraph.store.notifiedUpdate != version && !UpdatePrompt(AppGraph.store).isDismissed(version)) {
-            AppGraph.notifier.updateAvailable(version)
-            AppGraph.store.notifiedUpdate = version
-        }
+        offer(update.version.toString(), AppGraph.store, AppGraph.notifier)
         return Result.success()
     }
 
     companion object {
+        /** Notifies about [version] once, unless the person dismissed it in the pop-up. */
+        internal fun offer(version: String, store: LocalStore, notifier: Notifier) {
+            if (store.notifiedUpdate == version || UpdatePrompt(store).isDismissed(version)) return
+            notifier.updateAvailable(version)
+            store.notifiedUpdate = version
+        }
+
         internal const val NAME = "meadow-update-check"
 
         /** The intervals that a person can choose, in minutes: 4 hours, 12 hours, a day and a week. */

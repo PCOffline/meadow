@@ -23,6 +23,8 @@
     <string name="garden_tile_resting_until">Resting until %1$s</string>
     <string name="garden_tile_resting_hours">Resting outside its hours</string>
     <string name="garden_tile_open_until">Open until %1$s</string>
+    <string name="garden_tile_left_cap">%1$s more until %2$s</string>
+    <string name="garden_tile_open">Open now</string>
     <!-- A time approved ahead: "40m left until 03:00" with a total of its own, "Open Wed 00:00–03:00" before it starts. -->
     <string name="garden_tile_left_until">%1$s left until %2$s</string>
     <string name="garden_tile_opens_later">Open %1$s\u00A0🌸</string>

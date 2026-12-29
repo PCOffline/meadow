@@ -31,6 +31,7 @@ import dev.pcoffline.meadow.enforcement.AppBudget
 import dev.pcoffline.meadow.enforcement.LimitEngine
 import dev.pcoffline.meadow.enforcement.ProtectionMonitor
 import dev.pcoffline.meadow.notifications.Notifier
+import dev.pcoffline.meadow.ui.PhoneClock
 import dev.pcoffline.meadow.update.Updater
 import dev.pcoffline.meadow.usage.AppCatalog
 import dev.pcoffline.meadow.usage.ProgressMeter
@@ -91,6 +92,7 @@ object AppGraph {
 
     fun init(application: Application) {
         app = application
+        PhoneClock.follow(application)
         Connectivity.watch(application)
         val emulatorHost = BuildConfig.EMULATOR_HOST
         if (emulatorHost.isNotEmpty()) useEmulators(application, emulatorHost)

@@ -15,11 +15,11 @@ time. When the time is used, the app rests. To get more time, ask a Bumblebee: a
 chose to look after your garden.
 
 <p align="center">
-  <img src="docs/images/screen-garden.png" alt="The garden: a plant for each app, in bloom while time is left and dried when it is used" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-garden.png" alt="The garden: a plant for each app, in bloom while time is left and dried when it is used" width="250">
   &nbsp;
-  <img src="docs/images/screen-chat.png" alt="A chat with a Bumblebee, who gave 15 more minutes" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-chat.png" alt="A chat with a Bumblebee, who gave 15 more minutes" width="250">
   &nbsp;
-  <img src="docs/images/screen-stats.png" alt="A week of screen time, 20% less than the week before" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-stats.png" alt="A week of screen time, 20% less than the week before" width="250">
 </p>
 
 ## How it works
@@ -60,7 +60,7 @@ When a Bumblebee ends a break, the app opens at once; when you use that time up 
 break starts.
 
 <p align="center">
-  <img src="docs/images/screen-limit.png" alt="The limit for YouTube: one hour each day, with the time used today" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-limit.png" alt="The limit for YouTube: one hour each day, with the time used today" width="250">
 </p>
 
 ## When time is up
@@ -81,9 +81,9 @@ In a real emergency, unlock all your apps for up to one hour. You can do this th
 30 days. Calls and emergency apps never rest.
 
 <p align="center">
-  <img src="docs/images/screen-resting.png" alt="A resting app under a calm sky, with a button to go home and a button to ask a Bumblebee" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-resting.png" alt="A resting app under a calm sky, with a button to go home and a button to ask a Bumblebee" width="250">
   &nbsp;
-  <img src="docs/images/screen-emergency.png" alt="An app open during an emergency unlock, with the time left" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-emergency.png" alt="An app open during an emergency unlock, with the time left" width="250">
 </p>
 
 ## Friends who help
@@ -94,16 +94,16 @@ and they answer with one tap. Send messages, photos and GIFs. The messages and p
 send are end-to-end encrypted. Look after a friend's garden too.
 
 <p align="center">
-  <img src="docs/images/screen-people.png" alt="People: two Bumblebees and a friend whose garden you look after" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-people.png" alt="People: two Bumblebees and a friend whose garden you look after" width="250">
   &nbsp;
-  <img src="docs/images/screen-friend.png" alt="A friend's garden: their limits, their time today and their progress" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-friend.png" alt="A friend's garden: their limits, their time today and their progress" width="250">
 </p>
 
 ## Strict mode
 
 Strict mode stops changes to Meadow's settings and the phone's clock. It also stops anyone
-from removing Meadow. To turn strict mode off, a Bumblebee must agree. If Meadow stops working,
-your Bumblebees get a message.
+from removing Meadow. You can turn strict mode off yourself, only in Meadow's own settings. If
+Meadow stops working, your Bumblebees get a message.
 
 ## Private by default
 
@@ -111,7 +111,7 @@ You choose what your Bumblebees see. Your full history stays on your phone. Down
 data, or delete your account, at any time. Read the [privacy notice](legal/privacy_notice.md).
 
 <p align="center">
-  <img src="docs/images/screen-privacy.png" alt="What your Bumblebees see: switches for your limits, your time today, your top apps and your progress" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-privacy.png" alt="What your Bumblebees see: switches for your limits, your time today, your top apps and your progress" width="250">
 </p>
 
 ## Make it yours
@@ -121,14 +121,14 @@ a critter or a flower for your picture, and add a photo if you like. With a phot
 or flower shows next to your name.
 
 <p align="center">
-  <img src="docs/images/themes.png" alt="The garden in all six themes through one day: Cherry blossom at dawn, Meadow, Lily pond at midday, Sunflower, Mushroom forest in the evening, and Lavender field at night" width="100%">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/themes.png" alt="The garden in all six themes through one day: Cherry blossom at dawn, Meadow, Lily pond at midday, Sunflower, Mushroom forest in the evening, and Lavender field at night" width="100%">
 </p>
 <p align="center">
-  <img src="docs/images/screen-appearance.png" alt="The theme picker: each theme as a small sky with its sun, hills and own plant" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-appearance.png" alt="The theme picker: each theme as a small sky with its sun, hills and own plant" width="250">
   &nbsp;
-  <img src="docs/images/screen-profile.png" alt="Your profile: your picture, your name and a few words about you" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/screen-profile.png" alt="Your profile: your picture, your name and a few words about you" width="250">
   &nbsp;
-  <img src="docs/images/welcome.webp" alt="Meadow's welcome screens" width="250">
+  <img src="https://raw.githubusercontent.com/PCOffline/meadow/refs/heads/pictures/readme/welcome.webp" alt="Meadow's welcome screens" width="250">
 </p>
 
 ## Get Meadow

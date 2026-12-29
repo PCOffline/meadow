@@ -1,5 +1,13 @@
 package dev.pcoffline.meadow.ui.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.pcoffline.meadow.data.RestReason
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertCountEquals
@@ -87,6 +95,18 @@ class RequestChangesTest : ScreenTest() {
         ).assertExists()
         // The rows have no bars of the day now and new.
         compose.onAllNodes(hasText("Now")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a cap's hours in the title break after the dash only on a narrow card`() {
+        var width by mutableStateOf(400.dp)
+        val ask = change(null).copy(
+            type = RequestType.EXTRA_TIME, minutes = 15, reasons = listOf(RestReason.CAP), capFrom = 1320, capTo = 1380,
+        )
+        showScrolling { Box(Modifier.width(width)) { RequestCard(ask, myUid = "bee") } }
+        compose.onNodeWithText("15m more in the 22:00–23:00 cap on Instagram").assertExists()
+        width = 210.dp
+        compose.onNodeWithText("15m more in the 22:00–\u200B23:00 cap on Instagram").assertExists()
     }
 
     @Test

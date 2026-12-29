@@ -38,8 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The merge commit and its first parent, the base: their difference is the change. A run
-          # by hand checks the commit before its head, to skip a commit that only has images.
+          # The merge commit and its first parent, the base: their difference is the change.
           fetch-depth: 2
           persist-credentials: false
       - name: Find what changed
@@ -51,10 +50,6 @@ jobs:
             for name in detekt build unit e2e backend scripts; do echo "$name=$1"; done >> "$GITHUB_OUTPUT"
           }
           if [ "$EVENT" = push ]; then set_all false; cat "$GITHUB_OUTPUT"; exit 0; fi
-          # Screenshots starts a run on its commit of new README images, so Deliver finds a passing Build.
-          if [ "$EVENT" = workflow_dispatch ] && ! git diff --name-only HEAD^1 HEAD 2> /dev/null | grep -qvE '^docs/images/'; then
-            set_all false; cat "$GITHUB_OUTPUT"; exit 0
-          fi
           if [ "$EVENT" != pull_request ]; then set_all true; exit 0; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
@@ -241,6 +236,9 @@ jobs:
       - name: Build the Cloud Functions for the emulators
         working-directory: backend
         run: npm ci && npm --prefix functions ci && npm --prefix functions run build
+      # From the cache that Warm caches saved. A download that fails stops here, before the emulators start.
+      - name: Get the unit tests' libraries
+        run: ./gradlew downloadUnitTestLibraries --stacktrace
       # The repository tests (EmulatorTest) talk to the Auth, Firestore and Functions emulators,
       # with the real rules and functions. The emulators stop when the tests end.
       - name: Unit test with coverage (against the Firebase emulators)
@@ -299,14 +297,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install -q -r .github/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
       - name: Check workflows (actionlint, with shellcheck on their scripts)
-        run: pipx run actionlint-py==1.7.12.25 -color
+        run: actionlint -color
       - name: Check workflow security (zizmor)
-        run: pipx run zizmor==1.30.1 --offline --min-severity low .github/workflows
+        run: zizmor --offline --min-severity low .github/workflows
       - name: Check shell scripts (shellcheck)
         run: find . -name '*.sh' -not -path '*/node_modules/*' -print0 | xargs -0 -r shellcheck
       - name: Check the Python scripts (ruff)
-        run: pipx run ruff==0.17.0 check .github/scripts docs/art
+        run: ruff check .github/scripts docs/art
       - name: Check the CI Python scripts
         run: |
           python3 -m py_compile .github/scripts/*.py

@@ -9,8 +9,8 @@
     <string name="legal_update_accept">I agree</string>
 
     <string name="disclosure_title">Before you turn this on</string>
-    <string name="disclosure_usage">Meadow reads your phone\'s app usage log to measure how long each app is open. Your full history stays on this phone. If you choose to share, only today\'s total and your top apps go to your Bumblebees.</string>
-    <string name="disclosure_keeper">The garden keeper is an accessibility service. It sees which app is on screen and closes apps whose time is used. In strict mode, it also reads the words on some settings screens, so nobody can turn Meadow off. All of this happens on this phone. Meadow never reads what you type. It never stores or sends what is on your screen.</string>
+    <string name="disclosure_usage">Meadow reads your phone\'s app usage log to measure how long each app is open. Your full history stays on this phone. Each request that you send tells your Bumblebees how long you used that app today, and how much time today allows. If you choose to share, today\'s total, your top apps and your progress also go to your Bumblebees.</string>
+    <string name="disclosure_keeper">The garden keeper is an accessibility service. The garden keeper sees which app is on screen and closes apps whose time is used. If you limit a website, the garden keeper also reads the address bar of your browser, to see when that website is open. In strict mode, the garden keeper also reads the words on some settings screens, so nobody can turn Meadow off. All of this happens on this phone. Meadow never reads what you type. Meadow never stores or sends what is on your screen.</string>
     <string name="disclosure_agree">Agree and continue</string>
     <string name="disclosure_not_now">Deny</string>
 

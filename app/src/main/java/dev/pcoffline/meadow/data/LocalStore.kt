@@ -24,10 +24,9 @@ data class PendingEmergency(
     val endedAt: Long? = null,
     /** The account that took it; null if taken signed out, then it's reported by whoever signs in. */
     val ownerUid: String? = null,
-) {
     /** Lets the backend recognise a retried report of the same unlock. */
-    val reportId: String get() = "offline-$startedAt"
-}
+    val reportId: String = "offline-$startedAt",
+)
 
 /**
  * On-device copy of everything enforcement needs. Enforcement only ever reads from here,

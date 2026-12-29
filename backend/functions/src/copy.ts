@@ -27,8 +27,8 @@ export const errors = {
   nameTooLong: "Use 30 characters or fewer for your name.",
   codeRequired: "Enter your friend's code.",
   codeUnknown: "Nobody has this code. Check it and try again.",
-  ownCode: "This is your own code. 🌼",
-  tooManyCodes: "You tried many friend codes today. Try again tomorrow, or send an invite link. 🐝",
+  ownCode: "This is your own code.\u00A0🌼",
+  tooManyCodes: "You tried many friend codes today. Try again tomorrow, or send an invite link.\u00A0🐝",
   alreadyBumblebee: (name: string) => `${name} is already your Bumblebee.`,
   alreadyInvited: (name: string) => `You already invited ${name}.`,
   inviteeBusy: (name: string) => `${name} has many invites to answer. Try again later.`,
@@ -37,7 +37,7 @@ export const errors = {
   linkGone: "This invite link doesn't work anymore. Ask for a new one.",
   linkUsed: "Someone already accepted this invite link. Ask for a new one.",
   linkExpired: "This invite link expired. Ask for a new one.",
-  ownLink: "This is your own invite link. Send it to a friend. 🐝",
+  ownLink: "This is your own invite link. Send it to a friend.\u00A0🐝",
   alreadyTheirBumblebee: (name: string) => `You're already ${name}'s Bumblebee.`,
   notBumblebees: "You two aren't Bumblebees.",
   whichApp: "Which app is this for?",
@@ -46,7 +46,7 @@ export const errors = {
   noLimit: "This app has no limit.",
   badDate: "Check the date.",
   unknownRequest: "Meadow can't send this type of request.",
-  tooManyRequests: "You have many requests that wait for an answer. Give your Bumblebees some time. 🌿",
+  tooManyRequests: "You have many requests that wait for an answer. Give your Bumblebees some time.\u00A0🌿",
   duplicateRequest: "You already asked about this app. Wait for an answer, or withdraw the request first.",
   openTooSoon: "This time has passed. Choose a later one.",
   openTooFar: "Choose a time in the next 7 days.",
@@ -55,7 +55,7 @@ export const errors = {
   requestGone: "This request isn't available anymore.",
   requestAnswered: "This request already has an answer.",
   requestExpired: "This request expired. They can ask again.",
-  ownRequest: "You can't answer your own request. 🌱",
+  ownRequest: "You can't answer your own request.\u00A0🌱",
   notYourRequest: "Only their Bumblebees can answer this.",
   noLongerBumblebee: "You're no longer their Bumblebee.",
   emergencyMinutes: "Choose 15, 30 or 60 minutes.",
@@ -63,7 +63,7 @@ export const errors = {
   emergencyUsedUp: (allowance: number) =>
     `You used all ${allowance} emergency unlocks for the last 30 days. Ask a Bumblebee for more time.`,
   emergencyActive: "An emergency unlock is already on.",
-  slowDown: "Too many tries in a short time. Wait a little, then try again. 🌿",
+  slowDown: "Too many tries in a short time. Wait a little, then try again.\u00A0🌿",
   pickABumblebee: "Choose one or more Bumblebees to ask.",
   notYourBumblebees: "You can only ask your own Bumblebees.",
   removalPending: "This Bumblebee is already leaving.",
@@ -74,14 +74,15 @@ export const errors = {
   suggestionUsed: "This suggestion is already applied.",
   suggestionOld: "This suggestion is more than a week old. Ask for a new one.",
   noSharedChat: "You can only do this with someone you already chat with.",
+  deleteUnfinished: "Meadow couldn't delete everything. Try again to delete the rest.",
 };
 
 export const chatNotes = {
   newBumblebee: (bee: Person, owner: Person) => `${lead(bee)}${bee.displayName} is now ${owner.displayName}'s Bumblebee`,
   removedBumblebee: (owner: Person, bee: Person) => `${owner.displayName} ended ${bee.displayName}'s time as their Bumblebee`,
   removalScheduled: (owner: Person, bee: Person) =>
-    `${owner.displayName} is ending ${bee.displayName}'s time as their Bumblebee. This happens in 24 hours`,
-  removalCancelled: (owner: Person, bee: Person) => `${owner.displayName} is keeping ${bee.displayName} as their Bumblebee 🐝`,
+    `${owner.displayName} is ending ${bee.displayName}'s time as their Bumblebee. This happens in 24 hours.`,
+  removalCancelled: (owner: Person, bee: Person) => `${owner.displayName} is keeping ${bee.displayName} as their Bumblebee\u00A0🐝`,
   steppedDown: (bee: Person, owner: Person) => `${bee.displayName} stepped down as ${owner.displayName}'s Bumblebee`,
   request: (owner: Person, summary: string, usage: string | null) =>
     `💌 ${owner.displayName} asks for ${summary}${usage ? `. ${usage}` : ""}`,
@@ -114,16 +115,16 @@ export const pushes = {
   }),
   offerAccepted: (owner: Person) => ({
     title: `${lead(owner)}You're ${owner.displayName}'s Bumblebee now`,
-    body: "You decide when they ask for more time. 🐝",
+    body: "You decide when they ask for more time.\u00A0🐝",
   }),
   inviteAccepted: (bee: Person) => ({
     title: `${lead(bee)}${bee.displayName} is your Bumblebee now`,
-    body: "Your limits are locked. Only your Bumblebees can give you more time. 🐝",
+    body: "Your limits are locked. Only your Bumblebees can give you more time.\u00A0🐝",
   }),
   /** Only the Bumblebee who was removed hears about it. */
   removedBumblebee: (owner: Person) => ({
     title: `${lead(owner)}${owner.displayName} doesn't need you as their Bumblebee anymore`,
-    body: "Their requests stop coming to you. Thank you for looking after their garden. 🌼",
+    body: "Their requests stop coming to you. Thank you for looking after their garden.\u00A0🌼",
   }),
   /** Gives the Bumblebee the cool-off day to check in. */
   removalScheduled: (owner: Person) => ({
@@ -132,7 +133,7 @@ export const pushes = {
   }),
   removalCancelled: (owner: Person) => ({
     title: `${lead(owner)}${owner.displayName} changed their mind`,
-    body: "You're still their Bumblebee. 🐝",
+    body: "You're still their Bumblebee.\u00A0🐝",
   }),
   steppedDown: (bee: Person, remaining: number) => ({
     title: `${lead(bee)}${bee.displayName} stepped down as your Bumblebee`,
@@ -175,7 +176,7 @@ export const pushes = {
   }),
   /** Sent only when someone asks for it, from Troubleshoot. */
   test: (channel: "chat" | "requests") => ({
-    title: channel === "chat" ? "Chat notifications work 💬" : "Request notifications work 💌",
+    title: channel === "chat" ? "Chat notifications work\u00A0💬" : "Request notifications work\u00A0💌",
     body: "If you can see this, Meadow can reach this phone.",
   }),
 };

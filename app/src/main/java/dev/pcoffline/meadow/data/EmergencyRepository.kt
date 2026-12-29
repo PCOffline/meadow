@@ -4,9 +4,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.functions.FirebaseFunctionsException.Code
 import dev.pcoffline.meadow.R
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.UUID
 
 /**
  * Emergency unlocks lift limits right away, without waiting for an approver. They're rationed
@@ -26,11 +28,17 @@ class EmergencyRepository(
     suspend fun unlock(minutes: Int, reason: String, packageName: String?, appName: String?): Result {
         if (minutes !in Emergency.MINUTE_OPTIONS) throw FriendlyException(R.string.error_emergency_minutes)
         if (reason.trim().length < MIN_REASON_LENGTH) throw FriendlyException(R.string.error_emergency_reason)
+        // When the reply to an online unlock is lost, the phone takes it offline and reports it
+        // under the same id, so the backend counts it once.
+        val reportId = "unlock-${UUID.randomUUID()}"
         if (backend.uid != null && isOnline()) {
             try {
                 val response = backend.call(
                     "emergencyUnlock",
-                    mapOf("minutes" to minutes, "reason" to reason.trim(), "packageName" to packageName, "appName" to appName),
+                    mapOf(
+                        "minutes" to minutes, "reason" to reason.trim(), "packageName" to packageName,
+                        "appName" to appName, "reportId" to reportId,
+                    ),
                 )
                 val until = (response["until"] as? Number)?.toLong() ?: (System.currentTimeMillis() + minutes * 60_000L)
                 store.setEmergency(Emergency(until, packageName))
@@ -39,15 +47,15 @@ class EmergencyRepository(
                 if (!e.unreachable) throw e
             }
         }
-        return unlockOffline(minutes, reason, packageName, appName)
+        return unlockOffline(minutes, reason, packageName, appName, reportId)
     }
 
-    private fun unlockOffline(minutes: Int, reason: String, packageName: String?, appName: String?): Result {
+    private fun unlockOffline(minutes: Int, reason: String, packageName: String?, appName: String?, reportId: String): Result {
         if (!canUnlockOffline()) throw FriendlyException(R.string.error_emergency_offline_used)
         val now = System.currentTimeMillis()
         val until = now + minutes * 60_000L
         store.lastOfflineEmergencyMillis = now
-        store.pendingEmergency = PendingEmergency(minutes, reason.trim(), packageName, appName, startedAt = now, ownerUid = backend.uid)
+        store.pendingEmergency = PendingEmergency(minutes, reason.trim(), packageName, appName, startedAt = now, ownerUid = backend.uid, reportId = reportId)
         store.setEmergency(Emergency(until, packageName))
         return Result(until, offline = true)
     }
@@ -63,7 +71,7 @@ class EmergencyRepository(
         val uid = backend.uid ?: return@withLock
         if (pending.ownerUid != null && pending.ownerUid != uid) return@withLock
         try {
-            backend.call(
+            val response = backend.call(
                 "emergencyUnlock",
                 mapOf(
                     "minutes" to pending.minutes,
@@ -75,10 +83,15 @@ class EmergencyRepository(
                     "reportId" to pending.reportId,
                 ),
             )
+            // Ended early, but the backend doesn't know: the end came while this report was on its
+            // way, or the backend already had the unlock from a call whose reply was lost.
+            val until = (response["until"] as? Number)?.toLong() ?: 0L
+            if (store.pendingEmergency?.endedAt != null && until > System.currentTimeMillis()) endOnAccount(uid)
             store.pendingEmergency = null
         } catch (e: Backend.CallFailed) {
-            // Unreachable: try again on the next sync. Anything else would never succeed.
-            if (!e.unreachable) store.pendingEmergency = null
+            // The backend refused the report itself, so it would never succeed. After any other
+            // failure, the next sync tries again.
+            if (e.code in REFUSED) store.pendingEmergency = null
         }
     }
 
@@ -90,12 +103,19 @@ class EmergencyRepository(
             store.pendingEmergency = it.copy(endedAt = now)
             return
         }
-        val uid = backend.uid ?: return
-        backend.account(uid).update("emergencyUntil", FieldValue.serverTimestamp()).awaitWrite()
+        endOnAccount(backend.uid ?: return)
     }
+
+    private suspend fun endOnAccount(uid: String) =
+        backend.account(uid).update("emergencyUntil", FieldValue.serverTimestamp()).awaitWrite()
 
     companion object {
         const val MIN_REASON_LENGTH = 10
+
+        /** What the backend answers to a report that it can never accept. */
+        private val REFUSED by lazy {
+            setOf(Code.INVALID_ARGUMENT, Code.FAILED_PRECONDITION, Code.PERMISSION_DENIED)
+        }
     }
 
     private fun isOnline(): Boolean {

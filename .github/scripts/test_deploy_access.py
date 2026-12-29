@@ -13,7 +13,8 @@ RUNTIME = f"serviceAccount:meadow-functions@{PROJECT}.iam.gserviceaccount.com"
 BUILDER = "serviceAccount:123-compute@developer.gserviceaccount.com"
 
 # A stand-in gcloud: logs each call; nothing exists yet except the project, its bucket and the
-# functions' image repository. $RUN_AS is the account the deployed functions run as, and
+# functions' image repository. $RUN_AS is the account the deployed functions run as ("unknown" makes
+# their listing fail), and
 # $SCHEDULED the schedule jobs that still call as the build account.
 FAKE_GCLOUD = r"""#!/usr/bin/env bash
 { printf '%q ' "$@"; echo; } >> "$LOG"
@@ -22,7 +23,7 @@ case "$*" in
   "storage buckets describe gs://meadow-test.firebasestorage.app"*) ;;
   "storage buckets describe"*) exit 1 ;;
   "artifacts repositories describe"*) ;;
-  "run services list"*) [ -n "$RUN_AS" ] && echo "$RUN_AS" ;;
+  "run services list"*) [ "$RUN_AS" = unknown ] && exit 1; [ -n "$RUN_AS" ] && echo "$RUN_AS" ;;
   "scheduler jobs list"*) [ -n "$SCHEDULED" ] && echo "$SCHEDULED" ;;
   "iam service-accounts describe"* | "iam roles describe"*) exit 1 ;;
   "iam workload-identity-pools"*"describe"*"--format"*) echo projects/123/locations/global/workloadIdentityPools/github ;;
@@ -102,6 +103,10 @@ class SetupScriptsTest(unittest.TestCase):
 
     def test_the_build_account_keeps_its_old_roles_while_a_function_runs_as_it(self):
         calls = self.run_script("setup-backend-accounts.sh", PROJECT, run_as=BUILDER.split(":")[1])
+        self.assertEqual(self.bindings(calls, "remove", BUILDER), set())
+
+    def test_the_build_account_keeps_its_old_roles_when_the_functions_cant_be_listed(self):
+        calls = self.run_script("setup-backend-accounts.sh", PROJECT, run_as="unknown")
         self.assertEqual(self.bindings(calls, "remove", BUILDER), set())
 
     def test_the_build_account_loses_its_old_roles_once_no_function_runs_as_it(self):

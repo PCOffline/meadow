@@ -1,6 +1,6 @@
 """Turns the raw emulator captures from ShowcaseTest into README images.
 
-Usage: prepare_screenshots.py <raw dir> <docs/images dir>
+Usage: prepare_screenshots.py <raw dir> <target dir>
 Screenshots become rounded, 540px-wide PNGs; the theme shots are joined into one strip; screen
 recordings become looping, full-colour animated WebPs (needs ffmpeg).
 """

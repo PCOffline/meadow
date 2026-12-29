@@ -3,6 +3,7 @@ package dev.pcoffline.meadow.ui.limits
 import dev.pcoffline.meadow.data.Schedule
 import dev.pcoffline.meadow.data.TimeCap
 import dev.pcoffline.meadow.data.TimeWindow
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -32,6 +33,7 @@ internal fun previousDay(day: Int) = (day + 5) % 7 + 1
  * day's midnight. A stretch stays within its day, so [to] is 1440 at most. Hours that go past
  * midnight are two stretches, one on each day.
  */
+@Serializable
 data class Stretch(val day: Int, val from: Int, val to: Int)
 
 /** How a day's hours are set: allowed all day, its own stretches, or resting all day. */

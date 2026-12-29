@@ -66,8 +66,14 @@ class LegalDocsTest {
     @Test
     fun `the privacy notice covers what the app actually does`() {
         val notice = read(LegalDoc.PRIVACY).lowercase()
-        listOf("bumblebee", "usage", "accessibility", "github", "delete", "download", "firebase", "photo", "children", "sign-in link", "end-to-end", "block store")
+        listOf("bumblebee", "usage", "accessibility", "github", "delete", "download", "firebase", "photo", "children", "sign-in link", "end-to-end", "block store", "public key", "address bar", "without a connection")
             .forEach { assertTrue("The privacy notice should mention \"$it\"", it in notice) }
+    }
+
+    @Test
+    fun `the licences credit the weather's source, as its licence asks`() {
+        val licences = read(LegalDoc.LICENSES)
+        assertTrue("https://open-meteo.com/" in licences && "https://creativecommons.org/licenses/by/4.0/" in licences)
     }
 
     @Test

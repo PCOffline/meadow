@@ -203,9 +203,9 @@ fun relativeTime(context: Context, millis: Long, now: Long = System.currentTimeM
 
 /** [relativeTime] now, and again each minute while it's on screen. */
 @Composable
-fun relativeTime(millis: Long, now: () -> Long = System::currentTimeMillis): String {
+fun relativeTime(millis: Long, now: () -> Long = LocalAgesTo.current): String {
     val context = LocalContext.current
-    val time by produceState(relativeTime(context, millis, now()), context, millis) {
+    val time by produceState(relativeTime(context, millis, now()), context, millis, now) {
         while (true) {
             value = relativeTime(context, millis, now())
             delay(60_000L)

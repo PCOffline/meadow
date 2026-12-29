@@ -34,7 +34,9 @@ import dev.pcoffline.meadow.ui.stats.StatsUiState
  */
 object DemoGarden {
     private const val MIN = 60_000L
-    private val now = System.currentTimeMillis()
+
+    /** When the demo data was made: its messages and requests are from before this. */
+    val now = System.currentTimeMillis()
 
     /** Every part shared, so the showcase has a full page to show. */
     val sharesEverything = Privacy(shareLimits = true, shareTime = true, shareApps = true, shareProgress = true)
@@ -144,8 +146,8 @@ object DemoGarden {
         avatars = mapOf(maya.uid to maya.avatar, robin.uid to robin.avatar),
         lastMessageAtMillis = now - 2 * MIN,
         lastSenderId = robin.uid,
-        // Robin has read it all, so it opens at the latest message.
-        lastReadMillis = mapOf(robin.uid to now),
+        // Robin has read all of [messages], so it opens at the latest one. A message from [now] is new.
+        lastReadMillis = mapOf(robin.uid to now - MIN),
     )
 
     val request = LimitRequest(

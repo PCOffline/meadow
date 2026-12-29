@@ -104,6 +104,11 @@ test("no message has a hole, a stray space or a forgotten value in it", () => {
   }
 });
 
+test("an emoji at the end stays on the line of the last word", () => {
+  const all = [...Object.values(errors).filter((v) => typeof v === "string"), ...Object.values(everything()).flatMap((f) => texts(f()))];
+  for (const text of all) assert.doesNotMatch(text, / \p{Extended_Pictographic}\uFE0F?$/u, text);
+});
+
 test("notifications fit on a lock screen", () => {
   for (const [name, make] of Object.entries(everything()).filter(([k]) => k.startsWith("pushes."))) {
     const all = [make()].flat() as { title: string; body: string }[];

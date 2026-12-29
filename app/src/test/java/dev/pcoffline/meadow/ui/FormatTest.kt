@@ -3,6 +3,7 @@ package dev.pcoffline.meadow.ui
 import android.app.Application
 import android.content.res.Resources
 import android.net.Uri
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
@@ -19,12 +20,42 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
 
 /** Words and numbers people read: durations, limits, request summaries, invite links, exports. */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
 class FormatTest {
     private val res: Resources = ApplicationProvider.getApplicationContext<Application>().resources
+
+    @Test
+    fun `a time follows the phone's 24-hour setting, not only its language`() {
+        val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
+        val before = Settings.System.getString(resolver, Settings.System.TIME_12_24)
+        val language = Locale.getDefault()
+        PhoneClock.follow(ApplicationProvider.getApplicationContext())
+        // Monday, 09:00.
+        val now = ZonedDateTime.of(2026, 1, 5, 9, 0, 0, 0, ZoneId.of("UTC"))
+        try {
+            Settings.System.putString(resolver, Settings.System.TIME_12_24, "24")
+            assertEquals("18:05", clockText(18 * 60 + 5))
+            assertEquals("18:00", opensAtText(9 * 60 * 60_000L, now))
+            Settings.System.putString(resolver, Settings.System.TIME_12_24, "12")
+            assertEquals("6:05 PM", clockText(18 * 60 + 5).replace('\u202F', ' '))
+            assertEquals("6:00 PM", opensAtText(9 * 60 * 60_000L, now).replace('\u202F', ' '))
+            // Never set: the language decides.
+            Settings.System.putString(resolver, Settings.System.TIME_12_24, null)
+            Locale.setDefault(Locale.UK)
+            assertEquals("18:05", clockText(18 * 60 + 5))
+            Locale.setDefault(Locale.US)
+            assertEquals("6:05 PM", clockText(18 * 60 + 5).replace('\u202F', ' '))
+        } finally {
+            Locale.setDefault(language)
+            Settings.System.putString(resolver, Settings.System.TIME_12_24, before)
+        }
+    }
 
     @Test
     fun `durations read naturally`() {

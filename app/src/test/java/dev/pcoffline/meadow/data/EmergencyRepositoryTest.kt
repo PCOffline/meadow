@@ -58,6 +58,8 @@ class EmergencyRepositoryTest : EmulatorTest() {
         assertFalse(result.offline)
         assertEquals(result.untilMillis, store.emergency.value?.untilMillis)
         assertNotNull(onBackend { account(robin.uid).getTimestamp("emergencyUntil") })
+        // It has an id of its own, so that a second report of it counts once.
+        assertTrue(recorded(robin).single().startsWith("unlock-"))
 
         // Ended early: the account says so at once.
         onBackend { emergency.end() }
@@ -84,6 +86,52 @@ class EmergencyRepositoryTest : EmulatorTest() {
         assertEquals(1, uses.size())
         assertTrue(uses.documents.single().getBoolean("offline") == true)
     }
+
+    @Test
+    fun `an unlock whose reply was lost counts once, and ends early on the account too`() {
+        val robin = person("Robin")
+        val now = System.currentTimeMillis()
+        val reason = "Need the map to the vet"
+        onBackend { backend.call("emergencyUnlock", mapOf("minutes" to 15, "reason" to reason, "reportId" to "unlock-lost-reply")) }
+        // The phone never heard back, so it took the unlock offline, and then ended it.
+        store.pendingEmergency =
+            PendingEmergency(15, reason, null, null, startedAt = now, endedAt = now, ownerUid = robin.uid, reportId = "unlock-lost-reply")
+
+        onBackend { emergency.flushPending() }
+
+        assertNull(store.pendingEmergency)
+        assertEquals(listOf("unlock-lost-reply"), recorded(robin))
+        val until = onBackend { account(robin.uid).getTimestamp("emergencyUntil") }!!.toDate().time
+        assertTrue(until <= System.currentTimeMillis() + 1_000)
+    }
+
+    @Test
+    fun `a report stays until the backend takes it or refuses it`() {
+        val robin = person("Robin")
+        val now = System.currentTimeMillis()
+        fun pending(reason: String) = PendingEmergency(15, reason, null, null, startedAt = now, ownerUid = robin.uid)
+        // Refused for what it says: it would never succeed.
+        store.pendingEmergency = pending("short")
+        onBackend { emergency.flushPending() }
+        assertNull(store.pendingEmergency)
+
+        // Too many today: tomorrow it can be reported.
+        onBackend {
+            repeat(6) {
+                backend.call(
+                    "emergencyUnlock",
+                    mapOf("minutes" to 15, "reason" to "No signal on the hill", "startedAt" to now, "reportId" to "offline-report-$it"),
+                )
+            }
+        }
+        store.pendingEmergency = pending("No signal and need the map")
+        onBackend { emergency.flushPending() }
+        assertNotNull(store.pendingEmergency)
+    }
+
+    /** The ids of [person]'s recorded unlocks. */
+    private fun recorded(person: Person): List<String> =
+        onBackend { backend.user(person.uid).collection("emergencies").get().await() }.documents.map { it.id }
 
     @Test
     fun `a report kept for another account waits, and with nobody signed in nothing is sent`() {

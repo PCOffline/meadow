@@ -1,12 +1,14 @@
 package dev.pcoffline.meadow.data
 
 import android.util.Log
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import dev.pcoffline.meadow.BuildConfig
 import dev.pcoffline.meadow.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -47,14 +49,19 @@ class Backend {
         } catch (e: FirebaseFunctionsException) {
             val unreachable = e.code == FirebaseFunctionsException.Code.UNAVAILABLE ||
                 e.code == FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ||
-                e.cause is IOException
+                e.isNetworkFailure()
             val text = backendText(e.code, e.message)
             // Not the backend's own words: a setup problem (e.g. a function missing in this region)
             // that the person can't fix, so keep the details for whoever runs the backend.
             if (text == null && !unreachable) Log.w(TAG, "Cloud Function $name failed with ${e.code}", e)
             throw CallFailed(text.orEmpty(), unreachable, e.code, e)
-        } catch (e: IOException) {
-            throw CallFailed("", unreachable = true, code = null, cause = e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Firebase renews the sign-in before the call. When the network fails there, the error
+            // is not a function's own.
+            if (e.isNetworkFailure()) throw CallFailed("", unreachable = true, code = null, cause = e)
+            throw e
         }
     }
 
@@ -93,6 +100,10 @@ class Backend {
                 FirebaseFunctionsException.Code.UNAVAILABLE,
             )
         }
+
+        /** Whether the network caused this failure, also when another error wraps it. */
+        internal fun Throwable.isNetworkFailure(): Boolean =
+            generateSequence(this) { it.cause }.any { it is IOException || it is FirebaseNetworkException }
 
         /**
          * The backend's own message for a failed call, or null when the failure came from Firebase

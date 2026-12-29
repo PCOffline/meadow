@@ -3,10 +3,15 @@ package dev.pcoffline.meadow.enforcement
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.RestReason
+import dev.pcoffline.meadow.data.Schedule
+import dev.pcoffline.meadow.data.TimeCap
+import dev.pcoffline.meadow.data.TimeWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 class AppBudgetTest {
     private val minute = 60_000L
@@ -135,6 +140,79 @@ class AppBudgetTest {
         val unlocked = b.copy(emergencyUntilMillis = System.currentTimeMillis() + 60 * minute)
         assertFalse(unlocked.restingByCap)
         assertFalse(unlocked.sleeping)
+    }
+
+    /** 14 December 2026 is a Monday. */
+    private fun monday(hour: Int, minutes: Int = 0) = ZonedDateTime.of(2026, 12, 14, hour, minutes, 0, 0, ZoneOffset.UTC)
+
+    /** Open 9:00 to 11:00, 12:00 to 14:00 and 17:00 to 22:00, but closed on Tuesdays. */
+    private val split = Schedule(
+        (1..7).associateWith { day ->
+            if (day == 2) emptyList() else listOf(TimeWindow(9 * 60, 11 * 60), TimeWindow(12 * 60, 14 * 60), TimeWindow(17 * 60, 22 * 60))
+        },
+    )
+    private val splitDay = AppLimit("app", "App", 60, 0, schedule = split)
+
+    @Test
+    fun `after a used-up cap it wakes when the hours are next open`() {
+        // 10:00, with a cap until 14:00.
+        val b = AppBudget(
+            splitDay, 15 * minute, 15 * minute, 0, 0, untilScheduleChangeMs = 60 * minute, untilDayEndsMs = 840 * minute,
+            capRemainingMs = 0, untilCapEndsMs = 240 * minute,
+        )
+        assertEquals(420 * minute, b.withHoursAfterRest(monday(10)).wakesInMs)
+        // In the gap from 11:00 that the cap goes on over, the end of the gap doesn't open it.
+        val gap = b.copy(outsideHours = true, untilScheduleChangeMs = 30 * minute, untilCapEndsMs = 150 * minute)
+        assertTrue(gap.restingByHours)
+        assertEquals(330 * minute, gap.withHoursAfterRest(monday(11, 30)).wakesInMs)
+        // With time left in the cap, the end of the gap does.
+        assertEquals(30 * minute, gap.copy(capRemainingMs = 5 * minute).withHoursAfterRest(monday(11, 30)).wakesInMs)
+        // Extra time for outside the hours opens it when the cap ends.
+        assertEquals(240 * minute, b.copy(outsideHoursAllowanceMs = 15 * minute).withHoursAfterRest(monday(10)).wakesInMs)
+        // A cap that ends within the hours, and an app with no hours.
+        assertEquals(180 * minute, b.copy(untilCapEndsMs = 180 * minute).withHoursAfterRest(monday(10)).wakesInMs)
+        assertEquals(240 * minute, b.copy(limit = splitDay.copy(schedule = null)).withHoursAfterRest(monday(10)).wakesInMs)
+    }
+
+    @Test
+    fun `after a break it wakes when the hours are next open`() {
+        // 13:40, with a break of 40 minutes: the hours end at 14:00.
+        val b = AppBudget(
+            splitDay, 30 * minute, 30 * minute, 0, 0, untilScheduleChangeMs = 20 * minute, untilDayEndsMs = 620 * minute,
+            breakLeftMs = 0, breakUntilMillis = System.currentTimeMillis() + 40 * minute,
+        )
+        assertTrue(b.restingByBreak)
+        assertTrue(b.withHoursAfterRest(monday(13, 40)).wakesInMs!! in 199 * minute..200 * minute)
+        // A break that goes on after a used-up cap ends, or after the hours start.
+        val cap = b.copy(limit = splitDay.copy(schedule = null), capRemainingMs = 0, untilCapEndsMs = 10 * minute)
+        assertTrue(cap.wakesInMs!! in 39 * minute..40 * minute)
+        val closed = b.copy(outsideHours = true, untilScheduleChangeMs = 10 * minute)
+        assertTrue(closed.withHoursAfterRest(monday(16, 50)).wakesInMs!! in 39 * minute..40 * minute)
+    }
+
+    @Test
+    fun `with today's time used, it says when it opens only if tomorrow has no hours`() {
+        val b = AppBudget(splitDay, 60 * minute, 60 * minute, 0, 0, untilScheduleChangeMs = 60 * minute, untilDayEndsMs = 840 * minute)
+        // From Monday, closed on Tuesday: Wednesday at 9:00. Extra time for outside the hours is Monday's only.
+        for (used in listOf(b, b.copy(outsideHoursAllowanceMs = 15 * minute))) {
+            val monday = used.withHoursAfterRest(monday(10))
+            assertTrue(monday.opensAfterTomorrow)
+            assertEquals(840 * minute + 33 * 60 * minute, monday.wakesInMs)
+        }
+        assertFalse(b.withHoursAfterRest(monday(10).plusDays(2)).opensAfterTomorrow)
+        // Closed on Tuesday alone, seen from a clock that is between two milliseconds.
+        val tuesday = b.copy(limit = splitDay.copy(schedule = Schedule(mapOf(2 to emptyList()))))
+        assertTrue(tuesday.withHoursAfterRest(monday(10).plusNanos(500_000)).opensAfterTomorrow)
+    }
+
+    @Test
+    fun `of the caps that are used up, the one that ends last decides`() {
+        val cap = TimeCap(listOf(1), 600, 900, 30)
+        val early = CapOn(cap, endsAt = 100, leftMs = -5 * minute)
+        val late = CapOn(cap, endsAt = 200, leftMs = 0)
+        val open = CapOn(cap, endsAt = 300, leftMs = 5 * minute)
+        assertEquals(late, decidingCap(listOf(early, late, open)))
+        assertEquals(open, decidingCap(listOf(open, open.copy(leftMs = 6 * minute))))
     }
 
     @Test

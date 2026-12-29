@@ -76,6 +76,7 @@ fun SettingsScreen(
     onOpenTroubleshoot: () -> Unit = {},
     onOpenPrivacyPreview: () -> Unit = {},
     onOpenPresets: () -> Unit = {},
+    updater: Updater = AppGraph.updater,
 ) {
     var confirmStrictOff by rememberSaveable { mutableStateOf(false) }
     var strictNeedsSetup by rememberSaveable { mutableStateOf(false) }
@@ -145,7 +146,7 @@ fun SettingsScreen(
             }
 
             PrivacyCard(rememberPrivacyChoices(profile.privacy), onPreview = onOpenPrivacyPreview)
-            UpdatesCard()
+            UpdatesCard(updater)
 
             DataCard(onOpenLegal = onOpenLegal, onDelete = { confirmDelete = true })
 
@@ -240,6 +241,8 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
     val every by AppGraph.store.updateEveryMinutes.collectAsStateWithLifecycle()
     val mobile by AppGraph.store.updateOnMobile.collectAsStateWithLifecycle()
     var needsPermission by remember { mutableStateOf(false) }
+    // A tap here started the work. A background check that failed doesn't move the screen to its message.
+    var tapped by remember { mutableStateOf(false) }
     // Each change takes effect in the background check at once.
     fun changed(change: () -> Unit) {
         change()
@@ -294,6 +297,7 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
                     }) { Text(stringResource(R.string.settings_updates_allow_button)) }
                 }
                 Button(onClick = {
+                    tapped = true
                     if (updater.canInstall()) updater.startInstall(s.update) else needsPermission = true
                 }) { Text(stringResource(R.string.settings_updates_install)) }
             }
@@ -302,11 +306,18 @@ internal fun UpdatesCard(updater: Updater = AppGraph.updater) {
                 LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
             }
             is UpdateState.Installing -> Status(stringResource(R.string.settings_updates_installing))
-            is UpdateState.Failed -> ErrorNote(s.message)
+            is UpdateState.Failed -> ErrorNote(s.message, intoView = tapped)
         }
         val busy = state is UpdateState.Checking || state is UpdateState.Downloading || state is UpdateState.Installing
         if (state !is UpdateState.Available) {
-            OutlinedButton(onClick = { updater.checkInBackground() }, enabled = !busy, modifier = Modifier.padding(top = 4.dp)) {
+            OutlinedButton(
+                onClick = {
+                    tapped = true
+                    updater.checkInBackground()
+                },
+                enabled = !busy,
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
                 Text(stringResource(R.string.settings_updates_check))
             }
         }

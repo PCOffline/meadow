@@ -231,7 +231,8 @@ fun SetupScreen(
         AlertDialog(
             onDismissRequest = { disclosure = null },
             title = { Text(stringResource(R.string.disclosure_title)) },
-            text = { Text(stringResource(d.body)) },
+            // It scrolls, so large text on a small phone is never cut off.
+            text = { Text(stringResource(d.body), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 TextButton(onClick = {
                     disclosure = null

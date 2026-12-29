@@ -114,13 +114,14 @@ export const onProfileUpdated = onDocumentUpdated("users/{uid}", async (event) =
   const fields = ["displayName", "flower", "avatarColor", "photoUrl"];
   if (fields.every((f) => before.get(f) === after.get(f))) return;
   const uid = event.params.uid;
-  const profile = profileOf(after);
   const chatsOfTheirs = (await chats().where("participants", "array-contains", uid).get()).docs;
-  // Each in a transaction, so a chat closing meanwhile isn't handed the new name and picture.
+  // Each in a transaction, so a chat closing meanwhile isn't handed the new name and picture. The
+  // profile is read there too: after two quick changes, the first one's event can come last.
   await Promise.all(chatsOfTheirs.map((chat) => db().runTransaction(async (tx) => {
-    const fresh = await tx.get(chat.ref);
+    const [fresh, now] = await tx.getAll(chat.ref, users().doc(uid));
     // A chat deleted meanwhile (its other person left Meadow) needs no update.
-    if (!fresh.exists || fresh.get("closed") === true) return;
+    if (!fresh?.exists || !now?.exists || fresh.get("closed") === true) return;
+    const profile = profileOf(now);
     tx.update(chat.ref, {
       [`names.${uid}`]: profile.displayName,
       [`avatars.${uid}`]: { flower: profile.flower, color: profile.avatarColor, photo: profile.photoUrl },
@@ -132,10 +133,13 @@ export const onProfileUpdated = onDocumentUpdated("users/{uid}", async (event) =
     invites().where("toUid", "==", uid).where("status", "==", "pending").get(),
   ]);
   if (sent.empty && got.empty) return;
-  const batch = db().batch();
-  for (const invite of sent.docs) batch.update(invite.ref, { fromName: profile.displayName, fromFlower: profile.flower });
-  for (const invite of got.docs) batch.update(invite.ref, { toName: profile.displayName });
-  await batch.commit().catch((e) => logger.warn("Invite profile update failed", { error: String(e) }));
+  await db().runTransaction(async (tx) => {
+    const now = await tx.get(users().doc(uid));
+    if (!now.exists) return;
+    const profile = profileOf(now);
+    for (const invite of sent.docs) tx.update(invite.ref, { fromName: profile.displayName, fromFlower: profile.flower });
+    for (const invite of got.docs) tx.update(invite.ref, { toName: profile.displayName });
+  }).catch((e) => logger.warn("Invite profile update failed", { error: String(e) }));
 });
 
 /**

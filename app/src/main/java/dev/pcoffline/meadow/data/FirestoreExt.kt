@@ -38,6 +38,9 @@ fun DocumentReference.observe(): Flow<DocumentSnapshot> = liveSnapshots().relist
  * SDK's `snapshots()`: that hands each snapshot to a pool of threads, so two that come close
  * together can arrive the wrong way round. A listener then keeps the older one, for example a
  * profile that is missing after it was made.
+ *
+ * Code that waits for `isFromCache` to turn false needs [metadataChanges] INCLUDE. Without it,
+ * Firestore sends nothing when the server only confirms what the cache already showed.
  */
 fun DocumentReference.liveSnapshots(metadataChanges: MetadataChanges = MetadataChanges.EXCLUDE): Flow<DocumentSnapshot> =
     callbackFlow {

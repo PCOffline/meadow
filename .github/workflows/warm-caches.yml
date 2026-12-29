@@ -60,6 +60,9 @@ jobs:
       # The tasks of Build's pull request jobs, with the same settings, so their outputs are reused.
       - name: Build what the android job builds
         run: ./gradlew assembleDebug assembleRelease lintDebug compileDebugUnitTestKotlin --stacktrace
+      # Without these, each pull request downloads them again, and Maven Central can refuse (429).
+      - name: Download what the unit tests run with
+        run: ./gradlew downloadUnitTestLibraries --stacktrace
       - name: Build what the end-to-end shards build
         run: ./gradlew assembleDebug assembleDebugAndroidTest -Pmeadow.emulatorHost=10.0.2.2 --stacktrace
 
