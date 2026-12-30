@@ -5,10 +5,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -124,8 +130,11 @@ class GalleryPictures {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                         // A narrow phone's width, in the middle of this one.
                         val frame = if (look.narrow) Modifier.width(NARROW).fillMaxHeight().align(Alignment.Center) else Modifier.fillMaxSize()
-                        // As the gallery shows a state: below the status bar, the offline strip on top.
-                        Column(frame.statusBarsPadding()) {
+                        // As the gallery shows a state: below the status bar, the offline strip on top. An
+                        // emulator can start with a status bar that is shorter than the camera's cutout.
+                        // Below both, each screen starts at the same height on every run.
+                        val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+                        Column(frame.windowInsetsPadding(top)) {
                             OfflineBar()
                             Box(Modifier.weight(1f)) {
                                 // A fresh start for each state, so nothing carries over from the last one.
