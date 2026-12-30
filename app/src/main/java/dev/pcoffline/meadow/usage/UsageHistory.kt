@@ -26,17 +26,22 @@ class UsageHistory(
     private val countedFile = File(context.filesDir, COUNTED_FILE)
     private val countedDays: MutableMap<String, Map<String, Long>> = load(countedFile)
 
+    /** Past days that Android has no record of, and when it last said so. A shared progress asks for weeks of them. */
+    private val noRecord = HashMap<String, Long>()
+
     @Synchronized
     fun day(date: LocalDate): Map<String, Long>? {
         val today = Days.today()
         val key = Days.key(date)
         if (date.isBefore(today)) cache[key]?.let { return withCounted(key, it) }
         if (date.isAfter(today)) return emptyMap()
+        if (noRecord[key]?.let { System.currentTimeMillis() - it in 0 until ASK_AGAIN_MS } == true) return null
         // A finished day is stored for good, so judge it against the apps installed now.
         if (date.isBefore(today)) refreshCatalog()
         // Without usage access every day reads as empty; a quiet day is only real with it.
         val readable = tracker.hasPermission()
         val usage = tracker.usageBetween(Days.startMillis(date), Days.endMillis(date))?.let(catalog::userFacing)
+        if (usage == null) noRecord[key] = System.currentTimeMillis()
         if (date.isBefore(today) && usage != null && (readable || usage.isNotEmpty())) {
             cache[key] = usage
             prune(today)
@@ -105,6 +110,9 @@ class UsageHistory(
     }
 
     companion object {
+        /** How long a day without a record is taken for one. */
+        private const val ASK_AGAIN_MS = 6 * 60 * 60_000L
+
         /** How far back history is kept; Growth doesn't page past it. */
         const val KEEP_DAYS = 120L
         const val FILE = "usage_history_v2.json"

@@ -7,7 +7,7 @@
 // Sign in on the app with any of the emails below and the password "meadow-demo".
 import { deleteApp, initializeApp } from "firebase/app";
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword } from "firebase/auth";
-import { addDoc, collection, connectFirestoreEmulator, doc, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
+import { addDoc, collection, connectFirestoreEmulator, doc, getFirestore, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -66,6 +66,10 @@ export async function seed({ domain = "meadow.test", host = "127.0.0.1" } = {}) 
     await robin.call("saveLimit", { ...CHESS, dailyMinutes: 45, weeklyMinutes: 0 });
     await kai.call("saveLimit", { ...INSTAGRAM, dailyMinutes: 20, weeklyMinutes: 0 });
 
+    // Sam shares every part: the rules take a part only while it is shared.
+    await updateDoc(doc(sam.db, `users/${sam.uid}/private/account`), {
+      privacy: { shareLimits: true, shareTime: true, shareApps: true, shareProgress: true },
+    });
     // Today's shared screen time and top apps, written by Sam's own phone as the app does: each
     // part in its own document, so each privacy choice can be held by the rules, and only today's.
     const [insta, yt] = [24, 41];
