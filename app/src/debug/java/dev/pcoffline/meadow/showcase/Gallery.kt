@@ -554,6 +554,10 @@ private object Demo {
 
     val restAsked get() = rest.copy(pendingRequest = DemoGarden.waitingAsk)
     val restYes get() = rest.copy(budget = DemoGarden.tiktok.copy(bonusTodayMinutes = 15))
+
+    /** Its hours opened, with no yes from a Bumblebee. */
+    val restOpenedByItself get() = rest.copy(budget = DemoGarden.tiktok.copy(usedTodayMs = 0, untilScheduleChangeMs = 4 * 60 * MIN), openedByItself = true)
+    val restLimitGone get() = rest.copy(budget = null, limitGone = true, openedByItself = true)
     val restEmergency get() = rest.copy(budget = DemoGarden.tiktok.copy(emergencyUntilMillis = now + 30 * MIN))
 
     fun protection(essentials: Boolean, rest: Boolean) = ProtectionState(
@@ -767,6 +771,9 @@ internal object Scenarios {
         Scenario("Resting app", "No Bumblebees") { RestContent("demo.tiktok", d.rest.copy(hasBumblebees = false)) },
         Scenario("Resting app", "Signed out") { RestContent("demo.tiktok", d.rest.copy(signedIn = false)) },
         Scenario("Resting app", "A Bumblebee approved") { RestContent("demo.tiktok", Demo.restYes) },
+        Scenario("Resting app", "Its hours opened") { RestContent("demo.tiktok", Demo.restOpenedByItself) },
+        Scenario("Resting app", "Its limit was removed") { RestContent("demo.tiktok", Demo.restLimitGone) },
+        Scenario("Resting app", "The account is still loading") { RestContent("demo.tiktok", d.rest.copy(askKnown = false)) },
         Scenario("Resting app", "Emergency unlock") { RestContent("demo.tiktok", Demo.restEmergency) },
 
         Scenario("Protections", "Nothing on yet") { Page { SetupScreen(onDone = {}, read = { Demo.protection(essentials = false, rest = false) }) } },
