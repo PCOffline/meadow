@@ -20,6 +20,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Kotlin 2.5 waits for JaCoCo 0.8.17 (gradle/libs.versions.toml). Remove this rule then.
+      - dependency-name: 'org.jetbrains.kotlin.plugin.*'
+        versions: ['[2.5,)']
     groups:
       gradle:
         patterns: ['*']

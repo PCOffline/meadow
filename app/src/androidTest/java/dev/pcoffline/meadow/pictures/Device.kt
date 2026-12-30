@@ -190,13 +190,15 @@ internal object Device {
 
     /**
      * Writes the heights of [activity]'s status bar and navigation bar in pixels to
-     * `system-bars.txt` in [dir]. The workflow leaves them out when it compares a picture with the
-     * base's: they are Android's, and their icons and colours change from run to run.
+     * `system-bars.txt` in [dir]. The first is at least the camera's cutout, as an emulator can
+     * start with a shorter status bar. The workflow leaves the bars out when it compares a picture
+     * with the base's: they are Android's, and their icons and colours change from run to run.
      */
     fun writeSystemBars(dir: String, activity: Activity) {
         var bars = "0 0"
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)?.getInsets(WindowInsetsCompat.Type.systemBars())
+            val insets = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             bars = "${insets?.top ?: 0} ${insets?.bottom ?: 0}"
         }
         write("$dir/system-bars.txt", bars)
