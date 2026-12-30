@@ -234,6 +234,7 @@ class NotifierTest {
         val shown = only()
         assertEquals(Notifier.CH_WARNINGS, shown.channelId)
         assertEquals(app.getString(R.string.notify_time_up_title, "Demo"), shown.extras.getCharSequence("android.title").toString())
+        assertEquals("Tap to see when Demo opens again.", shown.extras.getCharSequence("android.text").toString())
         val opens = shadowOf(shown.contentIntent).savedIntent
         assertEquals(BlockActivity::class.java.name, opens.component?.className)
         assertEquals("demo.app", opens.getStringExtra(BlockActivity.EXTRA_PACKAGE))

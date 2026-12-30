@@ -8,6 +8,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +21,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
+import dev.pcoffline.meadow.data.Backend
+import dev.pcoffline.meadow.data.Connectivity
 import dev.pcoffline.meadow.data.InviteLinkPreview
 import dev.pcoffline.meadow.data.InviteLinkStatus
 import dev.pcoffline.meadow.data.runCatchingCancellable
@@ -30,29 +33,61 @@ import dev.pcoffline.meadow.ui.components.SproutLoader
 import dev.pcoffline.meadow.ui.friendlyMessage
 import dev.pcoffline.meadow.ui.rememberAction
 import dev.pcoffline.meadow.ui.stateWhileVisible
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 
 sealed interface InvitePreviewState {
     data object Loading : InvitePreviewState
     data class Ready(val preview: InviteLinkPreview) : InvitePreviewState
-    data class Failed(val error: Throwable) : InvitePreviewState
+    data class Failed(val error: Throwable) : InvitePreviewState {
+        /** The server wasn't reached, so the invite itself may be good. */
+        val offline: Boolean get() = (error as? Backend.CallFailed)?.unreachable == true
+    }
 }
 
-class InvitePreviewViewModel(token: String) : ViewModel() {
-    val state: StateFlow<InvitePreviewState> = flow {
-        emit(
-            runCatchingCancellable { AppGraph.social.previewInviteLink(token) }
-                .fold({ InvitePreviewState.Ready(it) }, { InvitePreviewState.Failed(it) }),
-        )
+class InvitePreviewViewModel(
+    token: String,
+    preview: suspend (String) -> InviteLinkPreview = { AppGraph.social.previewInviteLink(it) },
+) : ViewModel() {
+    private val tries = MutableStateFlow(0)
+    private var failed = false
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val state: StateFlow<InvitePreviewState> = tries.flatMapLatest {
+        flow<InvitePreviewState> {
+            if (failed) emit(InvitePreviewState.Loading)
+            val loaded = runCatchingCancellable { preview(token) }
+                .fold({ InvitePreviewState.Ready(it) }, { InvitePreviewState.Failed(it) })
+            failed = loaded is InvitePreviewState.Failed
+            emit(loaded)
+        }
     }.stateWhileVisible(this, InvitePreviewState.Loading)
+
+    fun tryAgain() {
+        tries.value++
+    }
 }
 
-/** Shown when someone opens a "Will you be my Bumblebee?" link. */
+/**
+ * Shown when someone opens a "Will you be my Bumblebee?" link. [onClose] is for an invite that is
+ * done with, [onLater] for one that couldn't load offline. It loads again once the phone is online.
+ */
 @Composable
-fun AcceptInviteDialog(token: String, onClose: () -> Unit) {
-    val viewModel = viewModel(key = "invite-$token") { InvitePreviewViewModel(token) }
+fun AcceptInviteDialog(
+    token: String,
+    onClose: () -> Unit,
+    onLater: () -> Unit,
+    viewModel: InvitePreviewViewModel = viewModel(key = "invite-$token") { InvitePreviewViewModel(token) },
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val online by Connectivity.online.collectAsStateWithLifecycle()
+    LaunchedEffect(online) {
+        if (online && (viewModel.state.value as? InvitePreviewState.Failed)?.offline == true) viewModel.tryAgain()
+    }
+    val close = if ((state as? InvitePreviewState.Failed)?.offline == true) onLater else onClose
     val action = rememberAction()
     val celebrate = LocalCelebrate.current
     val context = LocalContext.current
@@ -62,7 +97,7 @@ fun AcceptInviteDialog(token: String, onClose: () -> Unit) {
     val welcome = preview?.let { stringResource(R.string.accept_invite_done, it.ownerName) }
 
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = close,
         title = {
             Text(
                 when {
@@ -109,7 +144,7 @@ fun AcceptInviteDialog(token: String, onClose: () -> Unit) {
                     },
                 ) { Text(stringResource(R.string.accept_invite_yes)) }
             } else {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.action_ok)) }
+                TextButton(onClick = close) { Text(stringResource(R.string.action_ok)) }
             }
         },
         dismissButton = {

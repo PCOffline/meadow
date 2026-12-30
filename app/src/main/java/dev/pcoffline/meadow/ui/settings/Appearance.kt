@@ -56,6 +56,7 @@ import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.components.BloomFlower
 import dev.pcoffline.meadow.ui.components.MeadowCard
 import dev.pcoffline.meadow.ui.components.SkyPreview
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.theme.DarkMode
 import dev.pcoffline.meadow.ui.theme.Garden
 import dev.pcoffline.meadow.ui.theme.GardenTheme
@@ -83,7 +84,7 @@ internal fun AppearanceCard() {
 
     MeadowCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.settings_appearance_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_appearance_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
             FlowRow(
                 Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

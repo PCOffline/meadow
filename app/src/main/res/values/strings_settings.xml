@@ -66,6 +66,7 @@
     <string name="settings_delete_keep">Keep my account</string>
 
     <string name="settings_sign_out">Sign out</string>
+    <string name="settings_signing_out">Signing out…</string>
     <string name="settings_sign_out_title">Sign out?</string>
     <string name="settings_sign_out_body">Limits stay on. To ask for more time, sign in again.</string>
     <string name="settings_sign_out_stay">Stay</string>

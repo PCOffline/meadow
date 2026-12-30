@@ -300,7 +300,7 @@ private fun SetupStep(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading().weight(1f))
                     if (required && !done) Pill(stringResource(R.string.setup_step_required), MaterialTheme.colorScheme.secondaryContainer)
                     AnimatedVisibility(done, enter = scaleIn(spring(dampingRatio = 0.4f)) + fadeIn()) {
                         Pill(stringResource(R.string.setup_step_done), MaterialTheme.colorScheme.primaryContainer)

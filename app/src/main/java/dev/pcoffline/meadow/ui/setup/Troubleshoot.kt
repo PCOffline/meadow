@@ -46,6 +46,7 @@ import dev.pcoffline.meadow.enforcement.PhoneMaker
 import dev.pcoffline.meadow.enforcement.ProtectionState
 import dev.pcoffline.meadow.ui.components.MeadowCard
 import dev.pcoffline.meadow.ui.components.Pill
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.friendlyMessage
 import dev.pcoffline.meadow.ui.limits.BackTopBar
 import dev.pcoffline.meadow.ui.theme.Garden
@@ -185,7 +186,7 @@ fun TroubleshootContent(
                         Text(
                             stringResource(R.string.trouble_step, i + 1, stringResource(step.title)),
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.asHeading().weight(1f),
                         )
                         if (done) Pill(stringResource(R.string.setup_step_done), MaterialTheme.colorScheme.primaryContainer)
                     }
@@ -222,7 +223,7 @@ private fun NotificationsCard(silentChannels: List<String>?, onSettings: () -> U
     var result by remember { mutableStateOf<PushTest?>(null) }
     val blocked = silentChannels == null || silentChannels.isNotEmpty()
     MeadowCard(Modifier.fillMaxWidth(), tint = if (blocked) MaterialTheme.colorScheme.errorContainer else Garden.colors.cardTint) {
-        Text(stringResource(R.string.trouble_notify_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.trouble_notify_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         Text(
             when {
                 silentChannels == null -> stringResource(R.string.trouble_notify_off)
@@ -275,7 +276,7 @@ private fun NotificationsCard(silentChannels: List<String>?, onSettings: () -> U
 @Composable
 private fun UsageReportCard(hasLimitedApps: Boolean, report: ReportSave, onSave: () -> Unit) {
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.trouble_report_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.trouble_report_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         Text(
             stringResource(if (hasLimitedApps) R.string.trouble_report_body else R.string.trouble_report_none),
             style = MaterialTheme.typography.bodySmall,

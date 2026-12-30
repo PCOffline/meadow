@@ -1,6 +1,8 @@
 package dev.pcoffline.meadow.ui.screens
 
 import android.app.Application
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -12,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.auth.SecureAccountCard
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -35,5 +38,16 @@ class PasswordStateTest : ScreenTest() {
         // Still on the password form with the email filled in, but the password must be typed again.
         compose.onNode(hasSetTextAction() and hasText("robin@example.com")).assertExists()
         node(R.string.secure_button).assertIsNotEnabled()
+    }
+
+    private fun hint(label: Int) = compose.onNode(hasSetTextAction() and hasText(text(label))).fetchSemanticsNode().config[SemanticsProperties.ContentType]
+
+    @Test
+    fun `a password manager is told what each field holds`() {
+        show { SecureAccountCard(R.string.settings_secure_reason) }
+        node(R.string.auth_password_instead).performClick()
+        assertEquals(ContentType.EmailAddress, hint(R.string.field_email))
+        // Keeping a garden sets a password, so the manager can offer to make one.
+        assertEquals(ContentType.NewPassword, hint(R.string.field_password))
     }
 }

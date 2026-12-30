@@ -24,6 +24,7 @@ import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.Days
 import dev.pcoffline.meadow.data.WeekRule
 import dev.pcoffline.meadow.ui.components.MeadowCard
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.currentLocale
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
@@ -51,7 +52,7 @@ internal fun WeekStartCard() {
     val locale = currentLocale()
     MeadowCard(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.settings_week_start), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_week_start), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
             WeekStartPicker(rule.first) { AppGraph.store.setWeekStart(it) }
             // Only while a change is waiting for the current week to end: otherwise a weekly limit
             // would seem to ignore the choice just made.

@@ -80,7 +80,7 @@ internal fun GardenUnavailable(cause: Throwable) {
         // A guest garden can't be signed back into, so it's only offered with an account.
         if (!anonymous) {
             TextButton(onClick = { action.run { AppGraph.auth.signOut() } }, enabled = !action.busy) {
-                Text(stringResource(R.string.profile_setup_other_account))
+                Text(stringResource(if (action.busy) R.string.settings_signing_out else R.string.profile_setup_other_account))
             }
         }
         ErrorNote(action.error)

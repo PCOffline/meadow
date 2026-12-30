@@ -26,6 +26,7 @@ import dev.pcoffline.meadow.data.Privacy
 import dev.pcoffline.meadow.ui.LocalSnackbar
 import dev.pcoffline.meadow.ui.components.ErrorNote
 import dev.pcoffline.meadow.ui.components.MeadowCard
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.friendlyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +114,7 @@ internal const val PRIVACY_SETTLE_MS = 700L
 @Composable
 internal fun PrivacyCard(choices: PrivacyChoices, onPreview: (() -> Unit)? = null) {
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.settings_privacy_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.settings_privacy_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         PrivacySwitches(choices)
         if (onPreview != null) {
             OutlinedButton(onClick = onPreview, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

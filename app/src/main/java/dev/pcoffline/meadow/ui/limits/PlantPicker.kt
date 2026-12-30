@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.ui.components.BloomFlower
 import dev.pcoffline.meadow.ui.components.MeadowCard
+import dev.pcoffline.meadow.ui.components.asHeading
 import dev.pcoffline.meadow.ui.components.flora.defaultPlace
 import dev.pcoffline.meadow.ui.components.flora.plantsOf
 import dev.pcoffline.meadow.ui.theme.Garden
@@ -40,7 +41,7 @@ internal fun PlantPicker(packageName: String, icon: IconColour?, chosen: Int?, e
     val named = defaultPlace(packageName, Garden.theme, icon)
     val selected = chosen ?: named
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.limit_editor_plant_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp))
+        Text(stringResource(R.string.limit_editor_plant_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading().padding(vertical = 12.dp))
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             plantsOf(Garden.theme).forEachIndexed { place, plant ->
                 val on = place == selected

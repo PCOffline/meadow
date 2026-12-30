@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +55,6 @@ import dev.pcoffline.meadow.enforcement.AppBudget
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import dev.pcoffline.meadow.ui.LocalCelebrate
 import dev.pcoffline.meadow.ui.LocalNow
 import dev.pcoffline.meadow.ui.clockText
 import dev.pcoffline.meadow.ui.components.AppIcon
@@ -78,15 +78,20 @@ private fun cardTitle(request: LimitRequest): String =
     }
 
 @Composable
-fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun RequestCard(
+    request: LimitRequest,
+    myUid: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
     val mine = request.requesterId == myUid
     // A Bumblebee's own copy: theirs to answer while it's waiting.
     val canDecide = !mine && request.status == RequestStatus.PENDING
     var deciding by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val action = rememberAction()
-    val celebrate = LocalCelebrate.current
-    val sentYes = stringResource(R.string.request_sent_yes)
-    val sentNo = stringResource(R.string.request_sent_no)
+    val answers = LocalSentAnswers.current
+    // Settled in another way, such as by another Bumblebee: a failed answer has nothing left to answer.
+    LaunchedEffect(answers, request.id, canDecide) { if (!canDecide) answers.drop(request.id) }
     val withdrawn = stringResource(R.string.request_withdrawn)
     var askingAgain by rememberSaveable { mutableStateOf(false) }
 
@@ -151,11 +156,12 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
         }
         ErrorNote(action.error, Modifier.padding(top = 8.dp))
         if (canDecide) {
+            val sending = answers.isSending(request.id)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { deciding = true }, enabled = !action.busy, modifier = Modifier.weight(1f)) {
+                Button(onClick = { deciding = true }, enabled = !sending, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.request_say_yes))
                 }
-                OutlinedButton(onClick = { deciding = false }, enabled = !action.busy, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { deciding = false }, enabled = !sending, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.request_not_today))
                 }
             }
@@ -185,12 +191,11 @@ fun RequestCard(request: LimitRequest, myUid: String, modifier: Modifier = Modif
             initialOpen = request.open,
         )
     }
-    deciding?.let { approve ->
-        DecideDialog(request, approve, onDismiss = { deciding = null }) { note, minutes ->
+    // It closes at once. SentAnswersHost opens it again if the answer can't be sent.
+    deciding?.takeIf { canDecide }?.let { approve ->
+        DecideDialog(request, approve, onDismiss = { deciding = null }) {
             deciding = null
-            action.run(successMessage = if (approve) sentYes else sentNo, onSuccess = { if (approve) celebrate() }) {
-                AppGraph.requests.decide(request.id, approve, note, minutes)
-            }
+            answers.send(it)
         }
     }
 }
@@ -230,10 +235,19 @@ private fun StatusPill(status: RequestStatus) {
     }
 }
 
+/** The answer to [request], ready to send. One that wasn't sent starts from what the person wrote, with its [error]. */
 @Composable
-private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () -> Unit, onConfirm: (String, Int?) -> Unit) {
-    var note by rememberSaveable { mutableStateOf("") }
-    var minutes by rememberSaveable { mutableIntStateOf(request.minutes) }
+internal fun DecideDialog(
+    request: LimitRequest,
+    approve: Boolean,
+    onDismiss: () -> Unit,
+    error: String? = null,
+    initialNote: String = "",
+    initialMinutes: Int = request.minutes,
+    onConfirm: (Answer) -> Unit,
+) {
+    var note by rememberSaveable { mutableStateOf(initialNote) }
+    var minutes by rememberSaveable { mutableIntStateOf(initialMinutes) }
     val open = request.open
     val timed = request.type == RequestType.EXTRA_TIME || open != null
     AlertDialog(
@@ -246,6 +260,8 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // First, so a failed answer is seen even with the keyboard over the bottom.
+                ErrorNote(error)
                 Text(requestSummary(request).replaceFirstChar { it.uppercase() })
                 open?.let { OpenRules(it) }
                 usageText(request)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -269,7 +285,7 @@ private fun DecideDialog(request: LimitRequest, approve: Boolean, onDismiss: () 
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(note, if (approve && timed) minutes else null) }) {
+            TextButton(onClick = { onConfirm(Answer(request, approve, note, if (approve && timed) minutes else null)) }) {
                 Text(stringResource(if (approve) R.string.request_say_yes else R.string.action_send))
             }
         },

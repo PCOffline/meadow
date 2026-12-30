@@ -68,10 +68,14 @@ private const val CONFIRM_DELAY_SECONDS = 5
  * is required and the button only unlocks after a few seconds.
  */
 @Composable
-fun EmergencyDialog(packageName: String?, appName: String?, onDismiss: () -> Unit) {
+fun EmergencyDialog(
+    packageName: String?,
+    appName: String?,
+    onDismiss: () -> Unit,
+    profileState: ProfileState = AppGraph.sync.profile.collectAsStateWithLifecycle().value,
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val profileState by AppGraph.sync.profile.collectAsStateWithLifecycle()
     val profile = (profileState as? ProfileState.Ready)?.profile
     var onlyThisApp by rememberSaveable { mutableStateOf(packageName != null) }
     var minutes by rememberSaveable { mutableIntStateOf(Emergency.MINUTE_OPTIONS.first()) }
@@ -97,15 +101,19 @@ fun EmergencyDialog(packageName: String?, appName: String?, onDismiss: () -> Uni
                 // First, so a failed unlock is seen even with the keyboard covering the bottom.
                 ErrorNote(action.error)
                 Text(stringResource(R.string.emergency_dialog_body), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    when {
-                        left == null -> stringResource(R.string.emergency_dialog_signed_out)
-                        usedUp -> pluralStringResource(R.plurals.emergency_dialog_used_up, Emergency.ALLOWANCE, Emergency.ALLOWANCE)
-                        else -> pluralStringResource(R.plurals.emergency_dialog_left, left, left, Emergency.ALLOWANCE)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (usedUp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                )
+                val allowance = when {
+                    // Still loading: say nothing rather than that they're signed out.
+                    left == null -> if (profileState == ProfileState.SignedOut) stringResource(R.string.emergency_dialog_signed_out) else null
+                    usedUp -> pluralStringResource(R.plurals.emergency_dialog_used_up, Emergency.ALLOWANCE, Emergency.ALLOWANCE)
+                    else -> pluralStringResource(R.plurals.emergency_dialog_left, left, left, Emergency.ALLOWANCE)
+                }
+                if (allowance != null) {
+                    Text(
+                        allowance,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (usedUp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    )
+                }
                 if (!usedUp) {
                     if (packageName != null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

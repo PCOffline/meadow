@@ -11,12 +11,14 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -175,7 +177,8 @@ class AuthRepository(private val backend: Backend, private val store: LocalStore
 
     /**
      * Stops this phone getting the account's pushes, then signs out. Each step has its own time
-     * limit, so offline the server write can't stop the steps on the phone, and none waits long.
+     * limit, so offline the server write can't stop the steps on the phone. The two that wait for
+     * a server go together, so offline they take one limit, not two.
      */
     suspend fun signOut() {
         val uid = backend.uid
@@ -185,10 +188,14 @@ class AuthRepository(private val backend: Backend, private val store: LocalStore
             runEachBriefly(
                 SIGN_OUT_STEP_TIMEOUT_MS,
                 { installationId = installations.id.await() },
-                // Best effort: offline it may not reach the server. Pushes still sent to this ID
-                // name this account as their recipient, so the app drops them for anyone else.
-                { installationId?.let { backend.account(uid).update("pushIds", FieldValue.arrayRemove(it)).await() } },
-                { FirebaseMessaging.getInstance().unregister().await() },
+                {
+                    together(
+                        // Best effort: offline it may not reach the server. Pushes still sent to this ID
+                        // name this account as their recipient, so the app drops them for anyone else.
+                        { installationId?.let { backend.account(uid).update("pushIds", FieldValue.arrayRemove(it)).await() } },
+                        { FirebaseMessaging.getInstance().unregister().await() },
+                    )
+                },
                 // A fresh ID for whoever signs in next, so pushes still addressed to this one
                 // (if removing it above didn't reach the server) can't reach them.
                 { installations.delete().await() },
@@ -213,4 +220,9 @@ internal suspend fun runEachBriefly(timeoutMs: Long, vararg steps: suspend () ->
     for (step in steps) {
         runCatchingCancellable { withTimeoutOrNull(timeoutMs) { step() } }
     }
+}
+
+/** Runs [steps] at the same time. One that fails doesn't stop the others. */
+internal suspend fun together(vararg steps: suspend () -> Unit) = coroutineScope {
+    for (step in steps) launch { runCatchingCancellable { step() } }
 }

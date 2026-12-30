@@ -209,7 +209,7 @@ private fun TodayCard(minutes: Int?, apps: List<SharedAppUsage>, limits: List<Ap
     val today = Days.today().dayOfWeek.value
     val daily = limits.associate { it.packageName to it.dailyMinutesOn(today) }
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.friend_today), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.friend_today), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         if (minutes != null) {
             Text(stringResource(R.string.friend_screen_time, minutesText(minutes)), style = MaterialTheme.typography.headlineSmall)
         }
@@ -247,7 +247,7 @@ private fun TodayCard(minutes: Int?, apps: List<SharedAppUsage>, limits: List<Ap
 private fun LimitsCard(limits: List<AppLimit>, owner: String, limitMenu: LimitMenuActions?) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     MeadowCard(Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.friend_limits), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.friend_limits), style = MaterialTheme.typography.titleMedium, modifier = Modifier.asHeading())
         limits.forEach { limit ->
             if (limitMenu == null) {
                 LimitRow(limit)
