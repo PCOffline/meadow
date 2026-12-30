@@ -1,6 +1,9 @@
 package dev.pcoffline.meadow.usage
 
 import android.content.Context
+import android.util.AtomicFile
+import androidx.core.util.readText
+import androidx.core.util.writeText
 import dev.pcoffline.meadow.data.Days
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -19,12 +22,13 @@ class UsageHistory(
     private val catalog: AppCatalog,
 ) {
     // Version 1 counted whole weeks and months of old usage as single days; it's dropped, not trusted.
-    private val file = File(context.filesDir, FILE).also { File(context.filesDir, LEGACY_FILE).delete() }
+    private val file = AtomicFile(File(context.filesDir, FILE)).also { File(context.filesDir, LEGACY_FILE).delete() }
     private val cache: MutableMap<String, Map<String, Long>> = load(file)
 
     // The time that limits counted for limited apps, where it was more than the log's (#243).
-    private val countedFile = File(context.filesDir, COUNTED_FILE)
+    private val countedFile = AtomicFile(File(context.filesDir, COUNTED_FILE))
     private val countedDays: MutableMap<String, Map<String, Long>> = load(countedFile)
+    private var countedSavedAt = 0L
 
     @Synchronized
     fun day(date: LocalDate): Map<String, Long>? {
@@ -40,7 +44,7 @@ class UsageHistory(
         if (date.isBefore(today) && usage != null && (readable || usage.isNotEmpty())) {
             cache[key] = usage
             prune(today)
-            save()
+            save(file, cache)
         }
         return usage?.let { withCounted(key, it) }
     }
@@ -58,7 +62,11 @@ class UsageHistory(
         countedDays[key] = after
         val oldest = Days.key(Days.today().minusDays(KEEP_DAYS))
         countedDays.keys.filter { it < oldest }.forEach { countedDays.remove(it) }
-        runCatching { countedFile.writeText(Json.encodeToString<Map<String, Map<String, Long>>>(countedDays)) }
+        // It grows with each measure while an app is open, so it is written once a minute at most.
+        val now = System.currentTimeMillis()
+        if (now - countedSavedAt in 0 until SAVE_EVERY_MS) return
+        countedSavedAt = now
+        save(countedFile, countedDays)
     }
 
     private fun withCounted(key: String, usage: Map<String, Long>): Map<String, Long> =
@@ -96,12 +104,13 @@ class UsageHistory(
         cache.keys.filter { it < oldest }.forEach { cache.remove(it) }
     }
 
-    private fun load(from: File): MutableMap<String, Map<String, Long>> =
+    private fun load(from: AtomicFile): MutableMap<String, Map<String, Long>> =
         runCatching { Json.decodeFromString<Map<String, Map<String, Long>>>(from.readText()).toMutableMap() }
             .getOrDefault(mutableMapOf())
 
-    private fun save() {
-        runCatching { file.writeText(Json.encodeToString<Map<String, Map<String, Long>>>(cache)) }
+    /** All or nothing: stopped half-way, the file keeps what it had. */
+    private fun save(to: AtomicFile, days: Map<String, Map<String, Long>>) {
+        runCatching { to.writeText(Json.encodeToString(days)) }
     }
 
     companion object {
@@ -111,5 +120,6 @@ class UsageHistory(
         const val LEGACY_FILE = "usage_history.json"
         const val COUNTED_FILE = "usage_counted.json"
         private const val CATALOG_FRESH_MS = 60_000L
+        private const val SAVE_EVERY_MS = 60_000L
     }
 }

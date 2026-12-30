@@ -2,11 +2,18 @@ package dev.pcoffline.meadow.enforcement
 
 import java.time.ZonedDateTime
 import dev.pcoffline.meadow.data.OpenTime
+import android.app.AppOpsManager
 import android.app.Application
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.AppLimit
@@ -234,6 +241,49 @@ class EngineBudgetsTest {
         assertTrue(budget.outsideHours)
         assertEquals(20 * 60_000L, budget.outsideHoursAllowanceMs)
         assertEquals(20 * 60_000L, budget.remainingMs)
+    }
+
+    @Test
+    fun `extra time asked before midnight and answered after it counts today, for hours and for a cap`() {
+        val yesterday = Days.key(today.minusDays(1))
+        val never = Schedule((1..7).associateWith { emptyList<TimeWindow>() })
+        val cap = TimeCap((1..7).toList(), 0, 1440, 10)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 0, schedule = never), AppLimit("com.other", "Other", 0, 0, caps = listOf(cap))))
+        val answered = System.currentTimeMillis()
+        store.setGrants(
+            listOf(
+                Grant("g1", APP, 20, yesterday, atMillis = answered, reasons = listOf(RestReason.HOURS)),
+                Grant("g2", "com.other", 5, yesterday, atMillis = answered, reasons = listOf(RestReason.CAP), capFrom = 0, capTo = 1440),
+                // Answered yesterday too: it is over.
+                Grant("g3", APP, 40, yesterday, atMillis = Days.startMillis(today) - 60_000, reasons = listOf(RestReason.HOURS)),
+                Grant("g4", "com.other", 40, yesterday, atMillis = Days.startMillis(today) - 60_000, reasons = listOf(RestReason.CAP), capFrom = 0, capTo = 1440),
+            ),
+        )
+        val (hours, capped) = engine().budgets(forceRefresh = true)
+        assertEquals(20 * 60_000L, hours.outsideHoursAllowanceMs)
+        assertEquals(15 * 60_000L, capped.capRemainingMs)
+    }
+
+    @Test
+    fun `the week so far is read again once usage access is on`() {
+        val yesterday = today.minusDays(1)
+        store.setWeekStart(yesterday.dayOfWeek)
+        store.setLimits(listOf(AppLimit(APP, "Pebbles", 0, 300)))
+        val pm = shadowOf(app.packageManager)
+        pm.installPackage(PackageInfo().apply { packageName = APP; applicationInfo = ApplicationInfo().apply { packageName = APP } })
+        val main = ComponentName(APP, "$APP.Main")
+        pm.addActivityIfNotPresent(main)
+        pm.addIntentFilterForActivity(main, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        val noon = Days.startMillis(yesterday) + 12 * 60 * 60_000L
+        val usm = shadowOf(app.getSystemService(UsageStatsManager::class.java))
+        usm.addEvent(APP, noon, UsageEvents.Event.ACTIVITY_RESUMED)
+        usm.addEvent(APP, noon + 10 * 60_000L, UsageEvents.Event.ACTIVITY_PAUSED)
+        val access = shadowOf(app.getSystemService(AppOpsManager::class.java))
+        access.setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName, AppOpsManager.MODE_IGNORED)
+        assertEquals(0L, engine().budget(APP, forceRefresh = true)!!.usedWeekMs)
+
+        access.setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName, AppOpsManager.MODE_ALLOWED)
+        assertEquals(10 * 60_000L, engine.budget(APP, forceRefresh = true)!!.usedWeekMs)
     }
 
     @Test

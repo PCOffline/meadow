@@ -9,7 +9,9 @@ import android.content.Context
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.pcoffline.meadow.data.Breaks
 import dev.pcoffline.meadow.data.Days
+import dev.pcoffline.meadow.enforcement.BreakClock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -68,6 +70,20 @@ class UsageTrackerTest {
         val stretchStart = System.currentTimeMillis() - hour
         usm.addEvent("com.example.feed", stretchStart - 4 * hour, UsageEvents.Event.ACTIVITY_RESUMED)
         assertEquals(mapOf("com.example.feed" to hour), tracker.usageBetween(stretchStart, stretchStart + hour))
+    }
+
+    @Test
+    fun `the visits around a day reach back past the longest use and break before it`() {
+        // Used from 4 to 3.5 hours before midnight, then a break of 8 hours: it goes on past midnight.
+        val now = System.currentTimeMillis()
+        val dayStart = now - hour
+        usm.addEvent("com.example.feed", dayStart - 4 * hour, UsageEvents.Event.ACTIVITY_RESUMED)
+        usm.addEvent("com.example.feed", dayStart - 4 * hour + hour / 2, UsageEvents.Event.ACTIVITY_PAUSED)
+        usm.addEvent("com.example.feed", dayStart - 4 * hour + hour / 2, UsageEvents.Event.ACTIVITY_STOPPED)
+        val visits = tracker.visibleVisitsAround(dayStart, now)["com.example.feed"].orEmpty()
+        assertEquals(hour / 2, visits.sumOf { it.end - it.start })
+        val state = BreakClock.state(Breaks(30, 480), visits, emptyList(), now)
+        assertEquals(dayStart - 4 * hour + hour / 2 + 8 * hour, state.breakUntil)
     }
 
     @Test

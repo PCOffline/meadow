@@ -30,7 +30,7 @@ internal class OpenAt(private val read: (from: Long, to: Long) -> List<ScreenEve
     }
 
     companion object {
-        /** How much further back to look: with the tracker's 3 hours, a whole day. */
+        /** How much further back to look: with the hours that the tracker reads before a day, a whole day or more. */
         const val LONGER_MS = 21 * 60 * 60_000L
 
         /** A stretch whose end is this close to now ends now. */

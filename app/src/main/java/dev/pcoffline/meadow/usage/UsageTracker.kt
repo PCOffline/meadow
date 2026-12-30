@@ -7,6 +7,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import dev.pcoffline.meadow.data.Breaks
 
 /** Reads the system usage log; the arithmetic lives in [ForegroundTime]. */
 class UsageTracker(private val context: Context) {
@@ -82,12 +83,12 @@ class UsageTracker(private val context: Context) {
         return ForegroundTime.visibleTotals(events(start - LOOKBACK_MS, clippedEnd, now), start, clippedEnd, STOPS_LOGGED)
     }
 
-    /** Each app's visible stretches from [LOOKBACK_MS] before [dayStart] to [end], as [visibleBetween] counts them. */
+    /** Each app's visible stretches from [Breaks.LOOKBACK_MS] before [dayStart] to [end], as [visibleBetween] counts them. */
     fun visibleVisitsAround(dayStart: Long, end: Long): Map<String, List<Visit>> {
         if (!hasPermission() || end <= dayStart) return emptyMap()
         val now = System.currentTimeMillis()
         val clippedEnd = minOf(end, now)
-        val from = dayStart - LOOKBACK_MS
+        val from = dayStart - Breaks.LOOKBACK_MS
         return ForegroundTime.visibleVisits(events(from, clippedEnd, now), from, clippedEnd, STOPS_LOGGED)
     }
 

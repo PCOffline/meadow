@@ -55,14 +55,14 @@ class MeadowNotificationListener : NotificationListenerService() {
 
     /** Hides what every resting app is showing right now. */
     fun sweep(only: String? = null) {
-        val active = runCatching { activeNotifications }.getOrNull() ?: return
-        val restingNow = HashMap<String, Boolean>()
-        for (sbn in active) {
-            val pkg = sbn.packageName
-            if (pkg == packageName || (only != null && pkg != only)) continue
-            if (restingNow.getOrPut(pkg) { pkg == only || resting(pkg) }) quiet(sbn)
+        val apps = if (only != null) setOf(only) else {
+            AppGraph.store.limits.value.map { it.packageName }.filterTo(HashSet()) { !Sites.isSite(it) && resting(it) }
         }
-        pauseMedia(this, if (only != null) setOf(only) else restingNow.filterValues { it }.keys)
+        // This runs each minute. Android copies every notification to answer, so ask only for a resting app.
+        if (apps.isEmpty()) return
+        val active = runCatching { activeNotifications }.getOrNull() ?: return
+        active.filter { it.packageName in apps && it.packageName != packageName }.forEach(::quiet)
+        pauseMedia(this, apps)
     }
 
     private fun quiet(sbn: StatusBarNotification) {
@@ -102,7 +102,8 @@ class MeadowNotificationListener : NotificationListenerService() {
 
         /**
          * Ends a resting app's process once it is in the background, so nothing it left behind
-         * (a floating window, a player) keeps running. Android only lets this stop background apps.
+         * (a floating window, a player) keeps running. From Android 14 on, Android ignores this for
+         * other apps, and hiding notifications and pausing media is what keeps the app quiet.
          */
         fun stopInBackground(context: Context, pkg: String) {
             // A website has no process of its own (its browser is more than the site), and its

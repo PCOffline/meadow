@@ -339,7 +339,8 @@ class LimitEngine(
                 }
             }
             earlierThisWeek = totals
-            weekMeasuredFor = key
+            // Without usage access the days read as empty. Once it is on, they are read again.
+            if (tracker.hasPermission()) weekMeasuredFor = key
         }
         val extra = foregroundExtra()
         val emergency = store.emergency.value
@@ -364,7 +365,8 @@ class LimitEngine(
             // Each grant raises only the limits it is for (#254).
             val todays = grants.filter { it.packageName == pkg && it.dayKey == key }
             val bonusToday = todays.bonus(RestReason.DAY)
-            val bonusHours = todays.bonus(RestReason.HOURS)
+            // An answer after midnight to a request from before it counts for the day of the answer.
+            val bonusHours = grants.filter { it.packageName == pkg && (it.dayKey == key || it.atMillis >= todayStart) }.bonus(RestReason.HOURS)
             val schedule = limit.schedule
             val outside = schedule != null && !schedule.allows(now)
             AppBudget(
@@ -389,7 +391,7 @@ class LimitEngine(
                 untilDayEndsMs = Days.startMillis(today.plusDays(1)) - nowMillis,
                 untilWeekEndsMs = Days.startMillis(nextWeek) - nowMillis,
                 grantedTodayMinutes = todays.sumOf { it.minutes },
-            ).withCaps(limit, dayOfWeek, minuteNow, now, todays, if (pkg == foregroundPackage && !site) extra else 0L)
+            ).withCaps(limit, dayOfWeek, minuteNow, now, grants.filter { it.packageName == pkg }, if (pkg == foregroundPackage && !site) extra else 0L)
                 .withBreaks(limit, grants, nowMillis, todayStart, if (pkg == foregroundPackage && !site) extra else 0L)
                 .withHoursAfterRest(now)
                 .withOpenTime(grants, now, todayStart, if (pkg == foregroundPackage && !site) extra else 0L)
@@ -397,8 +399,9 @@ class LimitEngine(
     }
 
     /**
-     * Breaks (#215): where the use in a row stands, from the app's visits since 3 hours before
-     * today (read with today's usage), and the extra time granted. A website's visits are its own.
+     * Breaks (#215): where the use in a row stands, from the app's visits since
+     * [Breaks.LOOKBACK_MS] before today (read with today's usage), and the extra time granted. A
+     * website's visits are its own.
      */
     private fun AppBudget.withBreaks(limit: AppLimit, grants: List<Grant>, nowMillis: Long, todayStart: Long, extra: Long): AppBudget {
         val breaks = limit.breaks ?: return this
@@ -409,9 +412,9 @@ class LimitEngine(
     private fun AppBudget.withBreakState(state: BreakState?): AppBudget =
         copy(breakLeftMs = state?.leftMs, breakUntilMillis = state?.breakUntil ?: 0L, useStartedAt = state?.useStartedAt ?: 0L)
 
-    /** [pkg]'s visits since 3 hours before today, up to now. */
+    /** [pkg]'s visits since [Breaks.LOOKBACK_MS] before today, up to now. */
     private fun visitsOf(pkg: String, nowMillis: Long, todayStart: Long, extra: Long): List<Visit> {
-        if (Sites.isSite(pkg)) return sites.visitsSince(pkg, todayStart - BREAK_LOOKBACK_MS)
+        if (Sites.isSite(pkg)) return sites.visitsSince(pkg, todayStart - Breaks.LOOKBACK_MS)
         val measured = visitsIn(todayStart)[pkg].orEmpty()
         // The time on screen since usage was last measured goes on the last visit, or makes one.
         return if (extra <= 0L) measured
@@ -457,7 +460,7 @@ class LimitEngine(
     private var visits: Map<String, List<Visit>> = emptyMap()
     private var visitsMeasuredAt = 0L
 
-    /** Each app's visits since 3 hours before [todayStart], measured with usage and cached alongside it. */
+    /** Each app's visits since [Breaks.LOOKBACK_MS] before [todayStart], measured with usage and cached alongside it. */
     private fun visitsIn(todayStart: Long): Map<String, List<Visit>> {
         if (visitsMeasuredAt != measuredAt) {
             visits = tracker.visibleVisitsAround(todayStart, measuredAt)
@@ -467,8 +470,9 @@ class LimitEngine(
     }
 
     /**
-     * The cap on now that decides ([decidingCap]), with the day's extra time for it on top
-     * ([grants]: today's). A cap past midnight counts use from its start the day before.
+     * The cap on now that decides ([decidingCap]), with the extra time for it on top (from [grants]:
+     * today's, and those given since it started). A cap past midnight counts use from its start the
+     * day before.
      */
     private fun AppBudget.withCaps(limit: AppLimit, dayOfWeek: Int, minuteNow: Int, now: ZonedDateTime, grants: List<Grant>, extra: Long): AppBudget {
         val today = now.toLocalDate()
@@ -480,7 +484,8 @@ class LimitEngine(
             val to = TimeWindow.edge(day, cap.to, now.zone).toInstant().toEpochMilli()
             val used = usageIn(listOf(from to to), pkg) + extra
             // A grant for a cap names its hours; one from before reasons is for each cap.
-            val bonus = grants.filter { it.capFrom == null || (it.capFrom == cap.from && it.capTo == cap.to) }.bonus(RestReason.CAP)
+            val given = grants.filter { it.dayKey == Days.key(today) || it.atMillis >= from }
+            val bonus = given.filter { it.capFrom == null || (it.capFrom == cap.from && it.capTo == cap.to) }.bonus(RestReason.CAP)
             CapOn(cap, to, (cap.minutes + bonus) * AppBudget.MINUTE - used)
         }
         val (cap, endsAt, left) = decidingCap(caps)
@@ -560,8 +565,6 @@ class LimitEngine(
     companion object {
         const val REFRESH_MS = 20_000L
 
-        /** How far before today a website's visits count for its breaks, as an app's do. */
-        private const val BREAK_LOOKBACK_MS = 3 * 60 * 60_000L
         const val FORCED_REFRESH_MS = 1_000L
 
         /** [pkg]'s grants that can end a break (#254), as when each was granted and how long it is. A grant's time is known once stored. */

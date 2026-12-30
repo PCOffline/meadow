@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.app.Application
 import android.content.Context
 import android.os.Process
+import android.util.AtomicFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pcoffline.meadow.data.Days
@@ -81,6 +82,24 @@ class UsageHistoryTest {
         assertEquals(mapOf("com.example.game" to 1_800_000L, "com.example.feed" to 600_000L), history().day(day))
         // The log's own count is kept as it was.
         assertTrue(stored().contains("\"com.example.game\":300000"))
+    }
+
+    @Test
+    fun `the time that limits counted is written once a minute at most, and shows at once`() {
+        val today = Days.today()
+        val history = history()
+        history.counted(today, mapOf("com.example.game" to 60_000L))
+        history.counted(today, mapOf("com.example.game" to 80_000L))
+        assertEquals(80_000L, history.day(today)!!["com.example.game"])
+        assertTrue(File(context.filesDir, UsageHistory.COUNTED_FILE).readText().contains("60000"))
+    }
+
+    @Test
+    fun `a write that was cut short leaves what was there`() {
+        val day = Days.today().minusDays(2)
+        history().counted(day, mapOf("com.example.game" to 1_800_000L))
+        AtomicFile(File(context.filesDir, UsageHistory.COUNTED_FILE)).startWrite().use { it.write("{\"cut".toByteArray()) }
+        assertEquals(1_800_000L, history().day(day)!!["com.example.game"])
     }
 
     @Test

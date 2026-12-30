@@ -471,12 +471,12 @@ describe("limit presets", () => {
     await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 0, weeklyMinutes: 0, caps: [] } })));
     await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 5000, weeklyMinutes: 0 } })));
     await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 30, weeklyMinutes: 0, breakAfterMinutes: 30 } })));
-    const day = Array.from({ length: 7 }, (_, i) => ({ from: i * 60, to: i * 60 + 30 }));
+    const day = Array.from({ length: 9 }, (_, i) => ({ from: i * 60, to: i * 60 + 30 }));
     await assertFails(setDoc(ref, preset({ limit: { dailyMinutes: 0, weeklyMinutes: 0, schedule: { 1: day } } })));
     await assertSucceeds(setDoc(ref, preset({
       name: "x".repeat(30),
       limit: {
-        dailyMinutes: 0, weeklyMinutes: 300, schedule: { 1: day.slice(0, 6) }, dayMinutes: { 6: 120 },
+        dailyMinutes: 0, weeklyMinutes: 300, schedule: { 1: day.slice(0, 8) }, dayMinutes: { 6: 120 },
         caps: [{ days: [1, 2, 3, 4, 5], from: 1320, to: 1560, minutes: 30 }], breakAfterMinutes: 45, breakMinutes: 15,
       },
     })));
@@ -609,9 +609,9 @@ describe("chats", () => {
     await assertFails(addDoc(messages, { ...card, limit: { ...limit, dailyMinutes: 0, caps: [] } }));
     await assertFails(addDoc(messages, { ...card, limit: { ...limit, dailyMinutes: 0, dayMinutes: { 6: 0 } } }));
     await assertSucceeds(addDoc(messages, { ...card, limit: { ...limit, dailyMinutes: 0, dayMinutes: { 6: 60 } } }));
-    const day = Array.from({ length: 7 }, (_, i) => ({ from: i * 60, to: i * 60 + 30 }));
+    const day = Array.from({ length: 9 }, (_, i) => ({ from: i * 60, to: i * 60 + 30 }));
     await assertFails(addDoc(messages, { ...card, limit: { ...limit, schedule: { 1: day } } }));
-    await assertSucceeds(addDoc(messages, { ...card, limit: { ...limit, schedule: { 1: day.slice(0, 6) } } }));
+    await assertSucceeds(addDoc(messages, { ...card, limit: { ...limit, schedule: { 1: day.slice(0, 8) } } }));
     await assertFails(addDoc(messages, { ...card, senderId: "bee" }));
     await assertFails(addDoc(collection(as("stranger"), "chats/bee_sam/messages"), { ...card, senderId: "stranger" }));
   });

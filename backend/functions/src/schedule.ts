@@ -164,10 +164,13 @@ function dailyOn(rules: LimitRules, day: Day): number {
 /** 0 means no limit, so anything is at least as strict as 0. */
 const minutesStricter = (old: number, next: number) => old === 0 || (next > 0 && next <= old);
 
-/** Whether [next] still holds back no less than [cap] did on [day]. */
+/**
+ * Whether [next] still holds back no less than [cap] did on [day]. A daily limit starts again at
+ * midnight, so it can't stand in for a cap that goes past it.
+ */
 function capKept(cap: Cap, day: number, next: LimitRules): boolean {
   const daily = dailyOn(next, String(day) as Day);
-  if (daily > 0 && daily <= cap.minutes) return true;
+  if (cap.to <= MINUTES_IN_DAY && daily > 0 && daily <= cap.minutes) return true;
   return (next.caps ?? []).some((c) => c.days.includes(day) && c.from <= cap.from && cap.to <= c.to && c.minutes <= cap.minutes);
 }
 

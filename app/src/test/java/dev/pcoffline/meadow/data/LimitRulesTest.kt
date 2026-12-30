@@ -40,6 +40,25 @@ class LimitRulesTest {
     }
 
     @Test
+    fun `a daily limit can't stand in for a cap past midnight, as it starts again at midnight`() {
+        val night = TimeCap(listOf(5, 6), 1320, 1560, 30)
+        assertTrue(LimitRules.isLooser(limit(0, caps = listOf(night)), limit(0, mapOf(5 to 30, 6 to 30))))
+        assertTrue(LimitRules.isLooser(limit(0, caps = listOf(night)), limit(30)))
+        assertFalse(LimitRules.isLooser(limit(0, caps = listOf(night)), limit(30, caps = listOf(night))))
+        assertFalse(LimitRules.isLooser(limit(0, caps = listOf(night.copy(to = 1440))), limit(30)))
+    }
+
+    @Test
+    fun `a higher everyday limit that no day uses goes through the backend`() {
+        val eachDay = (1..7).associateWith { 20 }
+        assertFalse(LimitRules.isLooser(limit(30, eachDay), limit(60, eachDay)))
+        assertTrue(LimitRules.needsBackend(limit(30, eachDay), limit(60, eachDay)))
+        assertTrue(LimitRules.needsBackend(limit(30, eachDay), limit(0, eachDay)))
+        assertFalse(LimitRules.needsBackend(limit(30, eachDay), limit(20, eachDay)))
+        assertTrue(LimitRules.needsBackend(limit(30), limit(30, caps = listOf(cap))))
+    }
+
+    @Test
     fun `only hours, days' own limits and caps need the backend to compare`() {
         assertTrue(limit(30, mapOf(6 to 60), listOf(cap)).sameUncomparable(limit(20, mapOf(6 to 60), listOf(cap))))
         assertFalse(limit(30, mapOf(6 to 60)).sameUncomparable(limit(30, mapOf(6 to 50))))

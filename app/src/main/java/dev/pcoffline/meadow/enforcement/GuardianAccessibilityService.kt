@@ -55,6 +55,7 @@ class GuardianAccessibilityService : AccessibilityService() {
     /** The strict-mode read of the screen in progress, and a screen to read once it ends. */
     private var strictJob: Job? = null
     private var strictRecheck: String? = null
+    private var strictLater: Job? = null
     private val activityCache = LruCache<String, Boolean>(256)
 
     /** Limited apps on screen besides the main one: the other split-screen half, a floating window. */
@@ -459,7 +460,17 @@ class GuardianAccessibilityService : AccessibilityService() {
 
     private fun checkStrict(pkg: String, force: Boolean) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastStrictCheck < 700) return
+        val wait = STRICT_CHECK_EVERY_MS - (now - lastStrictCheck)
+        if (!force && wait in 1..STRICT_CHECK_EVERY_MS) {
+            // Too soon after the last read. The screen may not change again, so it is read once the wait ends.
+            if (strictLater?.isActive != true) {
+                strictLater = scope.launch {
+                    delay(wait)
+                    withContext(Dispatchers.Main) { if (AppGraph.store.strictMode.value) checkStrict(pkg, force = true) }
+                }
+            }
+            return
+        }
         if (strictJob?.isActive == true) {
             // One read at a time; the screen is read again as soon as this one ends.
             strictRecheck = pkg
@@ -487,19 +498,32 @@ class GuardianAccessibilityService : AccessibilityService() {
     /** Whether the active window shows one of the screens strict mode keeps out of reach. */
     private fun readsAsGuarded(pkg: String): Boolean {
         val root = rootInActiveWindow ?: return false
+        // By now another app can be in front: only a guarded screen is read.
+        val shown = root.packageName?.toString() ?: pkg
+        if (shown !in GUARDED_SYSTEM_PACKAGES) return false
         val text = StringBuilder()
         collectText(root, text, IntArray(1) { 600 })
         val screen = text.toString().lowercase()
-        return StrictModeRules.shouldBlock(pkg, screen, appLabel = getString(R.string.app_name).lowercase(), localWords = settingsWords)
+        return StrictModeRules.shouldBlock(
+            shown, screen, appLabel = getString(R.string.app_name).lowercase(), localWords = settingsWords, localClockWords = settingsClockWords,
+        )
     }
 
     /** Settings' own words for "Force stop", "Uninstall" and so on, in the phone's language. */
     private val settingsWords: List<String> by lazy {
-        val res = runCatching { packageManager.getResourcesForApplication(SETTINGS) }.getOrNull() ?: return@lazy emptyList()
-        SETTINGS_STRINGS.mapNotNull { name ->
+        // Some name the service they are about, such as "Use Meadow garden keeper".
+        settingsTexts(SETTINGS_STRINGS) + settingsTexts(SETTINGS_SERVICE_STRINGS, getString(R.string.accessibility_label))
+    }
+
+    /** Settings' own words for a clock that the phone sets by itself, in the phone's language. */
+    private val settingsClockWords: List<String> by lazy { settingsTexts(SETTINGS_CLOCK_STRINGS) }
+
+    private fun settingsTexts(names: List<String>, vararg args: Any): List<String> {
+        val res = runCatching { packageManager.getResourcesForApplication(SETTINGS) }.getOrNull() ?: return emptyList()
+        return names.mapNotNull { name ->
             @Suppress("DiscouragedApi") // Another app's resources can only be found by name.
             val id = res.getIdentifier(name, "string", SETTINGS)
-            if (id == 0) null else runCatching { res.getString(id).lowercase().trim() }.getOrNull()?.takeIf { it.length > 2 }
+            if (id == 0) null else runCatching { res.getString(id, *args).lowercase().trim() }.getOrNull()?.takeIf { it.length > 2 }
         }
     }
 
@@ -548,7 +572,15 @@ class GuardianAccessibilityService : AccessibilityService() {
         private const val WINDOW_SCAN_MS = 1_000L
         private const val SITE_CHECK_MS = 500L
         private const val SITE_READ_RETRIES = 4
-        private val SETTINGS_STRINGS = listOf("force_stop", "uninstall_text", "clear_user_data_text", "disable_text")
+        /** While a guarded screen changes, how often it is read. */
+        private const val STRICT_CHECK_EVERY_MS = 700L
+
+        private val SETTINGS_STRINGS =
+            listOf("force_stop", "uninstall_text", "clear_user_data_text", "disable_text", "permit_usage_access", "usage_access")
+        private val SETTINGS_SERVICE_STRINGS = listOf("accessibility_service_primary_switch_title", "disable_service_title")
+
+        // Only this one is long enough to know the screen by: the others there are "Date" and "Time".
+        private val SETTINGS_CLOCK_STRINGS = listOf("date_time_auto")
 
         val GUARDED_SYSTEM_PACKAGES = setOf(
             "com.android.settings",
@@ -577,9 +609,15 @@ object StrictModeRules {
     )
     private val clockKeywords = listOf("set time", "set date", "automatic date", "use network-provided time")
 
-    /** [localWords] are the same dangers in the phone's language, read from the Settings app. */
-    fun shouldBlock(pkg: String, screenText: String, appLabel: String, localWords: List<String> = emptyList()): Boolean {
-        if (clockKeywords.any { it in screenText } && pkg.contains("settings")) return true
+    /** [localWords] and [localClockWords] are the same dangers in the phone's language, read from the Settings app. */
+    fun shouldBlock(
+        pkg: String,
+        screenText: String,
+        appLabel: String,
+        localWords: List<String> = emptyList(),
+        localClockWords: List<String> = emptyList(),
+    ): Boolean {
+        if (pkg.contains("settings") && (clockKeywords + localClockWords).any { it in screenText }) return true
         if (appLabel !in screenText) return false
         return dangerousNearApp.any { it in screenText } || localWords.any { it in screenText }
     }

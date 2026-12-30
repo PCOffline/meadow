@@ -94,16 +94,23 @@ class StrictModeCheckTest {
         shadow.setRootInActiveWindow(screen("Network & internet"))
         service.onAccessibilityEvent(contentChanged(SETTINGS))
         settle()
-        // Within the moment after a read, a change is passed over.
+        // Within the moment after a read, a change waits. No other change comes, and it is still read.
         shadow.setRootInActiveWindow(screen("Meadow", "Force stop"))
         service.onAccessibilityEvent(contentChanged(SETTINGS))
-        settle()
+        service.onAccessibilityEvent(contentChanged(SETTINGS))
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(emptyList<Int>(), shadow.globalActionsPerformed)
 
-        Thread.sleep(800)
-        service.onAccessibilityEvent(contentChanged(SETTINGS))
         settle()
         assertEquals(LEFT, shadow.globalActionsPerformed)
+    }
+
+    @Test
+    fun `an app that came to the front before the read is not read`() {
+        shadow.setRootInActiveWindow(screen("Meadow", "Force stop").apply { packageName = "com.example.notes" })
+        service.onAccessibilityEvent(event(SETTINGS))
+        settle()
+        assertEquals(emptyList<Int>(), shadow.globalActionsPerformed)
     }
 
     @Test

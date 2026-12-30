@@ -29,6 +29,12 @@ class SiteClock(context: Context, private val now: () -> Long = System::currentT
     init {
         // A visit Meadow was stopped in the middle of counts up to when it was last seen.
         read<SiteSession>(KEY_OPEN)?.let { close(it) }
+        // Old visits go also when no limited site is visited any more.
+        val kept = recent(sessions)
+        if (kept.size < sessions.size) {
+            sessions = kept
+            prefs.edit { putString(KEY, json.encodeToString(sessions)) }
+        }
     }
 
     private inline fun <reified T> read(key: String): T? =
@@ -98,10 +104,13 @@ class SiteClock(context: Context, private val now: () -> Long = System::currentT
         prefs.edit { clear() }
     }
 
-    private fun close(session: SiteSession) {
+    private fun recent(visits: List<SiteSession>): List<SiteSession> {
         val oldest = now() - KEEP_DAYS * DAY_MS
-        if (session.end > session.start) sessions = sessions + session
-        sessions = sessions.filter { it.end > oldest }
+        return visits.filter { it.end > oldest }
+    }
+
+    private fun close(session: SiteSession) {
+        sessions = recent(if (session.end > session.start) sessions + session else sessions)
         prefs.edit {
             putString(KEY, json.encodeToString(sessions))
             remove(KEY_OPEN)

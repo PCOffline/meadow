@@ -58,6 +58,14 @@ test("a cap is kept by a tighter cap over at least its hours, or a daily limit n
   assert.equal(isLimitStricter(limit(60, { caps: [cap] }), limit(60, { dayMinutes: { "1": 30, "2": 30, "3": 30, "4": 30, "5": 30 } })), true);
 });
 
+test("a daily limit can't stand in for a cap past midnight, as it starts again at midnight", () => {
+  const night = { days: [5, 6], from: 1320, to: 1560, minutes: 30 };
+  assert.equal(isLimitStricter(limit(0, { caps: [night] }), limit(0, { dayMinutes: { "5": 30, "6": 30 } })), false, "Sunday's first hours would be free");
+  assert.equal(isLimitStricter(limit(0, { caps: [night] }), limit(30)), false, "30m before midnight and 30m after");
+  assert.equal(isLimitStricter(limit(0, { caps: [night] }), limit(30, { caps: [night] })), true);
+  assert.equal(isLimitStricter(limit(0, { caps: [{ ...night, to: 1440 }] }), limit(30)), true, "a cap that ends at midnight is within one day");
+});
+
 test("the week and the hours still count", () => {
   assert.equal(isLimitStricter({ dailyMinutes: 0, weeklyMinutes: 300 }, { dailyMinutes: 0, weeklyMinutes: 400 }), false);
   assert.equal(isLimitStricter(limit(30, { schedule: every(600, 960) }), limit(30)), false);

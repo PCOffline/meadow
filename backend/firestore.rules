@@ -128,7 +128,7 @@ service cloud.firestore {
 
     // A day's allowed hours on a card or a preset: a short list (rules can't look inside each window).
     function shortDay(s, day) {
-      return !(day in s) || (s[day] is list && s[day].size() <= 6);
+      return !(day in s) || (s[day] is list && s[day].size() <= 8);
     }
     function boundedSchedule(s) {
       return s == null || (shortDay(s, '1') && shortDay(s, '2') && shortDay(s, '3') && shortDay(s, '4')
@@ -315,7 +315,7 @@ service cloud.firestore {
     }
 
     // A chat picture about to be uploaded: its sender notes it first, as storage.rules requires,
-    // so the backend can delete it if no message ever sends it. Its id is its path with "|" for
+    // so the backend can delete it if no message ever sends it. Its id is its path with "~" for
     // "/". Only the backend reads, changes or deletes these.
     match /chatUploads/{id} {
       function picture() { return request.resource.data.path; }

@@ -51,6 +51,18 @@ class SiteClockTest {
     }
 
     @Test
+    fun `old visits go when Meadow starts, also when no site is visited any more`() {
+        val start = clock
+        watch(newClock(), yt, 60)
+        newClock()
+        val later = clock
+        clock += (SiteClock.KEEP_DAYS + 1) * 24 * 60 * 60_000L
+        newClock()
+        clock = later
+        assertEquals(emptyMap<String, Long>(), newClock().usageBetween(start, later))
+    }
+
+    @Test
     fun `a long silence ends the visit where it was last seen`() {
         val sites = newClock()
         val start = clock

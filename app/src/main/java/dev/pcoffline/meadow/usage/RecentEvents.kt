@@ -28,21 +28,21 @@ internal class RecentEvents(private val read: (from: Long, to: Long) -> List<Scr
         if (from >= this.from && to <= until) return events.filter { it.time >= from && it.time < to }
         // Only a stretch that ends about now, and isn't much longer than a day, is kept.
         if (to < now - ENDS_NOW_MS || to - from > LONGEST_MS) return null
-        if (from == this.from && now - wholeReadAt in 0 until WHOLE_EVERY_MS) {
-            // The same stretch, a little later: only what is new. The log can gain an event a
-            // moment after it happened, so the last few seconds are read again.
+        if (from >= this.from && now - wholeReadAt in 0 until WHOLE_EVERY_MS) {
+            // The same stretch, or one that starts inside it, a little later: only what is new. The
+            // log can gain an event a moment after it happened, so the last few seconds are read again.
             val again = until - OVERLAP_MS
             while (events.isNotEmpty() && events.last().time >= again) events.removeAt(events.lastIndex)
             events.addAll(read(again, to))
         } else {
-            // Another stretch (a new day), or time to read it whole again, in case the log gained
+            // A stretch that starts earlier, or time to read it whole again, in case the log gained
             // an older event since.
             events = ArrayList(read(from, to))
             this.from = from
             wholeReadAt = now
         }
         until = to
-        return ArrayList(events)
+        return events.filterTo(ArrayList()) { it.time >= from }
     }
 
     private fun forget() {
@@ -62,7 +62,7 @@ internal class RecentEvents(private val read: (from: Long, to: Long) -> List<Scr
         /** A stretch "ends now" when it ends within this of now. */
         const val ENDS_NOW_MS = 60_000L
 
-        /** The longest stretch that is kept: a day, with what is read before it, and room to spare. */
-        const val LONGEST_MS = 30 * 60 * 60_000L
+        /** The longest stretch that is kept: a day, with what breaks read before it, and room to spare. */
+        const val LONGEST_MS = 40 * 60 * 60_000L
     }
 }
