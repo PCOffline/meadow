@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -26,6 +27,9 @@ import dev.pcoffline.meadow.data.ChatPicture
 import dev.pcoffline.meadow.data.MessageKind
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.chat.ChatContent
+import dev.pcoffline.meadow.ui.theme.DarkMode
+import dev.pcoffline.meadow.ui.theme.GardenTheme
+import dev.pcoffline.meadow.ui.theme.MeadowTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,11 +50,29 @@ class ChatPicturesTest : ScreenTest() {
         val photo = File(app.cacheDir, "photo.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         val messages = listOf(picture("p1", DemoGarden.maya.uid, "chats/c/maya/aaaaaaaa.jpg"))
         show { ChatContent(DemoGarden.robin, DemoGarden.chat, messages, pictureFile = { photo }) }
-        val description = text(R.string.chat_picture_photo)
+        val description = text(R.string.chat_message_theirs, DemoGarden.maya.displayName, text(R.string.chat_picture_photo))
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
         assertAccessible()
 
         compose.onNodeWithContentDescription(description).performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_close)).performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_close)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an open picture stays open when the phone turns`() {
+        val photo = File(app.cacheDir, "photo.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val messages = listOf(picture("p1", DemoGarden.robin.uid, "chats/c/robin/aaaaaaaa.jpg"))
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            MeadowTheme(GardenTheme.MEADOW, DarkMode.LIGHT) {
+                AppBackground { ChatContent(DemoGarden.robin, DemoGarden.chat, messages, pictureFile = { photo }) }
+            }
+        }
+        val description = text(R.string.chat_message_mine, text(R.string.chat_picture_photo))
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(description).performClick()
+        restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithContentDescription(text(R.string.action_close)).performClick()
         compose.onNodeWithContentDescription(text(R.string.action_close)).assertDoesNotExist()
     }

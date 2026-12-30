@@ -22,9 +22,9 @@ class ChatKeysTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     /** A backup in memory, as Block Store would keep it. */
-    private class Backup(var failing: Boolean = false) : KeyBackup {
+    private class Backup(var failing: Boolean = false, var failedReads: Int = 0) : KeyBackup {
         val keys = mutableMapOf<String, ByteArray>()
-        override suspend fun load(uid: String): ByteArray? = if (failing) error("No Play services") else keys[uid]
+        override suspend fun load(uid: String): ByteArray? = if (failing || failedReads-- > 0) error("No Play services") else keys[uid]
         override suspend fun save(uid: String, key: ByteArray) {
             if (failing) error("No Play services")
             keys[uid] = key
@@ -63,10 +63,45 @@ class ChatKeysTest {
 
     @Test
     fun `without a backup, the phone makes its own key`() = runBlocking {
-        val keys = ChatKeys(app, Backup(failing = true))
+        val keys = ChatKeys(app, Backup(failing = true), retryMs = 0)
         val mine = keys.ensure("robin")
         assertNotNull(keys.saved("robin"))
         assertEquals(mine.publicText, keys.saved("robin")?.publicText)
+    }
+
+    @Test
+    fun `a backup that fails once is read again`() = runBlocking {
+        val old = ChatSeal.newIdentity()
+        val backup = Backup(failedReads = 1).apply { keys["robin"] = old.private }
+        assertEquals(old.publicText, ChatKeys(app, backup, retryMs = 0).ensure("robin").publicText)
+    }
+
+    @Test
+    fun `a key made while the backup can't be read never replaces the backup, and gives way to it`() = runBlocking {
+        val old = ChatSeal.newIdentity()
+        // Each read of the first start fails, but a save would work.
+        val backup = Backup(failedReads = 3).apply { keys["robin"] = old.private }
+        val first = ChatKeys(app, backup, retryMs = 0)
+        val made = first.ensure("robin")
+        assertTrue(made.publicText != old.publicText)
+        assertArrayEquals(old.private, backup.keys["robin"])
+        first.published("robin", made)
+
+        val next = ChatKeys(app, backup, retryMs = 0)
+        assertEquals(old.publicText, next.ensure("robin").publicText)
+        assertEquals(old.publicText, next.saved("robin")?.publicText)
+        // The chats get the old key back.
+        assertTrue(next.firstPublish("robin", old))
+        assertArrayEquals(old.private, backup.keys["robin"])
+    }
+
+    @Test
+    fun `a key made while the backup can't be read is backed up once the backup reads as empty`() = runBlocking {
+        val backup = Backup(failedReads = 3)
+        val made = ChatKeys(app, backup, retryMs = 0).ensure("robin")
+        assertNull(backup.keys["robin"])
+        assertEquals(made.publicText, ChatKeys(app, backup, retryMs = 0).ensure("robin").publicText)
+        assertArrayEquals(made.private, backup.keys["robin"])
     }
 
     @Test

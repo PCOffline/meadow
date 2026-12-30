@@ -63,13 +63,16 @@ import dev.pcoffline.meadow.ui.stats.ProgressCard
 import dev.pcoffline.meadow.ui.theme.Garden
 import androidx.lifecycle.viewModelScope
 import dev.pcoffline.meadow.data.Connectivity
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 
 /** What a Bumblebee can see about a friend they look after. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class FriendViewModel(uid: String) : ViewModel() {
     // One listener, for the name up top and the page below alike.
     private val profile = AppGraph.social.profile(uid).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
@@ -79,7 +82,9 @@ class FriendViewModel(uid: String) : ViewModel() {
     val loaded: StateFlow<Boolean> = profile.map { true }.stateWhileVisible(this, false)
 
     // Each part the rules refuse (the friend doesn't share it) reads as not shared.
-    private val today = combine(AppGraph.share.minutes(uid, Days.todayKey()), AppGraph.share.apps(uid, Days.todayKey())) { m, a -> m to a }
+    private val today = Days.todayKeys().flatMapLatest { day ->
+        combine(AppGraph.share.minutes(uid, day), AppGraph.share.apps(uid, day)) { m, a -> m to a }
+    }
     val page: StateFlow<SharedPage?> = combine(profile, today, AppGraph.share.progress(uid), AppGraph.share.limits(uid)) { f, (minutes, apps), progress, limits ->
         f?.let { SharedPage(it, minutes, apps, progress, limits) }
     }.stateWhileVisible(this, null)

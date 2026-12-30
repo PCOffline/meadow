@@ -22,9 +22,9 @@ import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
@@ -51,6 +51,7 @@ import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
 import coil3.request.ImageRequest
 import dev.pcoffline.meadow.data.ChatPicture
+import dev.pcoffline.meadow.data.ChatRepository
 import dev.pcoffline.meadow.data.ChatSeal
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.pcoffline.meadow.notifications.Notifier
@@ -103,6 +104,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -117,7 +119,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.maxTextLength
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
@@ -156,10 +160,14 @@ import kotlinx.coroutines.launch
 /** A chat once loaded; [chat] is null when it's closed (the friendship ended). */
 data class LoadedChat(val chat: Chat?)
 
-class ChatViewModel(private val chatId: String, private val myUid: String) : ViewModel() {
+class ChatViewModel(
+    private val chatId: String,
+    private val myUid: String,
+    private val chats: ChatRepository = AppGraph.chats,
+) : ViewModel() {
     /** Null until the chat has loaded, so loading isn't mistaken for a closed chat. */
-    val chat: StateFlow<LoadedChat?> = AppGraph.chats.chat(chatId).map { LoadedChat(it) }.stateWhileVisible(this, null)
-    val messages: StateFlow<List<ChatMessage>> = AppGraph.chats.messages(chatId).stateWhileVisible(this, emptyList())
+    val chat: StateFlow<LoadedChat?> = chats.chat(chatId).map { LoadedChat(it) }.stateWhileVisible(this, null)
+    val messages: StateFlow<List<ChatMessage>> = chats.messages(chatId).stateWhileVisible(this, emptyList())
 
     /** Whom I've invited, or offered to look after, and not heard back from yet. */
     val invited: StateFlow<Set<String>> = AppGraph.social.outgoingInvites(myUid).map { list -> list.map { it.toUid }.toSet() }
@@ -167,14 +175,21 @@ class ChatViewModel(private val chatId: String, private val myUid: String) : Vie
 
     suspend fun askBee(uid: String, offer: Boolean) = AppGraph.social.inviteFromChat(uid, offer)
 
-    suspend fun send(text: String) = AppGraph.chats.send(chatId, text, chat.value?.chat)
+    suspend fun send(text: String) = chats.send(chatId, text, chat.value?.chat)
+
+    /** Words that failed to send after I left the chat. */
+    val unsent = chats.unsent(myUid, chatId)
+
+    fun keepUnsent(text: String) = chats.keepUnsent(myUid, chatId, text)
+
+    fun takeUnsent() = chats.takeUnsent(myUid, chatId)
 
     init {
         // Puts my chat key on the chat if it has none of mine yet (#256).
         viewModelScope.launch {
-            val chat = combine(AppGraph.chats.chat(chatId), AppGraph.chatKeys.identity) { chat, mine -> chat.takeIf { mine != null } }
+            val chat = combine(chats.chat(chatId), AppGraph.chatKeys.identity) { chat, mine -> chat.takeIf { mine != null } }
                 .filterNotNull().first()
-            AppGraph.chats.publishKey(chat)
+            chats.publishKey(chat)
         }
     }
 
@@ -202,13 +217,13 @@ class ChatViewModel(private val chatId: String, private val myUid: String) : Vie
         val picture = media.prepare(uri)
         val chat = chat.value?.chat
         // In a chat that encrypts, each picture gets its own key (#256).
-        val key = if (AppGraph.chats.encrypts(chat)) ChatSeal.newPictureKey() else null
+        val key = if (chats.encrypts(chat)) ChatSeal.newPictureKey() else null
         val path = media.upload(myUid, chatId, picture, key)
-        AppGraph.chats.sendPicture(chatId, ChatPicture(path, picture.width, picture.height, picture.gif, key?.let(ChatSeal::encode)), chat)
+        chats.sendPicture(chatId, ChatPicture(path, picture.width, picture.height, picture.gif, key?.let(ChatSeal::encode)), chat)
     }
 
     fun markRead() {
-        viewModelScope.launch { AppGraph.chats.markRead(chatId) }
+        viewModelScope.launch { chats.markRead(chatId) }
     }
 }
 
@@ -228,6 +243,8 @@ fun ChatScreen(
     val sending = rememberAction()
     val context = LocalContext.current
     var textError by remember { mutableStateOf<String?>(null) }
+    val unsent by viewModel.unsent.collectAsStateWithLifecycle(null)
+    val notSent = stringResource(R.string.chat_not_sent, loaded?.chat?.otherName(profile.uid).orEmpty())
     ChatOnScreen(chatId)
     ChatContent(
         profile, loaded?.chat, messages, loading = loaded == null,
@@ -244,13 +261,21 @@ fun ChatScreen(
                     throw e
                 } catch (e: Exception) {
                     Log.w("Meadow", "Message failed", e)
-                    textError = e.friendlyMessage(context)
-                    failed()
+                    if (sending.attached) {
+                        textError = e.friendlyMessage(context)
+                        failed()
+                    } else {
+                        // They left the chat: the words wait for them there.
+                        viewModel.keepUnsent(text)
+                        sending.toast(notSent)
+                    }
                 }
             }
         },
         onSendPicture = { uris -> sending.run { viewModel.sendPictures(uris) } },
         uploading = uploading,
+        unsent = unsent,
+        onUnsentBack = viewModel::takeUnsent,
         onSeen = viewModel::markRead,
         onBack = onBack,
         invited = loaded?.chat?.otherId(profile.uid) in invited,
@@ -318,6 +343,8 @@ private fun EncryptedLine(modifier: Modifier) {
  * round the two aren't yet each other's Bumblebee, [onAskBee] asks (or offers, when true) unless
  * that's already [invited]. [onSendPicture] gets photos or GIFs, picked or from the keyboard, and
  * [uploading] says how many are still on their way;
+ * [unsent] are words that failed to send after I left the chat: they go back to the box, and
+ * [onUnsentBack] says so.
  * [pictureFile] fetches one to show (null once it's gone). Up top, [onOpenGarden] opens the garden
  * of someone I look after, and a Bumblebee of mine can be removed with [removeBee] (or kept with
  * [keepBee], while leaving).
@@ -338,6 +365,8 @@ fun ChatContent(
     onAskBee: suspend (offer: Boolean) -> Unit = {},
     onSendPicture: (List<Uri>) -> Unit = {},
     uploading: Int = 0,
+    unsent: String? = null,
+    onUnsentBack: () -> Unit = {},
     onOpenGarden: (uid: String) -> Unit = {},
     // A limit card's Copy, or Change on a suggested one: opens my limit editor from it.
     onCopyLimit: (AppLimit) -> Unit = {},
@@ -349,9 +378,19 @@ fun ChatContent(
     savePreset: suspend (name: String, limit: AppLimit) -> Unit = { n, l -> AppGraph.presets.saveCopy(n, l) },
 ) {
     val draft = rememberTextFieldState()
+    // Words that failed come back, before anything typed since.
+    fun putBack(text: String) {
+        val typed = draft.text.toString()
+        draft.setTextAndPlaceCursorAtEnd(if (typed.isBlank()) text else "$text\n$typed")
+    }
+    LaunchedEffect(unsent) {
+        if (unsent == null) return@LaunchedEffect
+        putBack(unsent)
+        onUnsentBack()
+    }
     val canSend = chat != null && !sending
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { onSendPicture(listOf(it)) } }
-    var viewing by remember { mutableStateOf<ViewedPicture?>(null) }
+    var viewing by rememberSaveable(stateSaver = ViewedPicture.Saver) { mutableStateOf(null) }
     val listState = rememberLazyListState()
 
     // Keyed on the newest message, not the count: only the latest 300 are loaded, so once a
@@ -442,11 +481,11 @@ fun ChatContent(
                             when (message.kind) {
                                 MessageKind.REQUEST -> message.requestId?.let { requestCard(it, message.senderId == profile.uid) }
                                 MessageKind.SYSTEM -> SystemMessage(message)
-                                MessageKind.TEXT -> Bubble(message, mine = message.senderId == profile.uid)
+                                MessageKind.TEXT -> Bubble(message, mine = message.senderId == profile.uid, title)
                                 MessageKind.IMAGE -> if (message.unreadable) {
-                                    UnreadableBubble(message, mine = message.senderId == profile.uid)
+                                    UnreadableBubble(message, mine = message.senderId == profile.uid, title)
                                 } else {
-                                    PictureBubble(message, mine = message.senderId == profile.uid, pictureFile) { viewing = it }
+                                    PictureBubble(message, mine = message.senderId == profile.uid, title, pictureFile) { viewing = it }
                                 }
                                 MessageKind.LIMIT -> chat?.let {
                                     LimitCardMessage(
@@ -508,7 +547,7 @@ fun ChatContent(
                 },
                 shape = RoundedCornerShape(24.dp),
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
-                inputTransformation = InputTransformation.maxLength(2000),
+                inputTransformation = CutAt(MESSAGE_MAX),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 enabled = chat != null || loading,
             )
@@ -517,11 +556,7 @@ fun ChatContent(
                 onClick = {
                     val text = draft.text.toString()
                     draft.clearText()
-                    // A text that fails comes back, before anything typed since.
-                    onSend(text) {
-                        val typed = draft.text.toString()
-                        draft.setTextAndPlaceCursorAtEnd(if (typed.isBlank()) text else "$text\n$typed")
-                    }
+                    onSend(text) { putBack(text) }
                 },
                 enabled = draft.text.isNotBlank() && chat != null,
             ) { Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.action_send)) }
@@ -531,7 +566,24 @@ fun ChatContent(
 }
 
 /** A picture opened full screen: its file, and what it is for a screen reader. */
-private class ViewedPicture(val file: File, val description: String)
+private class ViewedPicture(val file: File, val description: String) {
+    companion object {
+        /** Keeps the picture open when the phone turns. */
+        val Saver = listSaver<ViewedPicture?, String>(
+            save = { if (it == null) emptyList() else listOf(it.file.path, it.description) },
+            restore = { (path, description) -> ViewedPicture(File(path), description) },
+        )
+    }
+}
+
+/** [words] with who wrote them, for a screen reader: only the bubble's side and colour show it. */
+@Composable
+private fun spoken(words: String, mine: Boolean, name: String): String = when {
+    mine -> stringResource(R.string.chat_message_mine, words)
+    // A closed chat no longer has the other person's name.
+    name.isEmpty() -> words
+    else -> stringResource(R.string.chat_message_theirs, name, words)
+}
 
 /** What a picture bubble shows while its file is fetched. */
 private sealed interface PictureLoad {
@@ -547,7 +599,13 @@ private sealed interface PictureLoad {
  * deleted, and says so.
  */
 @Composable
-private fun PictureBubble(message: ChatMessage, mine: Boolean, file: suspend (ChatPicture) -> File?, onOpen: (ViewedPicture) -> Unit) {
+private fun PictureBubble(
+    message: ChatMessage,
+    mine: Boolean,
+    name: String,
+    file: suspend (ChatPicture) -> File?,
+    onOpen: (ViewedPicture) -> Unit,
+) {
     val picture = message.picture ?: return
     var attempt by remember { mutableIntStateOf(0) }
     val load by produceState<PictureLoad>(PictureLoad.Loading, picture.path, attempt) {
@@ -587,17 +645,21 @@ private fun PictureBubble(message: ChatMessage, mine: Boolean, file: suspend (Ch
                     PictureLoad.Loading -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
                     is PictureLoad.Ready -> AsyncImage(
                         model = pictureRequest(context, now.file, still = reduced),
-                        contentDescription = description,
+                        contentDescription = spoken(description, mine, name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    PictureLoad.Gone, PictureLoad.Failed -> Text(
-                        stringResource(if (now == PictureLoad.Gone) R.string.chat_picture_gone else R.string.chat_picture_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                    PictureLoad.Gone, PictureLoad.Failed -> {
+                        val words = stringResource(if (now == PictureLoad.Gone) R.string.chat_picture_gone else R.string.chat_picture_failed)
+                        val said = spoken(words, mine, name)
+                        Text(
+                            words,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(16.dp).semantics { contentDescription = said },
+                        )
+                    }
                 }
             }
             Text(
@@ -658,9 +720,40 @@ private fun PictureViewer(picture: ViewedPicture, onDismiss: () -> Unit) {
     }
 }
 
+/** The longest message that the backend takes (textMessage in firestore.rules). */
+private const val MESSAGE_MAX = 2000
+
+/**
+ * Holds a text to [max] letters: of a paste that is too long, the start goes in. With
+ * `InputTransformation.maxLength` nothing goes in, and the person sees nothing happen.
+ */
+internal class CutAt(private val max: Int) : InputTransformation {
+    override fun SemanticsPropertyReceiver.applySemantics() {
+        maxTextLength = max
+    }
+
+    override fun TextFieldBuffer.transformInput() {
+        val over = length - max
+        if (over <= 0) return
+        // What was just put in is what differs between the old text and the new: only that is cut.
+        val before = originalText
+        val shorter = minOf(before.length, length)
+        var start = 0
+        while (start < shorter && before[start] == charAt(start)) start++
+        var same = 0
+        while (same < shorter - start && before[before.length - 1 - same] == charAt(length - 1 - same)) same++
+        val end = length - same
+        var cut = (end - over).coerceAtLeast(start)
+        // Never half an emoji.
+        if (cut > start && charAt(cut - 1).isHighSurrogate()) cut--
+        replace(cut, end, "")
+    }
+}
+
 @Composable
-private fun Bubble(message: ChatMessage, mine: Boolean) {
-    if (message.unreadable) return UnreadableBubble(message, mine)
+private fun Bubble(message: ChatMessage, mine: Boolean, name: String) {
+    if (message.unreadable) return UnreadableBubble(message, mine, name)
+    val said = spoken(message.text, mine, name)
     val copy = rememberCopyMessage(message.text)
     val copyLabel = stringResource(R.string.chat_copy_message)
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -685,7 +778,7 @@ private fun Bubble(message: ChatMessage, mine: Boolean) {
                 .padding(horizontal = 14.dp, vertical = 9.dp)
                 .alpha(if (message.pending) 0.6f else 1f),
         ) {
-            Text(message.text, style = MaterialTheme.typography.bodyLarge)
+            Text(message.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { contentDescription = said })
             Text(
                 if (message.pending) stringResource(R.string.chat_sending) else relativeTime(message.createdAtMillis),
                 style = MaterialTheme.typography.labelSmall,
@@ -698,7 +791,8 @@ private fun Bubble(message: ChatMessage, mine: Boolean) {
 
 /** Encrypted words sealed to a key that this phone doesn't have (#256). */
 @Composable
-private fun UnreadableBubble(message: ChatMessage, mine: Boolean) {
+private fun UnreadableBubble(message: ChatMessage, mine: Boolean, name: String) {
+    val said = spoken(stringResource(R.string.chat_cant_open), mine, name)
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier.widthIn(max = 300.dp)
@@ -718,6 +812,7 @@ private fun UnreadableBubble(message: ChatMessage, mine: Boolean) {
                 style = MaterialTheme.typography.bodyLarge,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = said },
             )
             Text(
                 relativeTime(message.createdAtMillis),

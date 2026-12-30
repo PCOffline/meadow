@@ -244,14 +244,13 @@ private fun ApplyButtons(chatId: String, message: ChatMessage, limit: AppLimit, 
     val action = rememberAction()
     val res = LocalResources.current
     var step by remember { mutableStateOf<ApplyStep?>(null) }
-    val applied = stringResource(R.string.limit_apply_done, limit.appName)
     val asked = stringResource(R.string.limit_editor_requested)
     val notOnPhone = stringResource(R.string.limit_apply_not_on_phone, limit.appName)
     val current = limits.firstOrNull { it.packageName == limit.packageName }
     fun apply() = action.run {
         val name = current?.appName ?: localName(limit, onThisPhone(limit.packageName, AppGraph.catalog.launchablePackages()))
         val outcome = applySuggested(chatId, message, fromBumblebee, name)
-        action.toast(if (outcome == ChangeOutcome.APPLIED) applied else asked)
+        action.toast(if (outcome == ChangeOutcome.APPLIED) res.getString(R.string.limit_apply_done, name) else asked)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(

@@ -1,5 +1,11 @@
 package dev.pcoffline.meadow.ui
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
@@ -23,6 +29,7 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.R
 import dev.pcoffline.meadow.data.AppLimit
 import dev.pcoffline.meadow.data.ChatRepository
+import dev.pcoffline.meadow.data.ChatSeal
 import dev.pcoffline.meadow.data.EmulatorTest
 import dev.pcoffline.meadow.data.LimitCardMode
 import dev.pcoffline.meadow.data.LimitsRepository
@@ -33,7 +40,9 @@ import dev.pcoffline.meadow.data.UserProfile
 import dev.pcoffline.meadow.data.stringList
 import dev.pcoffline.meadow.showcase.DemoGarden
 import dev.pcoffline.meadow.ui.chat.ChatScreen
+import dev.pcoffline.meadow.ui.chat.ChatViewModel
 import dev.pcoffline.meadow.ui.theme.MeadowTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -41,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 /** A chat on screen against the emulators: what is sent arrives, and a Bumblebee can be removed and kept. */
 @RunWith(AndroidJUnit4::class)
@@ -214,6 +224,77 @@ class ChatScreenTest : EmulatorTest() {
         compose.onNodeWithText(text(R.string.limit_apply)).performClick()
         val saved = onBackend { backend.user(robin.uid).collection("limits").document(site.packageName).snapshots().firstWhere { it.exists() } }
         assertEquals(20L, saved.getLong("dailyMinutes"))
+    }
+
+    @Test
+    fun `after Apply, the message names the app as this phone does`() {
+        val pkg = "com.example.kiesel"
+        val pm = shadowOf(app.packageManager)
+        val info = ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = "Kiesel" }
+        pm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = info })
+        val main = ComponentName(pkg, "$pkg.Main")
+        pm.addOrUpdateActivity(ActivityInfo().apply { packageName = pkg; name = main.className; applicationInfo = info })
+        pm.addIntentFilterForActivity(main, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        AppGraph.catalog.invalidate()
+
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        onBackend { ChatRepository(backend).sendLimit(chatId, AppLimit(pkg, "Pebbles", 20, 0), LimitCardMode.SUGGESTED, "Suggested a limit for Pebbles") }
+        signInAs(robin)
+        val snackbar = SnackbarHostState()
+        compose.setContent {
+            MeadowTheme {
+                CompositionLocalProvider(LocalSnackbar provides snackbar) {
+                    ChatScreen(DemoGarden.robin.copy(uid = robin.uid, displayName = "Robin", approverIds = listOf(bee.uid)), chatId, onBack = {})
+                }
+            }
+        }
+        waitForText(text(R.string.limit_apply))
+        compose.onNodeWithText(text(R.string.limit_apply)).performClick()
+        waitOnMain({ snackbar.currentSnackbarData?.visuals?.message }) {
+            snackbar.currentSnackbarData?.visuals?.message == text(R.string.limit_apply_done, "Kiesel")
+        }
+    }
+
+    @Test
+    fun `a message that fails after I leave the chat says so, and is back in the box when I return`() {
+        val robin = person("Robin")
+        val bee = person("Bee")
+        makeBumblebee(robin, bee)
+        val chatId = ChatRepository.chatIdFor(robin.uid, bee.uid)
+        // Bee's phone has a key and this phone never gets one, so the message can't be sent.
+        onBackend { ChatRepository(backend).publishKey(bee.uid, ChatSeal.newIdentity(), replace = false) }
+        signInAs(robin)
+        val viewModel = ChatViewModel(chatId, robin.uid, ChatRepository(backend, MutableStateFlow(null)))
+        val snackbar = SnackbarHostState()
+        var open by mutableStateOf(true)
+        compose.setContent {
+            MeadowTheme {
+                CompositionLocalProvider(LocalSnackbar provides snackbar) {
+                    if (open) {
+                        ChatScreen(
+                            DemoGarden.robin.copy(uid = robin.uid, displayName = "Robin", approverIds = listOf(bee.uid)), chatId,
+                            onBack = {}, viewModel = viewModel,
+                        )
+                    }
+                }
+            }
+        }
+        waitForText("Bee")
+        compose.onNode(hasSetTextAction()).performTextInput("See you tomorrow")
+        compose.onNodeWithContentDescription(text(R.string.action_send)).performClick()
+        open = false
+        compose.waitForIdle()
+        // Past the time that a message waits for the key.
+        shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.SECONDS)
+        waitOnMain({ snackbar.currentSnackbarData?.visuals?.message }) {
+            snackbar.currentSnackbarData?.visuals?.message == text(R.string.chat_not_sent, "Bee")
+        }
+
+        open = true
+        compose.waitUntil(WAIT_MS) { compose.onAllNodes(hasSetTextAction() and hasText("See you tomorrow")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

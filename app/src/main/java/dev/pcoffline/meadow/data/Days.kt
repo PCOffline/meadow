@@ -1,5 +1,9 @@
 package dev.pcoffline.meadow.data
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -14,6 +18,14 @@ object Days {
     fun key(date: LocalDate): String = date.toString()
 
     fun todayKey(): String = key(today())
+
+    /** [todayKey], and the next day's once midnight passes. Checked each minute, as the clock can be set. */
+    fun todayKeys(current: () -> String = ::todayKey): Flow<String> = flow {
+        while (true) {
+            emit(current())
+            delay(60_000L)
+        }
+    }.distinctUntilChanged()
 
     fun parse(key: String): LocalDate? = runCatching { LocalDate.parse(key) }.getOrNull()
 

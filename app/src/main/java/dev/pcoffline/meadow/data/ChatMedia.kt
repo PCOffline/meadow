@@ -1,7 +1,6 @@
 package dev.pcoffline.meadow.data
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.graphics.scale
@@ -56,11 +55,7 @@ class ChatMedia(private val context: Context) {
         val bitmap = Pictures.decode(context, uri, MAX_SIDE * 2)
         val (width, height) = scaledSize(bitmap.width, bitmap.height, MAX_SIDE)
         val scaled = if (width == bitmap.width) bitmap else bitmap.scale(width, height)
-        val bytes = ByteArrayOutputStream().use { out ->
-            scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            out.toByteArray()
-        }
-        Prepared(bytes, width, height, gif = false)
+        Prepared(Pictures.jpeg(scaled, JPEG_QUALITY), width, height, gif = false)
     }
 
     /**
@@ -73,14 +68,14 @@ class ChatMedia(private val context: Context) {
         db.collection("chatUploads").document(noteIdFor(path))
             .set(mapOf("path" to path, "at" to FieldValue.serverTimestamp())).await()
         val ref = storage.reference.child(path)
-        val bytes = key?.let { ChatSeal.sealPicture(it, picture.bytes, path) } ?: picture.bytes
+        val bytes = if (key == null) picture.bytes else withContext(Dispatchers.Default) { ChatSeal.sealPicture(key, picture.bytes, path) }
         val type = when {
             key != null -> SEALED_TYPE
             picture.gif -> "image/gif"
             else -> "image/jpeg"
         }
         ref.putBytes(bytes, StorageMetadata.Builder().setContentType(type).build()).await()
-        cacheFile(path).apply { parentFile?.mkdirs() }.writeBytes(picture.bytes)
+        withContext(Dispatchers.IO) { cacheFile(path).apply { parentFile?.mkdirs() }.writeBytes(picture.bytes) }
         return path
     }
 
@@ -97,12 +92,13 @@ class ChatMedia(private val context: Context) {
             if (e.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) return@withLock null
             throw e
         }
-        val bytes = opened(fetched, path, key) ?: return@withLock null
         withContext(Dispatchers.IO) {
-            file.parentFile?.mkdirs()
-            file.writeBytes(bytes)
+            opened(fetched, path, key)?.let { bytes ->
+                file.parentFile?.mkdirs()
+                file.writeBytes(bytes)
+                file
+            }
         }
-        file
     }
 
     /** The picture at [path], straight from Storage. */

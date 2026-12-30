@@ -3,12 +3,16 @@ package dev.pcoffline.meadow.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import dev.pcoffline.meadow.R
+import java.io.ByteArrayOutputStream
 
 /** Pictures picked on the phone (profile photos, chat photos), decoded the right way up. */
 object Pictures {
@@ -37,6 +41,21 @@ object Pictures {
             resolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
         }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
         return upright(bitmap, exif)
+    }
+
+    /**
+     * [bitmap] as a JPEG, which has no transparency: what is transparent, as around a sticker, is
+     * white. On its own, Android makes it black.
+     */
+    fun jpeg(bitmap: Bitmap, quality: Int): ByteArray {
+        val solid = if (!bitmap.hasAlpha()) bitmap else createBitmap(bitmap.width, bitmap.height).applyCanvas {
+            drawColor(Color.WHITE)
+            drawBitmap(bitmap, 0f, 0f, null)
+        }
+        return ByteArrayOutputStream().use { out ->
+            solid.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            out.toByteArray()
+        }
     }
 
     /** How an EXIF [orientation] turns a picture upright: degrees clockwise, then whether to mirror it. */

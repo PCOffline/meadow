@@ -20,7 +20,6 @@ import dev.pcoffline.meadow.AppGraph
 import dev.pcoffline.meadow.usage.UsageHistory
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -154,11 +153,7 @@ class ProfileRepository(
         val source = Pictures.decode(context, uri, MAX_DECODE)
         val side = minOf(source.width, source.height)
         val cropped = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
-        val scaled = cropped.scale(PHOTO_SIZE, PHOTO_SIZE)
-        return ByteArrayOutputStream().use { out ->
-            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            out.toByteArray()
-        }
+        return Pictures.jpeg(cropped.scale(PHOTO_SIZE, PHOTO_SIZE), quality = 85)
     }
 
     companion object {
