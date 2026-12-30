@@ -185,6 +185,7 @@ Write the rule that prevents the mistake in each task, not the story of this one
 - Give demo data that shows an age ("4 min. ago") a time before `DemoGarden.now`. The gallery pictures
   count ages to that moment, so that they don't grow while the pictures are drawn.
 - Look at the pictures when the workflow is done. They are on the `pictures/pr-<number>` branch.
+  When your change draws nothing, each picture that changed is a bug in the picture tests.
   Look at the "before" ones too. A blank picture, or one without its image, is a bug in the picture
   tests: make them wait for what is missing (the `waitFor` functions in `Device.kt`). Compose can be
   idle before the emulator shows its last frame.
