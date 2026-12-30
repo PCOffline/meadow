@@ -221,7 +221,8 @@ dependencies {
 }
 
 // Compiling the unit tests doesn't download what only running them needs, such as Robolectric's
-// native libraries. This task does, and runs no test. Warm caches saves the files for pull requests.
+// native libraries. This task does, and runs no test. Warm caches saves the files for pull requests,
+// and is the only workflow that saves the Gradle cache.
 tasks.register("downloadUnitTestLibraries") {
     val needed = configurations.matching { it.name in setOf("debugUnitTestRuntimeClasspath", "androidJacocoAnt", "jacocoAgent") }
     doLast {

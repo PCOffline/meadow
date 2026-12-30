@@ -278,6 +278,8 @@ jobs:
         with:
           # The MIT-licensed cache, not the default proprietary one.
           cache-provider: basic
+          # Only Warm caches saves it, whole: a cache can't be saved twice under one key.
+          cache-read-only: true
       - name: Add Firebase config
         if: steps.plan.outputs.ship == 'true' && steps.built.outputs.apk == ''
         env:

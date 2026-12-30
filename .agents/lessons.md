@@ -222,6 +222,9 @@ Write the rule that prevents the mistake in each task, not the story of this one
   set its base to `main`.
 - Warm caches saves no Gradle cache when one with the same key exists. The key comes from the Gradle
   build files. When you change what that workflow downloads, change a Gradle build file too.
+- A job on `main` that sets up Gradle saves the Gradle cache unless it has `cache-read-only: true`.
+  The first job to save wins. Build once saved a cache without the unit tests' libraries before
+  Warm caches could, and pull requests then failed with 429 from Maven Central.
 - CodeQL runs only on pull requests to `main`, and a ruleset needs its results before a merge.
   A new base doesn't start it. When you set a pull request's base to `main`, push to it after
   that: merge `main` into it when `main` has moved.

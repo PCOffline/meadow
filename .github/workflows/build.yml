@@ -165,6 +165,8 @@ jobs:
         with:
           # The MIT-licensed cache, not the default proprietary one.
           cache-provider: basic
+          # Only Warm caches saves it, whole: a cache can't be saved twice under one key.
+          cache-read-only: true
       - name: Build and lint
         if: steps.build.outputs.needed == 'true'
         env:
@@ -226,6 +228,8 @@ jobs:
         with:
           # The MIT-licensed cache, not the default proprietary one.
           cache-provider: basic
+          # Only Warm caches saves it, whole: a cache can't be saved twice under one key.
+          cache-read-only: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -445,6 +449,8 @@ jobs:
         with:
           # The MIT-licensed cache, not the default proprietary one.
           cache-provider: basic
+          # Only Warm caches saves it, whole: a cache can't be saved twice under one key.
+          cache-read-only: true
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
